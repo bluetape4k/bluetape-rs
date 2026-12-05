@@ -16,8 +16,10 @@ path = "src/lib.rs"
 
 [features]
 default = []
+postcard = ["dep:postcard"]
 
 [dependencies]
+postcard = { workspace = true, optional = true, default-features = false, features = ["alloc"] }
 serde.workspace = true
 thiserror.workspace = true
 

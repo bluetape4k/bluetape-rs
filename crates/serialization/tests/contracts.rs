@@ -226,6 +226,7 @@ fn config_defaults_are_safe_and_explicit() {
         config.trust_profile(),
         SerializationTrustProfile::StaticallyTyped
     );
+    assert_eq!(config.adapter_id().as_str(), "binary.primary");
     assert_eq!(config.max_payload_size(), DEFAULT_MAX_PAYLOAD_SIZE);
 }
 
