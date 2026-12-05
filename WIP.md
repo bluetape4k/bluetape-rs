@@ -1,7 +1,8 @@
 # WIP
 
-스냅샷: 2026-12-05 KST
-범위: `0.4.0` compression helper 및 `0.5.x` serialization/benchmark 계획.
+기준일: 2026-12-06 KST
+범위: `0.4.0` compression helper, `0.5.0` core + binary serialization,
+`0.5.x` serialization/benchmark 후속 계획.
 
 ## 현재 대상 릴리스
 
@@ -9,6 +10,8 @@
 
 이 릴리스는 Rust 네이티브 compression train을 시작하고 shared fixture를
 사용해 `bluetape-go` 및 `bluetape4k-io`와의 benchmark parity를 추적합니다.
+`0.5.0`은 별도 milestone에서 core + binary serialization evidence를 준비하는
+중이며, stable promotion이나 publish를 아직 수행하지 않았습니다.
 
 ## 현재 상태
 
@@ -31,6 +34,14 @@
   추가했습니다. Metadata 선검증, trailing byte 거부, payload-free error,
   `postcard-v1` namespace 격리와 caller-owned cache miss/rollback 정책을
   문서화했습니다.
+- Issue #112에서 focused crate의 `test-support`와 root facade의
+  `serialization-test-support`를 추가했습니다. 이 feature는 framework-free
+  assertion만 제공하며 format 선택이나 cache 정책을 구현하지 않습니다.
+- Issue #113에서 root README, 한국어 README, facade Rustdoc, crate README와
+  이 roadmap의 binary-first 범위와 feature flag 이름을 동기화합니다.
+- GitHub milestone `0.5.0`의 #118은 선택한 binary adapter의 baseline
+  benchmark와 report 형식을 담당하며, 후속 cross-repository 비교와 성능
+  튜닝은 `0.5.5`에서 진행합니다.
 - GitHub milestone `0.5.5`에서는 `bluetape-rs`, `bluetape-go`,
   `bluetape4k-projects`의 same-environment, same-scenario SerDe benchmark를
   추적하고, 이어서 측정된 성능 튜닝을 진행합니다.
@@ -104,7 +115,7 @@ benchmark 후속 작업보다 먼저 마련합니다.
 | `0.12.0` | Research 및 crypto/encryption gate | 더 큰 domain을 위한 Tink/encryption feasibility 및 research gate. |
 | `0.13.0` | AWS helper package 및 example | 공식 AWS SDK for Rust를 감싸는 thin helper와 emulator 기반 example. |
 | `0.14.0` | Text package | Aho-Corasick search, blockword masking, tokenizer feasibility, language detection. |
-| `0.15.0` | Audit 및 event package | Audit workload에서 영감을 얻은 snapshot, diff, outbox, event-stream primitive. |
+| `0.15.0` | Audit 및 event package | Audit workload에서 영감을 얻은 상태 기록, diff, outbox, event-stream primitive. |
 | `0.16.0` | Graph package 및 example | Driver maturity review 후 graph abstraction, graph I/O, 선택한 backend adapter. |
 | `0.17.0` | Rule engine research 및 구현 | Research가 범위를 정당화할 때 rule model, evaluation contract, integration example. |
 
@@ -221,15 +232,23 @@ benchmark 후속 작업보다 먼저 마련합니다.
   envelope version `1`로 구현했습니다. 기본 feature는 그대로 비활성이고,
   `TrustedInternal` 및 `StaticallyTyped`만 허용합니다. `AllowListedTypes`와
   `UnsafeLegacyCompatibility`는 거부합니다.
+- Issue #112는 focused crate의 `test-support`와 root facade의
+  `serialization-test-support`를 추가했습니다. Test helper는 payload boundary,
+  malformed input, typed error를 점검하지만 cache, eviction, migration,
+  schema-drift 정책은 구현하지 않습니다.
+- Issue #113은 영문/한국어 README, root facade Rustdoc, crate README와
+  `WIP.md`에서 같은 feature mapping, explicit `postcard` 선택, metadata,
+  trust profile, migration caveat, non-goal을 설명하도록 정리합니다.
 - Metadata 선검증, malformed input, trailing bytes, unit-like empty encoding,
   exact result-size limit, adapter source redaction, feature-on/off facade를
   집중형 test로 검증했습니다.
 - 16 MiB는 최종 `postcard::to_allocvec` 결과 크기만 제한하며 중간 allocation,
   CPU, decoded allocation, nesting depth의 hard bound가 아닙니다.
-- Issue #118은 benchmark 설계와 측정 후속 범위입니다. 현재 변경은 성능 우위나
-  cross-language 호환성을 주장하지 않습니다.
-- JSON, Protobuf, Avro, Fory production adapter는 이후 `0.5.x`
-  milestone으로 연기합니다.
+- Issue #118은 `0.5.0` benchmark baseline과 report 형식의 후속 범위입니다.
+  현재 변경은 성능 우위나 cross-language 호환성을 주장하지 않습니다.
+- JSON, Protobuf, Avro, Fory production adapter, Testcontainers, SQL/SQLx,
+  resilience, cache coordination은 이후 `0.5.x` 또는 별도 milestone으로
+  연기합니다.
 
 ### `0.5.1` - JSON Serialization
 
@@ -367,7 +386,7 @@ benchmark 후속 작업보다 먼저 마련합니다.
 
 ### `0.15.0` - Audit 및 Events
 
-- snapshot, diff, outbox, event-stream primitive를 추가합니다.
+- 상태 기록, diff, outbox, event-stream primitive를 추가합니다.
 - JaVers에 의존하지 않고 audit workload에서 영감을 얻은 설계를
   유지합니다.
 - adapter 전에 ordering, idempotency, serialization contract를 정의합니다.

@@ -1,11 +1,29 @@
 //! Rust backend primitives for the bluetape ecosystem.
 //!
-//! This root crate is a small convenience facade over the foundation crates
-//! shipped in the first release. Use the focused crates directly when a smaller
-//! dependency surface is preferred.
+//! 이 crate는 foundation crate를 한 번에 선택할 수 있는 작은 root facade입니다.
+//! 의존성 범위를 줄여야 하면 focused crate를 직접 사용하세요.
 //!
-//! Postcard binary adapter는 `serialization-postcard` feature 뒤에서 opt-in으로
-//! 제공합니다.
+//! `0.5.0` serialization은 cache-first binary contract를 유지합니다.
+//! Feature의 책임은 다음과 같습니다.
+//!
+//! - `serialization`: serialization contract와 metadata type을 노출합니다.
+//! - `serialization-postcard`: `postcard` format을 명시적으로 선택하고
+//!   typed binary adapter를 노출합니다.
+//! - `serialization-test-support`: framework-free test assertion만 추가하며
+//!   binary format이나 cache 정책을 선택하지 않습니다.
+//!
+//! `PostcardSerializer<T>`는 format, adapter ID, envelope version `1`과
+//! `StaticallyTyped` trust profile을 기본값으로 사용합니다. `TrustedInternal`도
+//! 내부 payload에 사용할 수 있지만 untrusted input의 resource limit, cache miss,
+//! eviction, rollback, schema migration은 caller가 소유합니다. Postcard는
+//! self-describing format이 아니므로 caller-owned `postcard-v1` namespace를
+//! 사용하고 schema 또는 envelope contract가 바뀌면 namespace를 변경하세요.
+//! Automatic format detection, dynamic type registry, fallback, JSON/Protobuf/
+//! Avro/Fory adapter, cross-language compatibility는 이 milestone의 범위가
+//! 아닙니다.
+//!
+//! `serialization-postcard`를 켜면 다음처럼 binary format을 명시적으로
+//! 선택합니다.
 //!
 //! ```
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {

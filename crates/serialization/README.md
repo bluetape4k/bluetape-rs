@@ -24,6 +24,19 @@ bluetape-rs = { git = "https://github.com/bluetape4k/bluetape-rs", features = ["
 bluetape-rs = { version = "0.5", features = ["serialization-postcard"] }
 ```
 
+The feature mapping keeps the crate boundary explicit:
+
+| Scope | Focused-crate feature | Root-facade feature | Contract |
+|---|---|---|---|
+| Serialization contracts and metadata | *(no feature)* | `serialization` | Types and policies only; no binary adapter. |
+| Postcard binary adapter | `postcard` | `serialization-postcard` | Explicit cache-first `postcard` format selection. |
+| Framework-free test assertions | `test-support` | `serialization-test-support` | Test helpers only; it does not select a format or implement cache policy. |
+
+For the `0.5.0` line, choose `postcard` explicitly when the payload is a
+cache-first binary value. The adapter does not auto-detect formats, select a
+runtime type, fall back to another version, or claim cross-language
+compatibility.
+
 ```rust
 use bluetape_rs_serialization::{Deserializer, PostcardSerializer, Serializer};
 use serde::{Deserialize, Serialize};
@@ -104,4 +117,6 @@ Treat metadata mismatch, malformed bytes, and trailing bytes as a cache miss. Th
 
 The adapter has focused round-trip, malformed-input, exact-limit, metadata-ordering, feature-boundary, and payload-redaction tests. Issue #118 is reserved for benchmark design and measurement; this README makes no performance-superiority claim.
 
-JSON, Protobuf, Avro, Apache Fory, Testcontainers, SQL/SQLx integration, resilience policies, and cross-repository benchmark results remain separate `0.5.x` work.
+JSON, Protobuf, Avro, Apache Fory, and cross-repository benchmark results remain
+separate `0.5.x` work. Testcontainers, SQL/SQLx integration, resilience
+policies, and cache coordination remain later milestones.

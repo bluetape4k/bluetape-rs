@@ -24,6 +24,18 @@ bluetape-rs = { git = "https://github.com/bluetape4k/bluetape-rs", features = ["
 bluetape-rs = { version = "0.5", features = ["serialization-postcard"] }
 ```
 
+Feature mapping으로 crate boundary를 명시적으로 유지합니다.
+
+| 범위 | Focused-crate feature | Root-facade feature | 계약 |
+|---|---|---|---|
+| Serialization contract와 metadata | *(feature 없음)* | `serialization` | Type과 policy만 제공하며 binary adapter는 선택하지 않습니다. |
+| Postcard binary adapter | `postcard` | `serialization-postcard` | Cache-first `postcard` format을 명시적으로 선택합니다. |
+| Framework-free test assertion | `test-support` | `serialization-test-support` | Test helper만 제공하며 format이나 cache policy를 선택하지 않습니다. |
+
+`0.5.0` line에서 cache-first binary payload를 사용할 때는 `postcard`를
+명시적으로 선택합니다. Adapter는 format 자동 감지, runtime type 선택, 다른
+version으로 fallback, cross-language compatibility 주장을 제공하지 않습니다.
+
 ```rust
 use bluetape_rs_serialization::{Deserializer, PostcardSerializer, Serializer};
 use serde::{Deserialize, Serialize};
@@ -103,4 +115,6 @@ Metadata mismatch, malformed bytes, trailing bytes는 cache miss로 처리합니
 
 Round-trip, malformed input, exact limit, metadata ordering, feature boundary, payload redaction을 위한 집중형 test가 있습니다. Issue #118은 benchmark 설계와 측정을 위한 후속 범위이며, 이 README는 성능 우위를 주장하지 않습니다.
 
-JSON, Protobuf, Avro, Apache Fory, Testcontainers, SQL/SQLx integration, resilience policy, cross-repository benchmark 결과는 별도 `0.5.x` 작업입니다.
+JSON, Protobuf, Avro, Apache Fory, cross-repository benchmark 결과는 별도
+`0.5.x` 작업이고, Testcontainers, SQL/SQLx integration, resilience policy,
+cache coordination은 이후 milestone에서 다룹니다.
