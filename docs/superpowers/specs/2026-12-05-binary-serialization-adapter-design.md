@@ -1,7 +1,7 @@
 # 내부 cache용 binary serialization adapter 설계
 
 날짜: 2026-12-05
-상태: 초안, Step 2-R 검토 완료·사용자 승인 대기
+상태: 승인됨, Step 2-R 검토 및 사용자 승인 완료
 범위: 이슈 #111, 마일스톤 `0.5.0`, `crates/serialization`
 
 ## 결정 요약
