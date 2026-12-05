@@ -54,7 +54,7 @@ same-condition benchmark results before release publication.
 | Async | `bluetape-rs-async` | Tokio-first bounded task execution, timeout/deadline, cancellation, and shutdown helpers. |
 | Encoding | `bluetape-rs-codec` | Base encoders, hex, URL-safe codecs, and small binary/text codec helpers. |
 | Compression | `bluetape-rs-compression` | Opt-in gzip, zlib, deflate, zstd, lz4, and snappy helpers with registry-style selection. |
-| Serialization | `bluetape-rs-serialization` | Rust-native SerDe contracts: validated format metadata, trust profiles, typed errors, safe config defaults, and `serde`-compatible serializer/deserializer traits. Concrete adapters start in follow-up `0.5.0` issues. |
+| Serialization | `bluetape-rs-serialization` | Rust-native SerDe contracts plus the opt-in, typed Postcard binary adapter for cache-first payloads; later `0.5.x` issues cover other formats and benchmarks. |
 | Testcontainers | `bluetape-rs-testcontainers` | PostgreSQL, Redis, MySQL, NATS, Kafka, and emulator fixture helpers behind explicit features. |
 | Leader | `bluetape-rs-leader` | Redis, SQL, etcd, and Kubernetes Lease leader election. |
 | SQL | `bluetape-rs-sql` | SQL AST, dialect rendering, bind collection, typed query construction. |
@@ -67,9 +67,9 @@ same-condition benchmark results before release publication.
 | Workshop | `bluetape-rs-workshop` | Runnable axum, Tokio, SQLx, Redis, AWS, graph, and text examples. |
 
 Use `bluetape-rs-serialization` directly for crate-level docs, or enable
-`features = ["serialization"]` on `bluetape-rs` for the root facade.
-Issue #109 adds contracts only; concrete adapters and runtime binary encoding
-arrive in later reviewed `0.5.0` issues.
+`features = ["serialization-postcard"]` on `bluetape-rs` for the root facade.
+Issue #111 adds the feature-gated Postcard adapter on top of the contracts from
+Issue #109.
 
 ## Design Position
 
@@ -134,8 +134,32 @@ use bluetape_rs_compression::{CompressionAlgorithm, Compressor};
 use bluetape_rs_test::TempDir;
 ```
 
-`bluetape-rs-serialization` exposes contracts only; callable adapter examples
-remain omitted until concrete adapters land in later `0.5.0` issues.
+For the cache-first Postcard adapter, enable the feature explicitly:
+
+```toml
+[dependencies]
+bluetape-rs = { version = "0.5", default-features = false, features = ["serialization-postcard"] }
+```
+
+```rust
+use bluetape_rs::serialization::PostcardSerializer;
+
+let serializer = PostcardSerializer::<u32>::new_default()?;
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+The adapter uses the `postcard` format and adapter ID with envelope version `1`,
+fixes the Rust target type at compile time, and rejects metadata mismatches,
+malformed bytes, and trailing bytes before returning a payload-free error. A
+unit-like empty encoding is valid; ordinary empty input is malformed. Treat
+these failures as a cache miss: evict, rebuild from the source of truth, and
+alert according to the caller's policy. Use a caller-owned `postcard-v1`
+namespace for rollback and schema isolation; there is no automatic fallback,
+dynamic type registry, or cross-language compatibility claim. The 16 MiB limit
+applies to the final serialized result after `postcard::to_allocvec`, not to
+intermediate allocation, CPU, decoded allocation, or nesting depth. Issue #118
+is reserved for benchmark design and measurement; no performance superiority
+is claimed here.
 
 For collection helpers:
 
@@ -184,9 +208,9 @@ bluetape-rs-codec = "0.4.0"
 
 `bluetape-rs-codec` is the `0.4.0` crate boundary for strict hex, Base64,
 Base58, Base62, URL-safe encoding, and UTF-8 text/byte boundary helpers.
-Compression starts in the `0.4.0` milestone, and serde-oriented serialization
-starts in `0.5.0` with cache-first binary payload support before JSON,
-Protobuf, Avro, Fory, and cross-repo benchmark follow-ups across `0.5.x`.
+Compression starts in the `0.4.0` milestone. Serde-oriented serialization in
+`0.5.0` now has the opt-in cache-first Postcard binary adapter; JSON, Protobuf,
+Avro, Fory, and cross-repo benchmark follow-ups remain separate `0.5.x` work.
 
 ```rust
 use bluetape_rs_codec::{decode_hex, encode_hex_lower, encode_hex_upper};

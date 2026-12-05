@@ -32,26 +32,25 @@
 //! # }
 //! ```
 //!
-//! The serializer emits an envelope metadata version `1`; that version is not
-//! the same as a Postcard wire-version marker. The `postcard-v1` cache namespace
-//! is a caller-owned recommendation for isolating this schema contract from
-//! future schemas. Mixed-version readers must use a separate namespace or an
-//! explicitly designed migration adapter. This adapter does not perform
-//! automatic fallback, cross-language compatibility, or migration.
+//! Serializer가 내보내는 envelope metadata version `1`은 Postcard
+//! wire-version marker와 다릅니다. `postcard-v1` cache namespace는 이 schema
+//! contract와 이후 schema를 격리하기 위한 caller-owned 권장값입니다.
+//! Mixed-version reader는 별도 namespace 또는 명시적으로 설계한 migration
+//! adapter를 사용해야 합니다. 이 adapter는 automatic fallback,
+//! cross-language compatibility, migration을 수행하지 않습니다.
 //!
-//! The configured 16 MiB limit applies to the final serialized byte vector and
-//! is checked after `postcard::to_allocvec` returns. It is not a hard bound on
-//! intermediate allocation, custom `Serialize` CPU or memory use, decoded
-//! object allocation, or nesting depth. Untrusted input must remain outside
-//! the `TrustedInternal` boundary; use `StaticallyTyped` for caller-supplied
-//! Rust targets and retain an explicit outer resource policy.
+//! 설정된 16 MiB 제한은 최종 serialized byte vector에 적용되며
+//! `postcard::to_allocvec`가 반환한 뒤 검사합니다. 이는 intermediate
+//! allocation, custom `Serialize`의 CPU/메모리 사용, decoded object
+//! allocation, nesting depth를 제한하는 hard bound가 아닙니다. Untrusted
+//! input은 `TrustedInternal` 경계 밖에 두고, caller-supplied Rust target에는
+//! `StaticallyTyped`와 별도 outer resource policy를 사용해야 합니다.
 //!
-//! Decode validates format, content type, envelope version, trust profile,
-//! adapter ID, and payload size before invoking Postcard. It also rejects
-//! trailing bytes. A metadata mismatch, malformed payload, or trailing byte is
-//! a payload-free diagnostic and should be treated by the cache owner as a
-//! cache miss: evict or rebuild the entry and alert according to the caller's
-//! operational policy.
+//! Decode는 Postcard를 호출하기 전에 format, content type, envelope version,
+//! trust profile, adapter ID, payload size를 검증합니다. Trailing bytes도
+//! 거부합니다. Metadata mismatch, malformed payload, trailing byte는
+//! payload-free diagnostic이므로 cache owner는 cache miss로 처리해 entry를
+//! evict하거나 rebuild하고 caller의 운영 정책에 따라 alert해야 합니다.
 //!
 //! ```rust,compile_fail
 //! use bluetape_rs_serialization::{Deserializer, PostcardSerializer};
@@ -80,12 +79,11 @@ const FORMAT_ID: &str = "postcard";
 const ADAPTER_ID: &str = "postcard";
 const ENVELOPE_VERSION: u16 = 1;
 
-/// A typed Postcard serializer/deserializer for cache-safe binary payloads.
+/// Cache-safe binary payload를 위한 typed Postcard serializer/deserializer입니다.
 ///
-/// The type parameter is carried by [`PhantomData`] and is never selected from
-/// payload bytes. Construction does not require `T: Serialize` or
-/// `T: DeserializeOwned`; those bounds apply only to the corresponding trait
-/// implementation.
+/// Type parameter는 [`PhantomData`]로 보존되며 payload bytes에서 선택되지
+/// 않습니다. Construction에는 `T: Serialize` 또는 `T: DeserializeOwned`
+/// bound가 필요하지 않고, 각 trait 구현에만 해당 방향의 bound가 적용됩니다.
 #[derive(Debug, Clone)]
 pub struct PostcardSerializer<T> {
     config: SerializationConfig,
@@ -93,17 +91,17 @@ pub struct PostcardSerializer<T> {
 }
 
 impl<T> PostcardSerializer<T> {
-    /// Creates the canonical Postcard adapter configuration.
+    /// Canonical Postcard adapter configuration을 생성합니다.
     ///
-    /// The default format and adapter ID are both `postcard`, the content type
-    /// is `application/octet-stream`, the envelope version is `1`, the trust
-    /// profile is [`SerializationTrustProfile::StaticallyTyped`], and the
-    /// result-size limit is 16 MiB.
+    /// 기본 format과 adapter ID는 모두 `postcard`, content type은
+    /// `application/octet-stream`, envelope version은 `1`, trust profile은
+    /// [`SerializationTrustProfile::StaticallyTyped`], result-size limit은
+    /// 16 MiB입니다.
     ///
     /// # Errors
     ///
-    /// Returns [`SerializationError`] if the canonical metadata values cannot
-    /// be constructed. The built-in values are validated constants.
+    /// Canonical metadata 값을 만들 수 없으면 [`SerializationError`]를
+    /// 반환합니다. 내장 값은 검증된 상수입니다.
     pub fn new_default() -> Result<Self, SerializationError> {
         Self::new(SerializationConfig::new(
             canonical_format(),
@@ -111,18 +109,18 @@ impl<T> PostcardSerializer<T> {
         )?)
     }
 
-    /// Creates a Postcard adapter from an explicit serialization config.
+    /// 명시적인 serialization config에서 Postcard adapter를 생성합니다.
     ///
-    /// The format, adapter ID, and envelope version must be the canonical
-    /// `postcard`, `postcard`, and `1` values. Only
-    /// [`SerializationTrustProfile::TrustedInternal`] and
-    /// [`SerializationTrustProfile::StaticallyTyped`] are compatible with
-    /// this statically typed adapter.
+    /// Format, adapter ID, envelope version은 canonical `postcard`, `postcard`,
+    /// `1`이어야 합니다. 다음 trust profile만
+    /// [`SerializationTrustProfile::TrustedInternal`] 및
+    /// [`SerializationTrustProfile::StaticallyTyped`] 이 typed adapter와
+    /// 호환됩니다.
     ///
     /// # Errors
     ///
-    /// Returns [`SerializationError::InvalidConfig`] when the format, adapter
-    /// ID, version, or trust profile is not supported.
+    /// 지원하지 않는 format, adapter ID, version, trust profile이면
+    /// [`SerializationError::InvalidConfig`]를 반환합니다.
     pub fn new(config: SerializationConfig) -> Result<Self, SerializationError> {
         if config.format().as_str() != FORMAT_ID {
             return Err(SerializationError::invalid_config(
@@ -157,7 +155,7 @@ impl<T> PostcardSerializer<T> {
         })
     }
 
-    /// Returns the immutable configuration used for payload metadata.
+    /// Payload metadata에 사용하는 immutable configuration을 반환합니다.
     #[must_use]
     pub fn config(&self) -> &SerializationConfig {
         &self.config

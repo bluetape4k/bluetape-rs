@@ -49,7 +49,7 @@ publication 전에 동일 조건 benchmark 결과를 기록합니다.
 | Async | `bluetape-rs-async` | Tokio-first bounded task execution, timeout/deadline, cancellation, shutdown helper. |
 | Encoding | `bluetape-rs-codec` | Base encoder, hex, URL-safe codec, 작은 binary/text codec helper. |
 | Compression | `bluetape-rs-compression` | Opt-in gzip, zlib, deflate, zstd, lz4, snappy helper와 registry-style selection. |
-| Serialization | `bluetape-rs-serialization` | Rust-native SerDe contract: 검증된 format metadata, trust profile, typed error, safe config default, `serde` 호환 serializer/deserializer trait. Concrete adapter는 후속 `0.5.0` issue에서 시작합니다. |
+| Serialization | `bluetape-rs-serialization` | Cache-first payload를 위한 Rust-native SerDe contract와 opt-in typed Postcard binary adapter를 제공하며, 다른 format과 benchmark는 후속 `0.5.x` issue에서 다룹니다. |
 | Testcontainers | `bluetape-rs-testcontainers` | PostgreSQL, Redis, MySQL, NATS, Kafka, emulator fixture helper를 명시적 feature 뒤에 둡니다. |
 | Leader | `bluetape-rs-leader` | Redis, SQL, etcd, Kubernetes Lease 기반 leader election. |
 | SQL | `bluetape-rs-sql` | SQL AST, dialect rendering, bind collection, typed query construction. |
@@ -62,9 +62,8 @@ publication 전에 동일 조건 benchmark 결과를 기록합니다.
 | Workshop | `bluetape-rs-workshop` | axum, Tokio, SQLx, Redis, AWS, graph, text runnable example. |
 
 crate-level 문서는 `bluetape-rs-serialization`을 직접 사용하고, root facade가
-필요하면 `bluetape-rs`에서 `features = ["serialization"]`을 활성화하세요.
-Issue #109는 contract만 추가합니다. Concrete adapter와 runtime binary encoding은
-review된 후속 `0.5.0` issue에서 추가합니다.
+필요하면 `bluetape-rs`에서 `features = ["serialization-postcard"]`를 활성화하세요.
+Issue #111은 Issue #109의 contract 위에 feature-gated Postcard adapter를 추가합니다.
 
 ## 설계 포지션
 
@@ -127,8 +126,31 @@ use bluetape_rs_compression::{CompressionAlgorithm, Compressor};
 use bluetape_rs_test::TempDir;
 ```
 
-`bluetape-rs-serialization`은 contract만 노출합니다. Concrete adapter 예제는
-후속 `0.5.0` issue에서 adapter가 추가될 때까지 callable API 예제에서 제외합니다.
+Cache-first Postcard adapter는 feature를 명시적으로 켜서 사용합니다.
+
+```toml
+[dependencies]
+bluetape-rs = { version = "0.5", default-features = false, features = ["serialization-postcard"] }
+```
+
+```rust
+use bluetape_rs::serialization::PostcardSerializer;
+
+let serializer = PostcardSerializer::<u32>::new_default()?;
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+Adapter는 `postcard` format과 adapter ID, envelope version `1`을 사용하고 Rust
+target type을 compile-time에 고정합니다. Metadata mismatch, malformed bytes,
+trailing bytes를 decode 전에 거부하고 payload-free error를 반환합니다. Unit-like
+empty encoding은 유효하지만 ordinary value의 empty input은 malformed입니다. 이
+실패들은 cache miss로 처리해 entry를 evict하고 source of truth에서 rebuild한 뒤
+caller 정책에 따라 alert해야 합니다. Rollback과 schema 격리를 위해 caller가
+`postcard-v1` namespace를 소유하며 automatic fallback, dynamic type registry,
+cross-language compatibility 주장은 없습니다. 16 MiB 제한은
+`postcard::to_allocvec` 이후 최종 serialized result에만 적용되며 intermediate
+allocation, CPU, decoded allocation, nesting depth를 제한하지 않습니다. Issue
+#118은 benchmark 설계와 측정 범위이며 이 문서는 성능 우위를 주장하지 않습니다.
 
 Collection helper를 사용할 때:
 
@@ -177,10 +199,10 @@ bluetape-rs-codec = "0.4.0"
 
 `bluetape-rs-codec`는 strict hex, Base64, Base58, Base62, URL-safe encoding,
 UTF-8 text/byte boundary helper를 위한 `0.4.0` crate boundary입니다.
-Compression은 `0.4.0` milestone에서 시작하고, serde-oriented serialization은
-cache-first binary payload support를 `0.5.0`에서 먼저 제공한 뒤 JSON,
-Protobuf, Avro, Fory, cross-repo benchmark follow-up을 `0.5.x`에서 순차로
-확장합니다.
+Compression은 `0.4.0` milestone에서 시작했습니다. `0.5.0` serde-oriented
+serialization에는 opt-in cache-first Postcard binary adapter가 추가되었고,
+JSON, Protobuf, Avro, Fory, cross-repo benchmark follow-up은 별도 `0.5.x`
+작업으로 남아 있습니다.
 
 ```rust
 use bluetape_rs_codec::{decode_hex, encode_hex_lower, encode_hex_upper};

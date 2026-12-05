@@ -1,111 +1,67 @@
 # bluetape-rs-serialization
 
-Rust-native serialization contracts for `bluetape-rs`.
-
-This crate defines the `0.5.0` contract layer for cache-first serialization:
-validated metadata, safe defaults, typed errors, payload envelopes, and
-`serde`-compatible serializer/deserializer traits. Concrete binary, JSON,
-Protobuf, Avro, Apache Fory, and benchmark work remain in follow-up issues.
+Rust-native, cache-first serialization contracts and the opt-in Postcard binary adapter for `bluetape-rs`.
 
 ## Usage
 
-Direct crate dependency:
+Use the focused crate when a smaller dependency surface is preferred:
 
 ```toml
 # Until 0.5.0 is published:
-bluetape-rs-serialization = { git = "https://github.com/bluetape4k/bluetape-rs", package = "bluetape-rs-serialization" }
+bluetape-rs-serialization = { git = "https://github.com/bluetape4k/bluetape-rs", package = "bluetape-rs-serialization", default-features = false, features = ["postcard"] }
 
 # After 0.5.0 is published:
-bluetape-rs-serialization = "0.5"
+bluetape-rs-serialization = { version = "0.5", default-features = false, features = ["postcard"] }
 ```
 
-Root facade usage:
+The root facade uses the separate `serialization-postcard` feature:
 
 ```toml
 # Until 0.5.0 is published:
-bluetape-rs = { git = "https://github.com/bluetape4k/bluetape-rs", features = ["serialization"] }
+bluetape-rs = { git = "https://github.com/bluetape4k/bluetape-rs", features = ["serialization-postcard"] }
 
 # After 0.5.0 is published:
-bluetape-rs = { version = "0.5", features = ["serialization"] }
+bluetape-rs = { version = "0.5", features = ["serialization-postcard"] }
 ```
-
-## Contracts
-
-- `SerializationFormat`, `ContentType`, `AdapterId`, and `PayloadVersion`
-  validate stable metadata tokens.
-- `SerializationConfig` applies safe defaults: statically typed trust,
-  `application/octet-stream`, payload version `1`, and a 16 MiB payload limit.
-- `SerializedPayload` owns bytes and metadata together so `payload_size` matches
-  `bytes.len()`.
-- `PayloadMetadataPolicy` rejects format, content type, version, trust profile,
-  adapter id, and size mismatches with typed errors.
-- `Serializer<T>`, `Deserializer<T>`, and `BinarySerializer<T>` are
-  `serde`-compatible contracts; callers still supply the Rust target type.
-
-## Example
 
 ```rust
-use bluetape_rs_serialization::{
-    AdapterId, PayloadMetadataPolicy, SerializationConfig, SerializationErrorKind,
-    SerializationFormat, SerializedPayload,
-};
+use bluetape_rs_serialization::{Deserializer, PostcardSerializer, Serializer};
+use serde::{Deserialize, Serialize};
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let config = SerializationConfig::new(
-        SerializationFormat::new("binary")?,
-        AdapterId::new("binary.primary")?,
-    )?;
-    let bytes = vec![1, 2, 3];
-    let metadata = config.metadata_for_size(bytes.len())?;
-    let payload = SerializedPayload::new(bytes, metadata)?;
-
-    let policy = PayloadMetadataPolicy::from_config(&config);
-    if let Err(error) = policy.validate(payload.metadata()) {
-        match error.kind() {
-            SerializationErrorKind::UnsupportedVersion => {
-                // Evict, rebuild, migrate namespace, or alert.
-            }
-            _ => return Err(error.into()),
-        }
-    }
-
-    Ok(())
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+struct Account {
+    id: String,
+    flags: Vec<u8>,
 }
+
+let serializer = PostcardSerializer::<Account>::new_default()?;
+let value = Account { id: "acct-111".to_owned(), flags: vec![1, 2] };
+let payload = serializer.serialize(&value)?;
+assert_eq!(serializer.deserialize(&payload)?, value);
+# Ok::<(), bluetape_rs_serialization::SerializationError>(())
 ```
 
-## Safety Boundary
+## Contracts and adapter boundary
 
-There is no dynamic registry, hidden default serializer, environment-selected
-adapter, fallback adapter, or payload-selected Rust type.
+- `SerializationFormat`, `ContentType`, `AdapterId`, and `PayloadVersion` validate stable metadata tokens.
+- `SerializationConfig` keeps `StaticallyTyped`, `application/octet-stream`, envelope version `1`, and a 16 MiB result-size limit as safe defaults.
+- `PostcardSerializer<T>` is enabled only by `postcard`; `T` is fixed at compile time and is never selected by payload bytes.
+- The canonical format and adapter ID are both `postcard`. The envelope version is `1`; it is not a Postcard wire-version marker.
+- Decode validates metadata before Postcard, rejects malformed input and trailing bytes, and returns payload-free typed errors.
+- Empty encoding is valid for unit-like values (`()` and unit structs); empty input for ordinary values is malformed.
 
-`UnsafeLegacyCompatibility` is migration-only vocabulary for fully trusted
-deployments. It is not a default and must not be used for shared or untrusted
-payload boundaries without a separate adapter review.
+Postcard is schema-driven and not self-describing. Use a caller-owned `postcard-v1` cache namespace or key prefix, and change that namespace when the Rust schema or envelope contract changes. Mixed-version readers, rollback, and migration are explicit caller responsibilities. This adapter has no automatic fallback, dynamic registry, payload-selected Rust type, or cross-language compatibility claim. Cross-language and `serde` format comparisons belong to later reviewed issues.
 
-## Cache Rollout Guidance
+The 16 MiB limit is checked after `postcard::to_allocvec` produces the final byte vector. It is not a hard bound on intermediate allocation, custom `Serialize` CPU/memory use, decoded object allocation, or nesting depth. Keep untrusted payloads outside `TrustedInternal`; choose `StaticallyTyped` and an outer resource policy for caller-supplied targets.
 
-Version cache namespaces or key prefixes when changing format id, content type,
-trust profile, or incompatible payload versions. Mismatches are hard typed
-failures. Caller-owned actions are evict, rebuild from the source of truth,
-migrate namespace, or alert during unexpected mismatches.
+## Cache failure and rollout policy
 
-Payload-free diagnostic fields are: error kind, operation, format id, content
-type, version relation, trust profile, adapter id, payload size bucket, and
-configured size limit.
+Treat metadata mismatch, malformed bytes, and trailing bytes as a cache miss. The cache owner should evict the entry, rebuild it from the source of truth, and alert according to its operational policy. The adapter does not silently retry another format or version.
 
-## Not In This Contract Issue
+`UnsafeLegacyCompatibility` remains migration-only vocabulary and is rejected by this adapter. `AllowListedTypes` is also rejected because Postcard never selects runtime types.
 
-- Binary adapter
-- JSON adapter
-- Protobuf adapter
-- Avro adapter
-- Apache Fory adapter
-- Testcontainers integration
-- SQL or SQLx integration
-- Resilience, retry, circuit-breaker, or fallback policies
-- Unsafe deserialization by default
-- Hidden global serializers
-- Hidden default serializers
-- Env-selected adapters
-- Dynamic type loading
-- Schema registry support
+## Verification and scope
+
+The adapter has focused round-trip, malformed-input, exact-limit, metadata-ordering, feature-boundary, and payload-redaction tests. Issue #118 is reserved for benchmark design and measurement; this README makes no performance-superiority claim.
+
+JSON, Protobuf, Avro, Apache Fory, Testcontainers, SQL/SQLx integration, resilience policies, and cross-repository benchmark results remain separate `0.5.x` work.

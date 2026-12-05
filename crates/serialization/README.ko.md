@@ -1,111 +1,67 @@
 # bluetape-rs-serialization
 
-`bluetape-rs`를 위한 Rust-native serialization contract입니다.
-
-이 crate는 cache-first serialization을 위한 `0.5.0` contract layer를 정의합니다:
-검증된 metadata, safe default, typed error, payload envelope, `serde` 호환
-serializer/deserializer trait입니다. Concrete binary, JSON, Protobuf, Avro,
-Apache Fory, benchmark 작업은 후속 issue 범위입니다.
+`bluetape-rs`를 위한 Rust-native cache-first serialization contract와 opt-in Postcard binary adapter입니다.
 
 ## 사용법
 
-직접 crate 의존:
+의존성 범위를 작게 유지하려면 focused crate를 직접 사용합니다.
 
 ```toml
 # 0.5.0 publish 전:
-bluetape-rs-serialization = { git = "https://github.com/bluetape4k/bluetape-rs", package = "bluetape-rs-serialization" }
+bluetape-rs-serialization = { git = "https://github.com/bluetape4k/bluetape-rs", package = "bluetape-rs-serialization", default-features = false, features = ["postcard"] }
 
 # 0.5.0 publish 후:
-bluetape-rs-serialization = "0.5"
+bluetape-rs-serialization = { version = "0.5", default-features = false, features = ["postcard"] }
 ```
 
-Root facade 사용:
+Root facade에서는 별도의 `serialization-postcard` feature를 켭니다.
 
 ```toml
 # 0.5.0 publish 전:
-bluetape-rs = { git = "https://github.com/bluetape4k/bluetape-rs", features = ["serialization"] }
+bluetape-rs = { git = "https://github.com/bluetape4k/bluetape-rs", features = ["serialization-postcard"] }
 
 # 0.5.0 publish 후:
-bluetape-rs = { version = "0.5", features = ["serialization"] }
+bluetape-rs = { version = "0.5", features = ["serialization-postcard"] }
 ```
-
-## Contracts
-
-- `SerializationFormat`, `ContentType`, `AdapterId`, `PayloadVersion`는 stable
-  metadata token을 검증합니다.
-- `SerializationConfig` 기본값은 statically typed trust,
-  `application/octet-stream`, payload version `1`, 16 MiB payload limit입니다.
-- `SerializedPayload`는 bytes와 metadata를 함께 소유해 `payload_size`가
-  `bytes.len()`과 일치하도록 합니다.
-- `PayloadMetadataPolicy`는 format, content type, version, trust profile,
-  adapter id, size mismatch를 typed error로 거부합니다.
-- `Serializer<T>`, `Deserializer<T>`, `BinarySerializer<T>`는 `serde` 호환
-  contract입니다. Rust target type은 caller가 제공합니다.
-
-## Example
 
 ```rust
-use bluetape_rs_serialization::{
-    AdapterId, PayloadMetadataPolicy, SerializationConfig, SerializationErrorKind,
-    SerializationFormat, SerializedPayload,
-};
+use bluetape_rs_serialization::{Deserializer, PostcardSerializer, Serializer};
+use serde::{Deserialize, Serialize};
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let config = SerializationConfig::new(
-        SerializationFormat::new("binary")?,
-        AdapterId::new("binary.primary")?,
-    )?;
-    let bytes = vec![1, 2, 3];
-    let metadata = config.metadata_for_size(bytes.len())?;
-    let payload = SerializedPayload::new(bytes, metadata)?;
-
-    let policy = PayloadMetadataPolicy::from_config(&config);
-    if let Err(error) = policy.validate(payload.metadata()) {
-        match error.kind() {
-            SerializationErrorKind::UnsupportedVersion => {
-                // Evict, rebuild, migrate namespace, or alert.
-            }
-            _ => return Err(error.into()),
-        }
-    }
-
-    Ok(())
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+struct Account {
+    id: String,
+    flags: Vec<u8>,
 }
+
+let serializer = PostcardSerializer::<Account>::new_default()?;
+let value = Account { id: "acct-111".to_owned(), flags: vec![1, 2] };
+let payload = serializer.serialize(&value)?;
+assert_eq!(serializer.deserialize(&payload)?, value);
+# Ok::<(), bluetape_rs_serialization::SerializationError>(())
 ```
 
-## Safety Boundary
+## Contract와 adapter 경계
 
-Dynamic registry, hidden default serializer, environment-selected adapter,
-fallback adapter, payload-selected Rust type은 없습니다.
+- `SerializationFormat`, `ContentType`, `AdapterId`, `PayloadVersion`가 stable metadata token을 검증합니다.
+- `SerializationConfig`는 `StaticallyTyped`, `application/octet-stream`, envelope version `1`, 16 MiB 결과 크기 제한을 safe default로 유지합니다.
+- `PostcardSerializer<T>`는 `postcard` feature에서만 제공되며 `T`는 compile-time에 고정됩니다. payload bytes가 Rust type을 선택하지 않습니다.
+- canonical format과 adapter ID는 모두 `postcard`입니다. envelope version `1`은 Postcard wire-version marker가 아닙니다.
+- decode 전에 metadata를 검증하고 malformed input과 trailing bytes를 거부하며 payload-free typed error를 반환합니다.
+- unit-like 값(`()` 및 unit struct)의 empty encoding은 허용하지만 ordinary value의 empty input은 malformed입니다.
 
-`UnsafeLegacyCompatibility`는 완전히 trusted deployment의 migration-only
-vocabulary입니다. 기본값이 아니며 shared/untrusted payload boundary에서는 별도
-adapter review 없이는 사용하지 않습니다.
+Postcard는 schema-driven이며 self-describing하지 않습니다. caller가 `postcard-v1` cache namespace 또는 key prefix를 소유하고, Rust schema나 envelope contract가 바뀌면 namespace도 바꿔야 합니다. Mixed-version reader, rollback, migration은 명시적인 caller 책임입니다. 이 adapter에는 automatic fallback, dynamic registry, payload가 선택하는 Rust type, cross-language compatibility 주장이 없습니다. Cross-language와 `serde` format 비교는 별도 review issue에서 수행합니다.
 
-## Cache Rollout Guidance
+16 MiB 제한은 `postcard::to_allocvec`가 최종 byte vector를 만든 뒤 검사합니다. 중간 allocation, custom `Serialize`의 CPU/메모리 사용, decoded object allocation, nesting depth를 제한하는 hard bound가 아닙니다. Untrusted payload는 `TrustedInternal` 경계 밖에서 다루고, caller-supplied target에는 `StaticallyTyped`와 별도 outer resource policy를 사용합니다.
 
-Format id, content type, trust profile, incompatible payload version이 바뀌면
-cache namespace나 key prefix를 versioning합니다. Mismatch는 hard typed
-failure입니다. Caller-owned action은 evict, source of truth 기반 rebuild,
-namespace migration, 예상 밖 mismatch alert입니다.
+## Cache 실패와 rollout 정책
 
-Payload-free diagnostic field는 error kind, operation, format id, content type,
-version relation, trust profile, adapter id, payload size bucket, configured size
-limit입니다.
+Metadata mismatch, malformed bytes, trailing bytes는 cache miss로 처리합니다. Cache owner는 entry를 evict하고 source of truth에서 rebuild하며 운영 정책에 따라 alert해야 합니다. Adapter는 다른 format이나 version으로 조용히 재시도하지 않습니다.
 
-## 이 Contract Issue 범위 밖
+`UnsafeLegacyCompatibility`는 migration-only vocabulary로 남아 있으며 이 adapter가 거부합니다. Postcard가 runtime type을 선택하지 않으므로 `AllowListedTypes`도 거부합니다.
 
-- Binary adapter
-- JSON adapter
-- Protobuf adapter
-- Avro adapter
-- Apache Fory adapter
-- Testcontainers integration
-- SQL 또는 SQLx integration
-- Resilience, retry, circuit-breaker, fallback policy
-- Default unsafe deserialization
-- Hidden global serializer
-- Hidden default serializer
-- Env-selected adapter
-- Dynamic type loading
-- Schema registry support
+## 검증과 범위
+
+Round-trip, malformed input, exact limit, metadata ordering, feature boundary, payload redaction을 위한 집중형 test가 있습니다. Issue #118은 benchmark 설계와 측정을 위한 후속 범위이며, 이 README는 성능 우위를 주장하지 않습니다.
+
+JSON, Protobuf, Avro, Apache Fory, Testcontainers, SQL/SQLx integration, resilience policy, cross-repository benchmark 결과는 별도 `0.5.x` 작업입니다.
