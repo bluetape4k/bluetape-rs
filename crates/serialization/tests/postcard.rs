@@ -226,7 +226,7 @@ fn unit_round_trip_accepts_empty_encoding() {
     let unit_serializer = PostcardSerializer::<()>::new_default().unwrap();
     let unit_payload = unit_serializer.serialize(&()).unwrap();
     assert!(unit_payload.bytes().is_empty());
-    assert_eq!(unit_serializer.deserialize(&unit_payload).unwrap(), ());
+    let _: () = unit_serializer.deserialize(&unit_payload).unwrap();
 }
 
 #[test]
