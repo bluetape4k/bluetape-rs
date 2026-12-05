@@ -72,6 +72,7 @@ core = ["dep:bluetape-rs-core"]
 logging = ["dep:bluetape-rs-logging"]
 serialization = ["dep:bluetape-rs-serialization"]
 serialization-postcard = ["serialization", "bluetape-rs-serialization?/postcard"]
+serialization-test-support = ["serialization", "bluetape-rs-serialization?/test-support"]
 test = ["dep:bluetape-rs-test"]
 
 [dependencies]

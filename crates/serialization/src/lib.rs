@@ -11,6 +11,8 @@ mod format;
 mod metadata;
 #[cfg(feature = "postcard")]
 mod postcard;
+#[cfg(feature = "test-support")]
+pub mod test_support;
 mod traits;
 mod trust;
 

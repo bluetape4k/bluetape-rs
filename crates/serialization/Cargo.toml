@@ -17,6 +17,7 @@ path = "src/lib.rs"
 [features]
 default = []
 postcard = ["dep:postcard"]
+test-support = []
 
 [dependencies]
 postcard = { workspace = true, optional = true, default-features = false, features = ["alloc"] }

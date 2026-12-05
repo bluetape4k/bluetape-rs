@@ -41,6 +41,45 @@ assert_eq!(serializer.deserialize(&payload)?, value);
 # Ok::<(), bluetape_rs_serialization::SerializationError>(())
 ```
 
+## Serialization test-support
+
+plain `serde` DTO와 framework 없이 assertion을 재사용하려면 test dependency에
+additive `test-support` feature를 켭니다.
+
+```toml
+[dev-dependencies]
+bluetape-rs-serialization = { version = "0.5", default-features = false, features = ["postcard", "test-support"] }
+```
+
+Root facade를 사용하면 `bluetape-rs`에서 `serialization-postcard`와
+`serialization-test-support`를 함께 활성화합니다.
+
+```rust
+use bluetape_rs_serialization::{
+    PostcardSerializer, SerializedPayload,
+    test_support::{assert_cache_payload_boundary, assert_malformed, assert_round_trip},
+};
+
+let serializer = PostcardSerializer::<Option<String>>::new_default()?;
+let value = Some("캐시 값".to_owned());
+let payload = assert_round_trip(&serializer, &value);
+assert_cache_payload_boundary(&payload, serializer.config().max_payload_size());
+
+let bytes = vec![0x80];
+let metadata = serializer.config().metadata_for_size(bytes.len())?;
+let malformed = SerializedPayload::new(bytes, metadata)?;
+assert_malformed(&serializer, &malformed);
+# Ok::<(), bluetape_rs_serialization::SerializationError>(())
+```
+
+`assert_error_kind`는 invalid metadata와 typed mismatch 실패를 모두 검증하고,
+`assert_deserialize_error`는 format, version, target type에 대한 기대 실패를
+명시하게 합니다. `assert_cache_payload_boundary`는 bytes/metadata 크기와
+caller가 준 limit만 검사합니다. Cache, eviction, migration, schema-drift
+정책은 구현하지 않습니다. Empty bytes는 adapter가 정한 경계이므로 unit-like
+값은 허용될 수 있지만 ordinary value는 `MalformedInput`을 반환해야 합니다.
+Payload 부재는 serialization 성공이 아니라 cache owner의 정책입니다.
+
 ## Contract와 adapter 경계
 
 - `SerializationFormat`, `ContentType`, `AdapterId`, `PayloadVersion`가 stable metadata token을 검증합니다.
