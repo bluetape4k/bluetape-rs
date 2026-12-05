@@ -3,6 +3,20 @@
 //! This root crate is a small convenience facade over the foundation crates
 //! shipped in the first release. Use the focused crates directly when a smaller
 //! dependency surface is preferred.
+//!
+//! Postcard binary adapter는 `serialization-postcard` feature 뒤에서 opt-in으로
+//! 제공합니다.
+//!
+//! ```
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
+//! #[cfg(feature = "serialization-postcard")]
+//! {
+//!     use bluetape_rs::serialization::PostcardSerializer;
+//!     let _serializer = PostcardSerializer::<u32>::new_default()?;
+//! }
+//! # Ok(())
+//! # }
+//! ```
 
 #[cfg(feature = "async")]
 pub use bluetape_rs_async as async_utils;

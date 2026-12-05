@@ -1,6 +1,6 @@
 # WIP
 
-스냅샷: 2026-06-13 KST
+스냅샷: 2026-12-05 KST
 범위: `0.4.0` compression helper 및 `0.5.x` serialization/benchmark 계획.
 
 ## 현재 대상 릴리스
@@ -26,6 +26,11 @@
 - benchmark 비교 데이터는 `docs/benchmark`에 보존합니다.
 - 다음 serialization train은 `0.5.x` milestone으로 나뉘며, `0.5.0`의
   cache-first binary payload 지원부터 시작합니다.
+- Issue #111에서 `postcard` feature와 root facade의
+  `serialization-postcard` feature 뒤에 typed Postcard binary adapter를
+  추가했습니다. Metadata 선검증, trailing byte 거부, payload-free error,
+  `postcard-v1` namespace 격리와 caller-owned cache miss/rollback 정책을
+  문서화했습니다.
 - GitHub milestone `0.5.5`에서는 `bluetape-rs`, `bluetape-go`,
   `bluetape4k-projects`의 same-environment, same-scenario SerDe benchmark를
   추적하고, 이어서 측정된 성능 튜닝을 진행합니다.
@@ -207,20 +212,22 @@ benchmark 후속 작업보다 먼저 마련합니다.
   boundary를 추가합니다.
 - Issue #108은 `crates/serialization`을 package
   `bluetape-rs-serialization`, library `bluetape_rs_serialization`, opt-in
-  root facade feature `serialization`으로 추가합니다. 이는 crate/facade/docs
-  bootstrap만 수행하며 아직 serializer trait, concrete adapter, runtime
-  binary encoding을 노출하지 않습니다.
+  root facade feature `serialization`으로 추가했습니다.
 - Issue #109는 typed `Serializer`/`Deserializer`와
   `BinarySerializer` trait, `SerializedPayload`, `PayloadMetadataPolicy`,
   typed error, safe config default, format id, content type, version, adapter
-  id, trust profile vocabulary로 contract layer를 추가합니다. 여전히
-  concrete adapter나 runtime binary encoding은 구현하지 않습니다.
-- 명시적 format selection과 magic global default가 없는 첫 binary adapter를
-  선택하고 구현합니다.
-- compression composition을 명시적으로 유지하고 기존 `0.4.0` compression
-  crate와 호환되게 합니다.
-- round-trip, invalid input, empty payload, version mismatch, format mismatch,
-  cache payload boundary case를 집중형 test로 다룹니다.
+  id, trust profile vocabulary로 contract layer를 추가했습니다.
+- Issue #111은 `PostcardSerializer<T>`를 `postcard` format/adapter ID와
+  envelope version `1`로 구현했습니다. 기본 feature는 그대로 비활성이고,
+  `TrustedInternal` 및 `StaticallyTyped`만 허용합니다. `AllowListedTypes`와
+  `UnsafeLegacyCompatibility`는 거부합니다.
+- Metadata 선검증, malformed input, trailing bytes, unit-like empty encoding,
+  exact result-size limit, adapter source redaction, feature-on/off facade를
+  집중형 test로 검증했습니다.
+- 16 MiB는 최종 `postcard::to_allocvec` 결과 크기만 제한하며 중간 allocation,
+  CPU, decoded allocation, nesting depth의 hard bound가 아닙니다.
+- Issue #118은 benchmark 설계와 측정 후속 범위입니다. 현재 변경은 성능 우위나
+  cross-language 호환성을 주장하지 않습니다.
 - JSON, Protobuf, Avro, Fory production adapter는 이후 `0.5.x`
   milestone으로 연기합니다.
 
