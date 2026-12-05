@@ -135,3 +135,28 @@ test, clippy, Rustdoc warnings-denied, `cargo fmt --all --check`,
 `git diff --check origin/develop...HEAD`, terminology audit를 새 exact head에서
 재실행한다. 이 refresh 이후에도 위 inline verdict와 native host blocker provenance를
 유지하며, 독립 reviewer attestation으로 재명명하지 않는다.
+
+## Post-PR CI repair
+
+PR #135의 exact head `50c1452aea2b05416cb72c7a46421bd859b58ca2`에서 GitHub Actions
+CI run `47527962227`의 `Clippy` job이 Rust `1.85.0`에서
+`crates/serialization/tests/postcard.rs:229`의 `clippy::unit_cmp`를 보고했다.
+unit 값에 대한 `assert_eq!`는 항상 성공하므로 decode 성공과 `()` 타입을 직접
+확인하는 `let _: () = ...`로 한 줄만 바꿨다. production API, serialization
+계약, payload 경계는 변경하지 않았다.
+
+수정 후 fresh evidence:
+
+```text
+cargo test -p bluetape-rs-serialization --no-default-features --features postcard --test postcard --locked  # 18 passed
+cargo clippy -p bluetape-rs-serialization --test postcard --all-features --locked -- -D warnings        # passed
+cargo test --workspace --all-features --locked                                                           # workspace passed
+cargo clippy --workspace --all-targets --all-features --locked -- -D warnings                             # passed
+RUSTDOCFLAGS='-D warnings' cargo doc --workspace --all-features --no-deps --locked                       # passed
+cargo fmt --all --check; git diff --check origin/develop...HEAD                                          # passed
+```
+
+이 repair는 CI가 지적한 test-only lint 계약만 해결하는 최소 변경이며, 새
+commit/push 후 exact-head CI를 다시 확인해야 한다. 기존 inline fallback
+verdict는 `P0=0 P1=0`으로 유지하고, native reviewer host 부재를 독립
+attestation으로 주장하지 않는다.
