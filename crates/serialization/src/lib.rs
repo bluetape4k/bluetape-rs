@@ -9,6 +9,8 @@ mod config;
 mod error;
 mod format;
 mod metadata;
+#[cfg(feature = "postcard")]
+mod postcard;
 mod traits;
 mod trust;
 

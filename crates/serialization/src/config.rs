@@ -175,6 +175,12 @@ impl SerializationConfig {
         self.trust_profile
     }
 
+    /// 이 설정이 선택한 직렬화 adapter 식별자를 반환합니다.
+    #[must_use]
+    pub fn adapter_id(&self) -> &AdapterId {
+        &self.adapter_id
+    }
+
     /// Returns the max payload size.
     #[must_use]
     pub fn max_payload_size(&self) -> usize {
