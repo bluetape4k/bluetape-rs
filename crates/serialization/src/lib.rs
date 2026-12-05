@@ -26,6 +26,9 @@ pub use metadata::{PayloadMetadata, PayloadMetadataPolicy, SerializedPayload};
 pub use traits::{BinarySerializer, Deserializer, Serializer};
 pub use trust::SerializationTrustProfile;
 
+#[cfg(feature = "postcard")]
+pub use postcard::PostcardSerializer;
+
 #[cfg(test)]
 mod tests {
     #[test]
