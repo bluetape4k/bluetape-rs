@@ -122,9 +122,9 @@ Inline verdict: PASS; P0=0, P1=0.
 
 Step 6-R의 주 세션 inline fallback review는 통과했다. 독립 native reviewer
 attestation은 code-mode host 부재로 제공되지 않았으며, 이는 별도 provenance
-제한으로 남긴다. PR/merge-ready claim, Step 7-R, merge approval은 아직 수행하지
-않았다. 다음 단계는 이 exact-head review를 workflow receipt에 기록하고, PR이
-생성된 뒤 fresh exact-head CI/review/thread/mergeability를 다시 확인하는 것이다.
+제한으로 남긴다. PR/merge-ready claim과 merge approval은 아직 수행하지 않았다.
+Step 7-R은 PR 생성 후 fresh exact-head CI, review/thread, mergeability를 다시
+읽어 이 문서 하단에 기록한다.
 
 ## Exact-head refresh
 
@@ -160,3 +160,29 @@ cargo fmt --all --check; git diff --check origin/develop...HEAD                 
 commit/push 후 exact-head CI를 다시 확인해야 한다. 기존 inline fallback
 verdict는 `P0=0 P1=0`으로 유지하고, native reviewer host 부재를 독립
 attestation으로 주장하지 않는다.
+
+## Step 7-R Post-PR exact-head review
+
+PR #135의 repair head `39e525802a62d81d805484514f044029e72cc0cc`에서
+`gh pr checks 135 --repo bluetape4k/bluetape-rs`를 재확인했고 CI run
+`47528606978`의 `Format`, `Check`, `Test`, `Coverage`, `Clippy`, `Rustdoc`가
+모두 `pass`였다. `gh pr view --json mergeable,mergeStateStatus`는
+`MERGEABLE`/`CLEAN`을 반환했다.
+
+같은 exact head에서 `reviews`와 `comments`를 다시 읽었으며 unresolved thread나
+P0/P1 review blocker는 없었다. 추가 maintainer가 없는 `debop` 단일 개발자
+lane이므로 live human-review sub-item은 `N/A (single-developer lane)`로
+기록한다. 이 N/A는 exact-head CI, inline code review, review/thread read-back을
+대체하지 않는다.
+
+PR diff와 `git diff --check origin/develop...HEAD`를 다시 읽은 결과,
+post-PR source/test 변경은 Rust 1.85 Clippy의 `unit_cmp`를 피하는
+`let _: () = ...` 한 줄뿐이며 serialization behavior/API/feature/dependency
+경계를 바꾸지 않는다. review artifact에 이 evidence를 추가하는 현재 commit도
+문서-only 변경이다.
+
+Post-PR inline fallback verdict: PASS; `P0=0 P1=0`.
+P2는 `cargo-llvm-cov` 로컬 미설치와 native reviewer host 부재로 유지하며,
+전자는 CI coverage PASS로 보완되고 후자는 독립 attestation이 아닌 fallback
+provenance로 남긴다. CG-15 merge-ready 보고, CG-16 fresh merge approval,
+CG-17 이후 closeout은 아직 수행하지 않았다.
