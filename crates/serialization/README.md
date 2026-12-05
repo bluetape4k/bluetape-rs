@@ -41,6 +41,46 @@ assert_eq!(serializer.deserialize(&payload)?, value);
 # Ok::<(), bluetape_rs_serialization::SerializationError>(())
 ```
 
+## Serialization test support
+
+Enable the additive `test-support` feature in a test dependency to reuse
+framework-free assertions with plain `serde` DTOs:
+
+```toml
+[dev-dependencies]
+bluetape-rs-serialization = { version = "0.5", default-features = false, features = ["postcard", "test-support"] }
+```
+
+When using the root facade, enable both `serialization-postcard` and
+`serialization-test-support` on `bluetape-rs`.
+
+```rust
+use bluetape_rs_serialization::{
+    PostcardSerializer, SerializedPayload,
+    test_support::{assert_cache_payload_boundary, assert_malformed, assert_round_trip},
+};
+
+let serializer = PostcardSerializer::<Option<String>>::new_default()?;
+let value = Some("캐시 값".to_owned());
+let payload = assert_round_trip(&serializer, &value);
+assert_cache_payload_boundary(&payload, serializer.config().max_payload_size());
+
+let bytes = vec![0x80];
+let metadata = serializer.config().metadata_for_size(bytes.len())?;
+let malformed = SerializedPayload::new(bytes, metadata)?;
+assert_malformed(&serializer, &malformed);
+# Ok::<(), bluetape_rs_serialization::SerializationError>(())
+```
+
+`assert_error_kind` covers invalid metadata and all typed mismatch failures;
+`assert_deserialize_error` lets a test name the expected format, version, or
+target-type failure. `assert_cache_payload_boundary` only checks the
+bytes/metadata size boundary and caller-supplied limit. It does not implement a
+cache, eviction, migration, or schema-drift policy. Empty bytes remain an
+adapter-defined boundary: unit-like values may accept them while ordinary
+values should report `MalformedInput`; a missing payload is a cache-owner
+decision rather than a serialization success.
+
 ## Contracts and adapter boundary
 
 - `SerializationFormat`, `ContentType`, `AdapterId`, and `PayloadVersion` validate stable metadata tokens.
