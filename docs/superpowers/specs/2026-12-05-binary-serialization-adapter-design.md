@@ -284,8 +284,9 @@ cache namespace/rollback, trusted-internal-only 경계, cross-language 비목표
 - [ ] empty input, type mismatch, malformed input의 의미가 문서화된다.
 - [ ] envelope version `1` exact boundary, mixed-version namespace, mismatch
       action, opt-in rollout/rollback이 문서화된다.
-- [ ] crate/root `README.md`, `README.ko.md`, `WIP.md`/roadmap, adapter
-      Rustdoc의 갱신 범위가 구현 계획과 수용 기준에 연결된다.
+- [ ] root `README.md`/`README.ko.md`, `crates/serialization/README.md`/
+      `README.ko.md`, `WIP.md`/roadmap, adapter Rustdoc의 갱신 범위가 구현
+      계획과 수용 기준에 연결된다.
 - [ ] #118의 동일 fixture size/time/throughput/caveat evidence를 구현 범위
       밖의 blocking dependency로 소비하며, evidence 링크 없이는 이슈를 닫지
       않는다.
