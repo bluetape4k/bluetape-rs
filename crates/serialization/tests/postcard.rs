@@ -1,12 +1,12 @@
 #![cfg(feature = "postcard")]
 
 use bluetape_rs_serialization::{
-    AdapterId, Deserializer, PayloadMetadata, PayloadVersion, SerializationConfig,
-    SerializationErrorKind, SerializationFormat, SerializationOperation, SerializationTrustProfile,
-    SerializedPayload, Serializer, DEFAULT_MAX_PAYLOAD_SIZE, PostcardSerializer,
+    AdapterId, DEFAULT_MAX_PAYLOAD_SIZE, Deserializer, PayloadMetadata, PayloadVersion,
+    PostcardSerializer, SerializationConfig, SerializationErrorKind, SerializationFormat,
+    SerializationOperation, SerializationTrustProfile, SerializedPayload, Serializer,
 };
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
-use std::error::Error;
+use std::{error::Error, fmt::Debug};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct Account {
@@ -30,7 +30,7 @@ struct OtherTarget {
 
 fn canonical_config() -> SerializationConfig {
     SerializationConfig::new(
-        SerializationFormat::new("postcard-v1").unwrap(),
+        SerializationFormat::new("postcard").unwrap(),
         AdapterId::new("postcard").unwrap(),
     )
     .unwrap()
@@ -43,7 +43,7 @@ fn payload_for<T>(serializer: &PostcardSerializer<T>, bytes: Vec<u8>) -> Seriali
 
 fn assert_malformed<T>(bytes: Vec<u8>)
 where
-    T: DeserializeOwned,
+    T: DeserializeOwned + Debug,
 {
     let serializer = PostcardSerializer::<T>::new_default().unwrap();
     let error = serializer
@@ -58,12 +58,21 @@ where
 fn new_default_uses_postcard_v1_safe_defaults() {
     let serializer = PostcardSerializer::<Account>::new_default().unwrap();
 
-    assert_eq!(serializer.config().format().as_str(), "postcard-v1");
-    assert_eq!(serializer.config().content_type().as_str(), "application/octet-stream");
+    assert_eq!(serializer.config().format().as_str(), "postcard");
+    assert_eq!(
+        serializer.config().content_type().as_str(),
+        "application/octet-stream"
+    );
     assert_eq!(serializer.config().version().get(), 1);
-    assert_eq!(serializer.config().trust_profile(), SerializationTrustProfile::StaticallyTyped);
+    assert_eq!(
+        serializer.config().trust_profile(),
+        SerializationTrustProfile::StaticallyTyped
+    );
     assert_eq!(serializer.config().adapter_id().as_str(), "postcard");
-    assert_eq!(serializer.config().max_payload_size(), DEFAULT_MAX_PAYLOAD_SIZE);
+    assert_eq!(
+        serializer.config().max_payload_size(),
+        DEFAULT_MAX_PAYLOAD_SIZE
+    );
 }
 
 #[test]
@@ -94,7 +103,7 @@ fn new_rejects_wrong_format_adapter_version_and_trust_profile() {
     );
 
     let wrong_adapter = SerializationConfig::new(
-        SerializationFormat::new("postcard-v1").unwrap(),
+        SerializationFormat::new("postcard").unwrap(),
         AdapterId::new("postcard.other").unwrap(),
     )
     .unwrap();
@@ -146,7 +155,10 @@ fn round_trips_struct_enum_and_bytes() {
         flags: vec![0, 1, 255],
     };
     let account_payload = account_serializer.serialize(&account).unwrap();
-    assert_eq!(account_serializer.deserialize(&account_payload).unwrap(), account);
+    assert_eq!(
+        account_serializer.deserialize(&account_payload).unwrap(),
+        account
+    );
 
     let status_serializer = PostcardSerializer::<Status>::new_default().unwrap();
     for status in [Status::Ready, Status::Failed { code: 503 }] {
@@ -242,10 +254,9 @@ fn decode_validates_metadata_before_postcard() {
         SerializationErrorKind::FormatMismatch
     );
 
-    let limited_serializer = PostcardSerializer::<u32>::new(
-        canonical_config().with_max_payload_size(1).unwrap(),
-    )
-    .unwrap();
+    let limited_serializer =
+        PostcardSerializer::<u32>::new(canonical_config().with_max_payload_size(1).unwrap())
+            .unwrap();
     let oversized_metadata = PayloadMetadata::new(
         limited_serializer.config().format().clone(),
         limited_serializer.config().content_type().clone(),
@@ -289,10 +300,9 @@ fn decode_rejects_version_zero_and_version_two_metadata() {
 
 #[test]
 fn decode_rejects_metadata_size_limit_before_adapter_decode() {
-    let serializer = PostcardSerializer::<u32>::new(
-        canonical_config().with_max_payload_size(1).unwrap(),
-    )
-    .unwrap();
+    let serializer =
+        PostcardSerializer::<u32>::new(canonical_config().with_max_payload_size(1).unwrap())
+            .unwrap();
     let metadata = PayloadMetadata::new(
         serializer.config().format().clone(),
         serializer.config().content_type().clone(),
@@ -303,7 +313,10 @@ fn decode_rejects_metadata_size_limit_before_adapter_decode() {
     );
     let payload = SerializedPayload::new(vec![0x80, 0x80], metadata).unwrap();
     let error = serializer.deserialize(&payload).unwrap_err();
-    assert_eq!(error.kind(), SerializationErrorKind::PayloadSizeLimitExceeded);
+    assert_eq!(
+        error.kind(),
+        SerializationErrorKind::PayloadSizeLimitExceeded
+    );
     assert_eq!(error.operation(), Some(SerializationOperation::Deserialize));
 }
 
@@ -317,12 +330,14 @@ fn serialized_payload_size_mismatch_is_invalid_metadata() {
 
 #[test]
 fn oversized_encode_is_rejected_after_to_allocvec() {
-    let serializer = PostcardSerializer::<Vec<u8>>::new(
-        canonical_config().with_max_payload_size(1).unwrap(),
-    )
-    .unwrap();
+    let serializer =
+        PostcardSerializer::<Vec<u8>>::new(canonical_config().with_max_payload_size(1).unwrap())
+            .unwrap();
     let error = serializer.serialize(&vec![1, 2, 3]).unwrap_err();
-    assert_eq!(error.kind(), SerializationErrorKind::PayloadSizeLimitExceeded);
+    assert_eq!(
+        error.kind(),
+        SerializationErrorKind::PayloadSizeLimitExceeded
+    );
     assert_eq!(error.operation(), Some(SerializationOperation::Serialize));
 }
 
