@@ -104,14 +104,32 @@ default = []
 postcard = ["dep:postcard"]
 
 [dependencies]
-postcard = { version = "~1.1.3", default-features = false, features = ["alloc"], optional = true }
+postcard = { workspace = true, optional = true, default-features = false, features = ["alloc"] }
 ```
+
+workspace root의 `[workspace.dependencies]`에도
+`postcard = { version = "~1.1.3", default-features = false }`를 추가한다.
+crate-local dependency만 별도로 버전을 선언하지 않고, `Cargo.lock` 갱신과
+`--locked` 검증이 같은 dependency source를 사용하게 한다.
 
 root `bluetape-rs`에는 `serialization-postcard` feature를 추가한다.
 이 feature는 `serialization`과 `bluetape-rs-serialization?/postcard`만
 활성화하며, root `default`는 변경하지 않는다. 직접 crate 사용자는
 `features = ["postcard"]`, root facade 사용자는
 `features = ["serialization-postcard"]`를 명시해야 한다.
+
+직접 crate의 Rustdoc 정상 경로는 다음 형태로 고정한다.
+
+```rust
+use bluetape_rs_serialization::PostcardSerializer;
+
+let serializer = PostcardSerializer::<u32>::new_default()?;
+# Ok::<(), bluetape_rs_serialization::SerializationError>(())
+```
+
+root facade 사용자는 같은 타입을
+`bluetape_rs::serialization::PostcardSerializer`에서 가져온다. 두 예제 모두
+각각 `postcard` 또는 `serialization-postcard` feature를 켠 경우에만 컴파일한다.
 
 ### adapter 타입
 
@@ -132,14 +150,19 @@ pub struct PostcardSerializer<T> {
 
 구체적인 공개 메서드는 다음 계약을 따른다.
 
-- `PostcardSerializer::<T>::new_default()`는 format/adapter ID `postcard`,
-  content type `application/octet-stream`, envelope version `1`,
-  `StaticallyTyped`, 기본 16 MiB 한도를 사용하는 canonical 정상 경로다.
+- `PostcardSerializer::<T>::new_default() -> Result<Self, SerializationError>`는
+  format/adapter ID `postcard`, content type `application/octet-stream`,
+  envelope version `1`, `StaticallyTyped`, 기본 16 MiB 한도를 사용하는
+  canonical 정상 경로다. `T`에는 constructor 단계의 추가 bound가 없고,
+  `Serializer<T>`/`Deserializer<T>` 구현에서 각각 `Serialize`/
+  `DeserializeOwned` bound를 적용한다.
 - `PostcardSerializer::<T>::new(config)`은 config의 format과 adapter ID가
   `postcard`인지, payload version이 현재 지원하는 `1`인지, trust profile이
-  `UnsafeLegacyCompatibility`가 아닌지 검증하고, 아니면 `InvalidConfig`를
-  반환한다. migration-only trust profile은 이 adapter의 정상 경로가 아니며
-  별도 migration 설계가 필요하다.
+  `TrustedInternal` 또는 `StaticallyTyped`인지 검증하고, 아니면
+  `InvalidConfig`를 반환한다. `AllowListedTypes`는 payload가 runtime type을
+  선택하지 않는 이 adapter와 의미가 맞지 않으며,
+  `UnsafeLegacyCompatibility`는 migration-only이므로 둘 다 별도 설계 없이
+  허용하지 않는다.
 - `config()`는 adapter가 사용하는 불변 설정을 반환한다.
 - `Serializer<T>` 구현은 `postcard::to_allocvec`로 소유된 bytes를 만들고,
   `SerializationConfig::metadata_for_size`로 metadata를 만든 뒤
@@ -207,9 +230,11 @@ input 자체는 config 한도로 제한한다. 별도 arbitrary-depth/type regis
 
 모든 오류의 `Display`, `Debug`, `source()`에는 원시 payload bytes나 snippet을
 포함하지 않는다. postcard source error는 payload 안전성을 별도로 증명하기
-전까지 redacted source로 감싼다. 이 adapter는 신뢰된 내부 cache와
-`StaticallyTyped` 정책을 전제로 하며, untrusted input을 안전한 객체
-역직렬화로 승격하지 않는다.
+전까지 redacted source로 감싼다. 이 adapter의 기본 신뢰 경계는 caller가
+정적으로 제공한 Rust target인 `StaticallyTyped`이며, private cache 용도의
+`TrustedInternal`도 runtime type selection 없이 같은 경계를 따른다. `AllowListedTypes`
+와 `UnsafeLegacyCompatibility`는 이 adapter에서 허용하지 않는다. untrusted input을
+안전한 객체 역직렬화로 승격하지 않는다.
 
 ## 운영·혼합 버전·롤백 계약
 
@@ -239,14 +264,18 @@ input 자체는 config 한도로 제한한다. 별도 arbitrary-depth/type regis
 - malformed/truncated bytes, bad varint, invalid UTF-8, invalid enum/option.
 - valid value 뒤의 trailing bytes가 fail-closed 되는지 검증.
 - unit-like empty encoding과 일반 타입의 empty input을 구분.
-- envelope version `1`의 older/current/newer metadata 경계와 non-`1` config가
-  constructor에서 거부되는지 검증.
+- `PayloadVersion::new(0)` 생성 거부, envelope version `1` metadata 수용,
+  version `2` metadata decode 거부와 non-`1` config constructor 거부를
+  검증.
 - format, content type, version, trust profile, adapter ID mismatch가 decode
   전에 실패하는지 검증.
 - metadata/actual bytes size mismatch 및 configured limit 초과.
 - error `Display`/`Debug`/`source()`에 sentinel payload가 노출되지 않는지 검증.
 - 16 MiB를 초과하는 encode가 결과 크기 검사에서 거부되고, 이 한계가 hard
   allocation bound가 아님을 문서화했는지 검증.
+- `TrustedInternal`/`StaticallyTyped` trust profile은 허용되고
+  `AllowListedTypes`/`UnsafeLegacyCompatibility`는 constructor에서 거부되는지
+  검증.
 - 구조적으로 호환되는 잘못된 대상 타입과 type/schema namespace 의존성을
   Rustdoc 및 caller-facing README에서 설명.
 - canonical `new_default()` 경로와 직접 crate/root facade의 feature-gated 공개
@@ -279,6 +308,8 @@ cache namespace/rollback, trusted-internal-only 경계, cross-language 비목표
       경로가 명시된다.
 - [ ] `PostcardSerializer<T>`가 기존 metadata/error/trait 계약을 재사용하며,
       payload type을 동적으로 선택하지 않는다.
+- [ ] workspace dependency source와 crate-local optional feature 선언이
+      일치하고, `Cargo.lock`을 갱신한 뒤 `--locked` 검증을 수행한다.
 - [ ] decode는 metadata validation과 size bound를 먼저 적용하고 trailing
       bytes를 거부한다.
 - [ ] empty input, type mismatch, malformed input의 의미가 문서화된다.
