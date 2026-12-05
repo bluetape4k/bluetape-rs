@@ -7,9 +7,9 @@
 ## 결정 요약
 
 첫 binary adapter는 Rust 내부 cache를 우선하는 `postcard` adapter로 정한다.
-구현은 안정 버전 `postcard` 1.1 계열을 사용하고, `postcard`의 기본 feature를
-끄고 `alloc`만 명시한다. 현재 registry에는 `postcard` 2.0.0-rc.2도 보이지만
-`0.5.0`은 release candidate를 안정된 기본선으로 채택하지 않는다.
+구현은 안정 버전 `postcard` 1.1 계열(`~1.1.3`)을 사용하고, `postcard`의 기본
+feature를 끄고 `alloc`만 명시한다. 현재 registry에는 `postcard` 2.0.0-rc.2도
+보이지만 `0.5.0`은 release candidate를 안정된 기본선으로 채택하지 않는다.
 
 adapter는 기존 `Serializer<T>`, `Deserializer<T>`, `BinarySerializer<T>`와
 `SerializationConfig`/`PayloadMetadataPolicy`를 연결한다. payload 안에 Rust
@@ -69,7 +69,7 @@ error, serializer/deserializer trait가 있지만 concrete binary adapter가 없
 
 | 후보 | 내부 cache 적합성 | 유지보수/의존성 | 오류·호환성 경계 | 결정 |
 | --- | --- | --- | --- | --- |
-| `postcard` 1.1.3 | Serde 기반, varint 중심의 작은 schema-driven payload, `alloc` opt-in | `postcard`와 `serde`만으로 좁은 선택 가능. 안정 1.1 line을 사용하고 2.0.0-rc.2는 보류 | self-describing하지 않으므로 타입 계약을 호출자가 가져야 함. `from_bytes`는 잔여 바이트를 버리므로 `take_from_bytes` 후행 검사 필요 | **채택** |
+| `postcard` 1.1.3 | Serde 기반, varint 중심의 작은 schema-driven payload, `alloc` opt-in | `postcard`와 `serde`만으로 좁은 선택 가능. 안정 1.1.x line(`~1.1.3`)을 사용하고 2.0.0-rc.2는 보류 | self-describing하지 않으므로 타입 계약을 호출자가 가져야 함. `from_bytes`는 잔여 바이트를 버리므로 `take_from_bytes` 후행 검사 필요 | **채택** |
 | `bincode` 2.0.1 / 3.0.0 | compact하고 config가 명시적이면 cache에 맞음 | 2.x는 `serde`가 선택적이고 config 일치가 필요하지만, 현재 latest 3.0.0 문서는 개발 중단·최종 release 상태를 명시함 | metadata/versioning이 형식에 내장되지 않음. 유지보수 리스크가 내부 기본선보다 큼 | 제외 |
 | `rmp-serde` 1.3.1 | MessagePack 상호운용성과 map/struct 모드 제공 | `rmp`와 `serde` 의존성. 최근 안정 release이며 upstream 활동이 있음 | 다언어·self-describing 이점이 있지만 내부 cache의 최소 바이트 목표에는 wire/type metadata와 설정 선택지가 더 큼 | 후속 후보 |
 | `ciborium` 0.2.2 | CBOR의 다언어 상호운용, lossless numeric encoding | `ciborium-io`, `ciborium-ll`, `serde`로 구성되지만 마지막 stable release가 오래됨 | 범용 CBOR semantics와 map 표현은 유용하나 Rust 내부 cache의 최소 계약보다 넓음 | 후속 후보 |
@@ -104,7 +104,7 @@ default = []
 postcard = ["dep:postcard"]
 
 [dependencies]
-postcard = { version = "1.1.3", default-features = false, features = ["alloc"], optional = true }
+postcard = { version = "~1.1.3", default-features = false, features = ["alloc"], optional = true }
 ```
 
 root `bluetape-rs`에는 `serialization-postcard` feature를 추가한다.
@@ -117,6 +117,12 @@ root `bluetape-rs`에는 `serialization-postcard` feature를 추가한다.
 
 새 모듈은 `crates/serialization/src/postcard.rs`로 둔다.
 
+공개 경계는 `#[cfg(feature = "postcard")] mod postcard;`와
+`#[cfg(feature = "postcard")] pub use postcard::PostcardSerializer;`로
+고정한다. feature가 꺼진 직접 crate에는 이 symbol이 없고, root facade의
+`serialization-postcard`를 켠 caller는 `bluetape_rs::serialization::PostcardSerializer`
+경로를 사용한다.
+
 ```rust
 pub struct PostcardSerializer<T> {
     config: SerializationConfig,
@@ -126,8 +132,14 @@ pub struct PostcardSerializer<T> {
 
 구체적인 공개 메서드는 다음 계약을 따른다.
 
+- `PostcardSerializer::<T>::new_default()`는 format/adapter ID `postcard`,
+  content type `application/octet-stream`, envelope version `1`,
+  `StaticallyTyped`, 기본 16 MiB 한도를 사용하는 canonical 정상 경로다.
 - `PostcardSerializer::<T>::new(config)`은 config의 format과 adapter ID가
-  `postcard`인지 검증하고, 아니면 `InvalidConfig`를 반환한다.
+  `postcard`인지, payload version이 현재 지원하는 `1`인지, trust profile이
+  `UnsafeLegacyCompatibility`가 아닌지 검증하고, 아니면 `InvalidConfig`를
+  반환한다. migration-only trust profile은 이 adapter의 정상 경로가 아니며
+  별도 migration 설계가 필요하다.
 - `config()`는 adapter가 사용하는 불변 설정을 반환한다.
 - `Serializer<T>` 구현은 `postcard::to_allocvec`로 소유된 bytes를 만들고,
   `SerializationConfig::metadata_for_size`로 metadata를 만든 뒤
@@ -140,9 +152,13 @@ pub struct PostcardSerializer<T> {
 - `BinarySerializer<T>`는 기존 blanket implementation을 통해 제공한다.
 
 adapter의 format ID와 adapter ID는 모두 `postcard`로 한다. content type은
-기존 기본값 `application/octet-stream`을 사용한다. metadata version은
-Postcard wire version이 아니라 cache envelope version이며, 기존
-`PayloadMetadataPolicy`가 호환 범위를 결정한다.
+기존 기본값 `application/octet-stream`을 사용한다. metadata version은 Postcard
+wire version이 아니라 cache envelope version이다. 이 첫 adapter는 envelope
+version `1`만 지원한다. `PayloadMetadataPolicy`의 하위 버전 허용 의미론과
+혼동하지 않도록 constructor가 version `1` 이외의 config를 거부하고, version
+`1`보다 낮거나 높은 payload는 각각 현재 계약에서 유효하지 않거나 지원하지
+않는 것으로 테스트한다. 이후 schema가 바뀌면 새 adapter ID 또는 새 cache
+namespace와 별도 설계 검토를 거친다.
 
 `SerializationConfig`에는 concrete adapter가 자신의 ID를 검증할 수 있도록
 `adapter_id()` read-only accessor를 추가한다. 이 accessor는 새 registry나
@@ -164,11 +180,15 @@ SerializedPayload
   -> T
 ```
 
-encode와 decode 모두 16 MiB 기본 한도를 따른다. decode는 metadata 정책을
-먼저 적용하므로 한도 초과 payload가 deserializer에 도달하지 않는다. Postcard의
-schema-driven 길이 값은 실제 input slice에서 읽을 수 있어야 하며, input 자체는
-config 한도로 제한한다. 별도 arbitrary-depth/type registry/압축 해제 경로는
-이번 adapter에 추가하지 않는다.
+decode는 metadata 정책을 먼저 적용하므로 한도 초과 payload가 deserializer에
+도달하지 않는다. encode는 `postcard::to_allocvec`가 완료된 뒤 결과 바이트 길이를
+검사하여 16 MiB를 초과하면 거부한다. 이 검사는 허용되는 payload 크기 계약이지
+직렬화 중간 allocation이나 사용자 정의 `Serialize`의 CPU/메모리 사용량을
+제한하는 hard resource bound가 아니다. bounded writer/preflight는 별도 보안
+설계로 남기며, oversized encode 회귀 테스트와 Rustdoc에 이 한계를 명시한다.
+Postcard의 schema-driven 길이 값은 실제 input slice에서 읽을 수 있어야 하며,
+input 자체는 config 한도로 제한한다. 별도 arbitrary-depth/type registry/압축
+해제 경로는 이번 adapter에 추가하지 않는다.
 
 ## 오류 매핑과 신뢰 경계
 
@@ -191,6 +211,25 @@ config 한도로 제한한다. 별도 arbitrary-depth/type registry/압축 해�
 `StaticallyTyped` 정책을 전제로 하며, untrusted input을 안전한 객체
 역직렬화로 승격하지 않는다.
 
+## 운영·혼합 버전·롤백 계약
+
+- adapter를 활성화하는 caller는 기존 cache와 분리된 versioned namespace 또는
+  key prefix를 소유해야 한다. 예를 들어 `postcard-v1`을 format/adapter/trust/
+  envelope version이 바뀔 때마다 새로 만든다. Rust 타입이 구조적으로 우연히
+  호환되더라도 type/schema version을 namespace에 포함하지 않으면 안 된다.
+- mixed-version 배포에서는 기존 binary와 새 `postcard` binary가 같은 namespace를
+  읽거나 쓰지 않는다. 이 adapter는 이전 namespace로 fallback하거나 다른
+  adapter의 payload를 조용히 해석하지 않는다.
+- metadata mismatch, malformed input, trailing bytes, 또는 corruption은
+  adapter의 typed error로 반환한다. adapter에는 cache eviction 정책이 없으며,
+  caller의 최소 통합 계약은 이를 payload-free diagnostic과 함께 cache miss로
+  분류하는 것이다. evict/rebuild/alert는 caller 정책에 따라 추가할 수 있지만,
+  원시 바이트를 로그나 오류에 넣지 않는다.
+- rollout은 opt-in feature를 켠 새 binary가 새 namespace에만 쓰는 방식으로
+  시작한다. rollback은 feature를 끄고 이전 namespace를 사용하는 방식이며,
+  자동 migration이나 삭제는 수행하지 않는다. namespace eviction과 migration은
+  caller-owned 후속 작업이고 이 adapter 구현 범위에는 없다.
+
 ## 테스트 계약
 
 이슈 #111의 adapter 테스트는 `crates/serialization/tests/postcard.rs`에 둔다.
@@ -200,14 +239,28 @@ config 한도로 제한한다. 별도 arbitrary-depth/type registry/압축 해�
 - malformed/truncated bytes, bad varint, invalid UTF-8, invalid enum/option.
 - valid value 뒤의 trailing bytes가 fail-closed 되는지 검증.
 - unit-like empty encoding과 일반 타입의 empty input을 구분.
+- envelope version `1`의 older/current/newer metadata 경계와 non-`1` config가
+  constructor에서 거부되는지 검증.
 - format, content type, version, trust profile, adapter ID mismatch가 decode
   전에 실패하는지 검증.
 - metadata/actual bytes size mismatch 및 configured limit 초과.
 - error `Display`/`Debug`/`source()`에 sentinel payload가 노출되지 않는지 검증.
+- 16 MiB를 초과하는 encode가 결과 크기 검사에서 거부되고, 이 한계가 hard
+  allocation bound가 아님을 문서화했는지 검증.
+- 구조적으로 호환되는 잘못된 대상 타입과 type/schema namespace 의존성을
+  Rustdoc 및 caller-facing README에서 설명.
+- canonical `new_default()` 경로와 직접 crate/root facade의 feature-gated 공개
+  경로를 compile/doctest로 검증.
 - compile-fail 또는 Rustdoc 예제로 `PostcardSerializer<A>`와
   `Deserializer<B>`의 type-bound 경계를 설명.
 - `postcard` feature가 없을 때 기본 crate와 root default build가 adapter를
   끌어오지 않는지 검증.
+
+구현 시 갱신할 문서 산출물은 root `README.md`/`README.ko.md`,
+`crates/serialization/README.md`/`README.ko.md`, `WIP.md`/roadmap, 그리고 공개
+adapter Rustdoc이다. 각 문서는 opt-in feature,
+cache namespace/rollback, trusted-internal-only 경계, cross-language 비목표와
+후행 바이트 거부를 같은 의미로 설명해야 한다.
 
 다음 항목은 이 이슈의 범위가 아니다.
 
@@ -220,7 +273,8 @@ config 한도로 제한한다. 별도 arbitrary-depth/type registry/압축 해�
 
 - [ ] 후보 비교가 compactness, maintenance, dependency cost, error quality,
       compatibility를 근거 링크와 함께 기록한다.
-- [ ] `postcard` stable 1.1 line과 opt-in `postcard` feature가 설계에 고정된다.
+- [ ] `postcard` stable 1.1.x line(`~1.1.3`)과 opt-in `postcard` feature가
+      설계에 고정된다.
 - [ ] root default feature는 변하지 않고, 직접 crate/root facade의 opt-in
       경로가 명시된다.
 - [ ] `PostcardSerializer<T>`가 기존 metadata/error/trait 계약을 재사용하며,
@@ -228,10 +282,18 @@ config 한도로 제한한다. 별도 arbitrary-depth/type registry/압축 해�
 - [ ] decode는 metadata validation과 size bound를 먼저 적용하고 trailing
       bytes를 거부한다.
 - [ ] empty input, type mismatch, malformed input의 의미가 문서화된다.
+- [ ] envelope version `1` exact boundary, mixed-version namespace, mismatch
+      action, opt-in rollout/rollback이 문서화된다.
+- [ ] crate/root `README.md`, `README.ko.md`, `WIP.md`/roadmap, adapter
+      Rustdoc의 갱신 범위가 구현 계획과 수용 기준에 연결된다.
+- [ ] #118의 동일 fixture size/time/throughput/caveat evidence를 구현 범위
+      밖의 blocking dependency로 소비하며, evidence 링크 없이는 이슈를 닫지
+      않는다.
 - [ ] 구현 계획은 위 테스트를 red-green 순서로 수행하고
-      `cargo fmt --all`, `cargo test --workspace`, `cargo clippy --workspace
-      --all-targets --all-features -- -D warnings`, `cargo doc`와
-      `git diff --check`를 검증한다.
+      `cargo fmt --all --check`, `cargo test --workspace --all-features --locked`,
+      `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`,
+      `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --all-features --no-deps
+      --locked`, `git diff --check`를 검증한다.
 
 ## 채택하지 않은 접근법
 
