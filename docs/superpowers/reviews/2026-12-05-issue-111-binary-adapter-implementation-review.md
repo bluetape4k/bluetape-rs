@@ -1,12 +1,12 @@
 # 이슈 #111 Postcard binary adapter 구현 Step 6-R 검토
 
-날짜: 2026-12-05 KST  
-이슈: [#111 첫 binary serialization adapter 선택 및 추가](https://github.com/bluetape4k/bluetape-rs/issues/111)  
-마일스톤: `0.5.0`  
-워크트리: `.worktrees/feat-serialization-adapter-111`  
-브랜치: `feat/serialization-adapter-111`  
-기준 브랜치: `develop` (`93e456e`)  
-검토 범위: 승인된 설계·계획과 구현/테스트/문서 diff  
+날짜: 2026-12-05 KST
+이슈: [#111 첫 binary serialization adapter 선택 및 추가](https://github.com/bluetape4k/bluetape-rs/issues/111)
+마일스톤: `0.5.0`
+워크트리: `.worktrees/feat-serialization-adapter-111`
+브랜치: `feat/serialization-adapter-111`
+기준 브랜치: `develop` (`93e456e`)
+검토 범위: 승인된 설계·계획과 구현/테스트/문서 diff
 
 ## 검토 방식과 증거 경계
 
@@ -125,3 +125,13 @@ attestation은 code-mode host 부재로 제공되지 않았으며, 이는 별도
 제한으로 남긴다. PR/merge-ready claim, Step 7-R, merge approval은 아직 수행하지
 않았다. 다음 단계는 이 exact-head review를 workflow receipt에 기록하고, PR이
 생성된 뒤 fresh exact-head CI/review/thread/mergeability를 다시 확인하는 것이다.
+
+## Exact-head refresh
+
+PR branch를 publish하기 전 `git diff --check origin/develop...HEAD`에서 이 문서의
+Markdown trailing whitespace를 발견했다. 해당 whitespace만 제거했으며 Rust source,
+API, feature, dependency, test 계약은 변경하지 않았다. 수정 후 targeted/workspace
+test, clippy, Rustdoc warnings-denied, `cargo fmt --all --check`,
+`git diff --check origin/develop...HEAD`, terminology audit를 새 exact head에서
+재실행한다. 이 refresh 이후에도 위 inline verdict와 native host blocker provenance를
+유지하며, 독립 reviewer attestation으로 재명명하지 않는다.
