@@ -193,9 +193,9 @@ while untrusted input requires an outer resource policy. Use a caller-owned
 typed adapter. There is no automatic fallback, dynamic type registry, or
 cross-language compatibility claim. The 16 MiB limit applies to the final
 serialized result after `postcard::to_allocvec`, not to intermediate
-allocation, CPU, decoded allocation, or nesting depth. Issue #118 is reserved
-for the `0.5.0` benchmark baseline and report format; no performance
-superiority is claimed here.
+allocation, CPU, decoded allocation, or nesting depth. Issue #118 adds the
+`serialization-benchmark` Postcard baseline and cross-format report schema;
+the local result does not claim performance superiority.
 
 For collection helpers:
 

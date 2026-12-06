@@ -13,6 +13,7 @@ categories = ["development-tools", "asynchronous"]
 [workspace]
 members = [
     "benchmark/compression-benchmark",
+    "benchmark/serialization-benchmark",
     "crates/async",
     "crates/codec",
     "crates/collections",

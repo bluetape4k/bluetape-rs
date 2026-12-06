@@ -1,0 +1,7 @@
+manifest_version,fixture_id,fixture_kind,fixture_size,description,iterations
+serialization-0.5.0-v1,small_nested_dto,nested_dto,small,"nested DTO with scalar, string, child, and tags",500
+serialization-0.5.0-v1,collection_list,collection,small,"deterministic list of cache-like items",500
+serialization-0.5.0-v1,unicode_text_heavy,unicode_text,medium,"Korean, Japanese, Chinese, emoji, and accented text",80
+serialization-0.5.0-v1,numeric_heavy,numeric,medium,"signed, unsigned, and finite floating-point values",80
+serialization-0.5.0-v1,optional_null_like,optional,small,"present, absent, and mixed Option values",500
+serialization-0.5.0-v1,medium_cache_payload,cache_payload,medium,"namespaced cache record set with deterministic values",80

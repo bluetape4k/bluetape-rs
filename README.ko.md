@@ -188,8 +188,8 @@ caller 정책에 따라 alert해야 합니다. Rollback과 schema 격리를 위�
 cross-language compatibility 주장은 없습니다. 16 MiB 제한은
 `postcard::to_allocvec` 이후 최종 serialized result에만 적용되며 intermediate
 allocation, CPU, decoded allocation, nesting depth를 제한하지 않습니다. Issue
-#118은 `0.5.0` benchmark baseline과 report 형식을 위한 범위이며 이 문서는
-성능 우위를 주장하지 않습니다.
+#118은 `serialization-benchmark` Postcard baseline과 cross-format report
+schema를 추가하며, local 결과는 성능 우위를 주장하지 않습니다.
 
 Collection helper를 사용할 때:
 
