@@ -14,10 +14,10 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
-/// CSV header shared by the `0.5.x` serialization benchmark reports.
+/// `0.5.x` serialization benchmark report에서 공유하는 CSV 헤더입니다.
 pub const CSV_HEADER: &str = "ecosystem,format,adapter,fixture_id,fixture_kind,fixture_size,direction,encoded_bytes,iterations,total_ns,ns_op,throughput_mib_s,allocation_note,timing_provenance";
 
-/// Fixture manifest revision for this benchmark contract.
+/// 이 benchmark 계약의 fixture manifest revision입니다.
 pub const FIXTURE_MANIFEST_VERSION: &str = "serialization-0.5.0-v1";
 
 const ALLOCATION_NOTE: &str = "allocations-not-instrumented";
@@ -33,19 +33,19 @@ const FIXTURE_MANIFEST: &str = include_str!(concat!(
     "/../../docs/benchmark/serialization-fixtures-manifest.csv"
 ));
 
-/// CLI output paths for one benchmark run.
+/// 한 번의 benchmark 실행에서 생성할 artifact 경로입니다.
 #[derive(Debug, Clone)]
 pub struct Options {
-    /// CSV report path.
+    /// CSV 결과 경로입니다.
     pub output: PathBuf,
-    /// Human-readable Markdown report path.
+    /// 사람이 읽는 Markdown 보고서 경로입니다.
     pub report: PathBuf,
-    /// Raw run metadata and CSV path.
+    /// 실행 metadata와 CSV를 함께 보존할 raw 경로입니다.
     pub raw_output: PathBuf,
 }
 
 impl Options {
-    /// Parses the small, dependency-free CLI contract.
+    /// 의존성 없는 작은 CLI 계약을 파싱합니다.
     pub fn parse() -> Result<Self, Box<dyn std::error::Error>> {
         let mut output = PathBuf::from("docs/benchmark/serialization-0.5.0-rust.csv");
         let mut report = PathBuf::from("docs/benchmark/serialization-0.5.0-rust.md");
@@ -71,7 +71,7 @@ impl Options {
     }
 }
 
-/// Runs the fixed fixture matrix and writes CSV, raw, and Markdown artifacts.
+/// 고정 fixture matrix를 실행해 CSV, raw, Markdown artifact를 기록합니다.
 pub fn run(options: Options) -> Result<(), Box<dyn std::error::Error>> {
     let metadata = RunMetadata::collect(&options)?;
     let rows = collect_rows()?;
