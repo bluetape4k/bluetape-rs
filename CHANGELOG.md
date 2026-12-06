@@ -4,7 +4,36 @@
 
 ## 미공개
 
-아직 미공개 변경 사항은 없습니다.
+### [v0.5.0] 릴리스 준비 중
+
+#### 추가
+
+- `bluetape-rs-serialization`의 cache-first binary serialization contract와
+  opt-in typed Postcard adapter를 `0.5.0` workspace line으로 정렬했습니다.
+- root facade의 `serialization`, `serialization-postcard`,
+  `serialization-test-support` feature 경계와 framework-free test support를
+  함께 기록했습니다.
+- `#114` 릴리스 준비 근거와 `#118` benchmark 후속 범위를 문서화했습니다.
+
+#### 변경
+
+- root facade, focused crate, serialization crate, compression benchmark
+  package metadata를 모두 `0.5.0`으로 정렬했습니다.
+- README 양언어, crate README, `WIP.md`, release guide를 동일한
+  binary-first serialization 범위와 미게시 상태로 맞췄습니다.
+
+#### 검증
+
+- `cargo metadata --no-deps --format-version 1`
+- `cargo fmt --all --check`
+- `cargo test --workspace --all-features --locked`
+- `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`
+- `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --all-features --no-deps --locked`
+- `cargo publish --workspace --dry-run --locked`
+- `git diff --check`
+
+실제 tag, `main` 승격, GitHub Release, crates.io publish는 별도 릴리스 작업으로
+남깁니다.
 
 ## [v0.4.0] - 2026-06-11
 

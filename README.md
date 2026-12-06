@@ -14,12 +14,14 @@ integration tests matter.
 
 ## Current Status
 
-The current release-prep package scope is the `0.4.0` workspace release. It
-publishes the root facade and all focused foundation, collections, async,
-codec, and compression crates under the same version. The `0.4.0` line starts
-the opt-in compression surface.
+The current release-prep package scope is the `0.5.0` workspace release. It
+aligns the root facade and all focused foundation, collections, async, codec,
+compression, and serialization crates under the same version. The latest
+stable line is `0.4.0`; this `0.5.0` line prepares the cache-first binary
+serialization surface and is not published yet.
 
-Completed foundation, `0.2.0`, `0.3.0`, and `0.4.0` work stays narrow:
+Completed foundation, `0.2.0`, `0.3.0`, `0.4.0`, and current `0.5.0` work stays
+narrow:
 
 - define the workspace layout and release policy
 - add general helper functions for typed validation errors, strings, and small
@@ -34,17 +36,18 @@ Completed foundation, `0.2.0`, `0.3.0`, and `0.4.0` work stays narrow:
   the `0.3.0` codec line
 - add the first opt-in compression crate for gzip, zlib, deflate, zstd, lz4,
   and snappy in the `0.4.0` line
+- add the cache-first binary serialization contract, typed Postcard adapter,
+  and framework-free test support in the `0.5.0` line
 - keep all APIs Rust-native instead of copying Kotlin extension APIs or Go
   package shapes
 
-The `0.4.0` line publishes the latest stable workspace. The codec scope keeps
-the explicit `bluetape-rs-codec` boundary for hex, Base64, Base58, Base62,
-URL-safe encoding, and UTF-8 text/byte boundary helpers. The compression scope
-keeps algorithm dependencies behind explicit feature flags and records
-same-condition benchmark results before release publication.
-
-The `0.5.0` serialization milestone is tracked separately and is not a
-published crate version yet.
+The `0.4.0` line is the latest stable workspace. Its codec scope keeps the
+explicit `bluetape-rs-codec` boundary for hex, Base64, Base58, Base62, URL-safe
+encoding, and UTF-8 text/byte boundary helpers. Its compression scope keeps
+algorithm dependencies behind explicit feature flags and records same-condition
+benchmark results before release publication. The `0.5.0` release-prep line
+adds the explicit cache-first Postcard binary adapter while leaving JSON,
+Protobuf, Avro, Fory, and cross-repository benchmarks to later `0.5.x` work.
 
 ## Intended Package Families
 
@@ -113,10 +116,10 @@ dependency surface.
 
 ```toml
 [dependencies]
-bluetape-rs = { version = "0.4.0", features = ["logging", "codec"] }
+bluetape-rs = { version = "0.5.0", features = ["logging", "codec"] }
 
 [dev-dependencies]
-bluetape-rs = { version = "0.4.0", features = ["test"] }
+bluetape-rs = { version = "0.5.0", features = ["test"] }
 ```
 
 ```rust
@@ -127,15 +130,15 @@ Focused crates use underscore import names:
 
 ```toml
 [dependencies]
-bluetape-rs-core = "0.4.0"
-bluetape-rs-logging = "0.4.0"
-bluetape-rs-collections = "0.4.0"
-bluetape-rs-async = "0.4.0"
-bluetape-rs-codec = "0.4.0"
-bluetape-rs-compression = { version = "0.4.0", default-features = false, features = ["gzip"] }
+bluetape-rs-core = "0.5.0"
+bluetape-rs-logging = "0.5.0"
+bluetape-rs-collections = "0.5.0"
+bluetape-rs-async = "0.5.0"
+bluetape-rs-codec = "0.5.0"
+bluetape-rs-compression = { version = "0.5.0", default-features = false, features = ["gzip"] }
 
 [dev-dependencies]
-bluetape-rs-test = "0.4.0"
+bluetape-rs-test = "0.5.0"
 ```
 
 ```rust
@@ -210,7 +213,7 @@ For Tokio task and control helpers:
 
 ```toml
 [dependencies]
-bluetape-rs-async = "0.4.0"
+bluetape-rs-async = "0.5.0"
 ```
 
 ```rust
@@ -236,10 +239,10 @@ For codec helpers:
 
 ```toml
 [dependencies]
-bluetape-rs-codec = "0.4.0"
+bluetape-rs-codec = "0.5.0"
 ```
 
-`bluetape-rs-codec` is the `0.4.0` crate boundary for strict hex, Base64,
+`bluetape-rs-codec` is the `0.5.0` crate boundary for strict hex, Base64,
 Base58, Base62, URL-safe encoding, and UTF-8 text/byte boundary helpers.
 Compression starts in the `0.4.0` milestone. Serde-oriented serialization in
 `0.5.0` now has the opt-in cache-first Postcard binary adapter. JSON, Protobuf,
@@ -329,7 +332,7 @@ For compression helpers:
 
 ```toml
 [dependencies]
-bluetape-rs-compression = { version = "0.4.0", default-features = false, features = ["gzip"] }
+bluetape-rs-compression = { version = "0.5.0", default-features = false, features = ["gzip"] }
 ```
 
 `bluetape-rs-compression` provides gzip, zlib, deflate, zstd, lz4, and snappy
