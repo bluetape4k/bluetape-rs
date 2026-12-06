@@ -1,0 +1,7 @@
+fixture_id	fixture_kind	fixture_size	iterations	canonical_payload
+small_nested_dto	nested_dto	small	500	id=42;name=cache-entry;child.enabled=true;child.tags=cache|v0.5
+collection_list	collection	small	500	items=0:item-00|1:item-01|2:item-02|3:item-03|4:item-04|5:item-05|6:item-06|7:item-07|8:item-08|9:item-09|10:item-10|11:item-11|12:item-12|13:item-13|14:item-14|15:item-15
+unicode_text_heavy	unicode_text	medium	80	title=직렬화 기준선 — cache-first;paragraph=캐시 데이터와 Unicode boundary를 함께 검증합니다: 日本語、中文、emoji 🚀🦀, café.;paragraph_count=12
+numeric_heavy	numeric	medium	80	signed=-1|0|1|-2147483648|2147483647|-9876543210;unsigned=0|1|127|128|255|256|4294967295|9876543210;ratios=0.0|0.5|1.0|1.5|10.25|1000.125
+optional_null_like	optional	small	500	present=present-value;absent=null;mixed=first|null|third|null;nested.enabled=false;nested.tags=
+medium_cache_payload	cache_payload	medium	80	namespace=postcard-v1;cache_key=account:42:profile;tags=cache|internal|0.5.0;record_count=128;record_key_template=field-{index:03};record_value_template=value-{index:03}-deterministic-payload;record_version=1

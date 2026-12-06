@@ -16,13 +16,17 @@ cargo run -p serialization-benchmark --release --locked -- \
 ```
 
 명령은 CSV 결과, 한국어 보고서, raw metadata/CSV 캡처를 생성합니다. raw
-캡처에는 source commit, toolchain, platform, fixture manifest, command,
-timestamp, run setting을 기록합니다.
+캡처에는 source commit, toolchain, platform, CPU model, fixture manifest,
+canonical fixture source, command, timestamp, run setting을 기록합니다.
+필수 provenance 명령이 실패하면 artifact를 쓰기 전에 실행이 실패합니다.
 
 ## Fixture와 metric 계약
 
 고정 manifest는
-`docs/benchmark/serialization-fixtures-manifest.csv`입니다. small/nested
+`docs/benchmark/serialization-fixtures-manifest.csv`이며 canonical 값은
+`docs/benchmark/serialization-fixtures.tsv`에 둡니다. fixture별 `fnv1a64`
+checksum으로 두 파일의 계약을 확인하고, 후속 adapter도 이 source를
+사용해야 합니다. manifest에는 small/nested
 DTO, collection/list, Unicode text-heavy, numeric-heavy, optional/null-like,
 medium cache payload를 포함합니다. 모든 fixture는 측정 전에 Postcard
 왕복을 통과해야 합니다.

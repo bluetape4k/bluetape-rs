@@ -22,6 +22,16 @@ pub const FIXTURE_MANIFEST_VERSION: &str = "serialization-0.5.0-v1";
 
 const ALLOCATION_NOTE: &str = "allocations-not-instrumented";
 const TIMING_PROVENANCE: &str = "rust-instant-loop";
+const CANONICAL_FIXTURE_SOURCE: &str = "docs/benchmark/serialization-fixtures.tsv";
+const CANONICAL_FIXTURES: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../docs/benchmark/serialization-fixtures.tsv"
+));
+#[cfg(test)]
+const FIXTURE_MANIFEST: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../docs/benchmark/serialization-fixtures-manifest.csv"
+));
 
 /// CLI output paths for one benchmark run.
 #[derive(Debug, Clone)]
@@ -63,11 +73,11 @@ impl Options {
 
 /// Runs the fixed fixture matrix and writes CSV, raw, and Markdown artifacts.
 pub fn run(options: Options) -> Result<(), Box<dyn std::error::Error>> {
+    let metadata = RunMetadata::collect(&options)?;
     let rows = collect_rows()?;
     let csv = render_csv(&rows);
     write_file(&options.output, &csv)?;
 
-    let metadata = RunMetadata::collect(&options);
     let raw = render_raw(&metadata, &csv);
     write_file(&options.raw_output, &raw)?;
     let report = render_report(&metadata, &rows);
@@ -85,46 +95,8 @@ struct FixtureSpec {
     kind: &'static str,
     size: &'static str,
     iterations: u32,
+    canonical_payload: &'static str,
 }
-
-const FIXTURES: [FixtureSpec; 6] = [
-    FixtureSpec {
-        id: "small_nested_dto",
-        kind: "nested_dto",
-        size: "small",
-        iterations: 500,
-    },
-    FixtureSpec {
-        id: "collection_list",
-        kind: "collection",
-        size: "small",
-        iterations: 500,
-    },
-    FixtureSpec {
-        id: "unicode_text_heavy",
-        kind: "unicode_text",
-        size: "medium",
-        iterations: 80,
-    },
-    FixtureSpec {
-        id: "numeric_heavy",
-        kind: "numeric",
-        size: "medium",
-        iterations: 80,
-    },
-    FixtureSpec {
-        id: "optional_null_like",
-        kind: "optional",
-        size: "small",
-        iterations: 500,
-    },
-    FixtureSpec {
-        id: "medium_cache_payload",
-        kind: "cache_payload",
-        size: "medium",
-        iterations: 80,
-    },
-];
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct NestedChild {
@@ -231,6 +203,7 @@ struct RunMetadata {
     rustc: String,
     cargo: String,
     platform: String,
+    cpu_model: String,
     timestamp_unix: u64,
     command: String,
     output: String,
@@ -239,32 +212,114 @@ struct RunMetadata {
 }
 
 impl RunMetadata {
-    fn collect(options: &Options) -> Self {
+    fn collect(options: &Options) -> Result<Self, Box<dyn std::error::Error>> {
         let timestamp_unix = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |duration| duration.as_secs());
-        Self {
-            repository_commit: command_output("git", &["rev-parse", "HEAD"]),
-            rustc: command_output("rustc", &["-Vv"]),
-            cargo: command_output("cargo", &["-V"]),
+        Ok(Self {
+            repository_commit: command_output("git", &["rev-parse", "HEAD"])?,
+            rustc: command_output("rustc", &["-Vv"])?,
+            cargo: command_output("cargo", &["-V"])?,
             platform: format!("{}-{}", env::consts::OS, env::consts::ARCH),
+            cpu_model: cpu_model()?,
             timestamp_unix,
             command: benchmark_command(),
             output: options.output.display().to_string(),
             report: options.report.display().to_string(),
             raw_output: options.raw_output.display().to_string(),
-        }
+        })
     }
 }
 
+fn fixture_specs() -> Vec<FixtureSpec> {
+    let mut lines = CANONICAL_FIXTURES.lines();
+    assert_eq!(
+        lines.next(),
+        Some("fixture_id\tfixture_kind\tfixture_size\titerations\tcanonical_payload"),
+        "canonical fixture header changed"
+    );
+    lines
+        .filter(|line| !line.is_empty())
+        .map(|line| {
+            let fields = line.split('\t').collect::<Vec<_>>();
+            assert_eq!(
+                fields.len(),
+                5,
+                "canonical fixture row must have five fields"
+            );
+            FixtureSpec {
+                id: fields[0],
+                kind: fields[1],
+                size: fields[2],
+                iterations: fields[3]
+                    .parse()
+                    .expect("canonical fixture iterations must be an integer"),
+                canonical_payload: fields[4],
+            }
+        })
+        .collect()
+}
+
+fn payload_field<'a>(payload: &'a str, key: &str) -> &'a str {
+    payload
+        .split(';')
+        .find_map(|field| {
+            field
+                .strip_prefix(key)
+                .and_then(|value| value.strip_prefix('='))
+        })
+        .unwrap_or_else(|| panic!("canonical fixture field is missing: {key}"))
+}
+
+fn parse_list<T>(value: &str) -> Vec<T>
+where
+    T: std::str::FromStr,
+    T::Err: std::fmt::Debug,
+{
+    if value.is_empty() {
+        return Vec::new();
+    }
+    value
+        .split('|')
+        .map(|item| item.parse().expect("canonical list value must parse"))
+        .collect()
+}
+
+#[cfg(test)]
+fn fnv1a64(value: &str) -> u64 {
+    value
+        .as_bytes()
+        .iter()
+        .fold(0xcbf29ce484222325, |hash, byte| {
+            (hash ^ u64::from(*byte)).wrapping_mul(0x100000001b3)
+        })
+}
+
 fn collect_rows() -> Result<Vec<BenchmarkRow>, SerializationError> {
-    let mut rows = Vec::with_capacity(FIXTURES.len() * 2);
-    rows.extend(measure_fixture(FIXTURES[0], small_nested_dto())?);
-    rows.extend(measure_fixture(FIXTURES[1], collection_list())?);
-    rows.extend(measure_fixture(FIXTURES[2], unicode_text_heavy())?);
-    rows.extend(measure_fixture(FIXTURES[3], numeric_heavy())?);
-    rows.extend(measure_fixture(FIXTURES[4], optional_null_like())?);
-    rows.extend(measure_fixture(FIXTURES[5], medium_cache_payload())?);
+    let fixtures = fixture_specs();
+    let mut rows = Vec::with_capacity(fixtures.len() * 2);
+    for fixture in fixtures {
+        let measured = match fixture.id {
+            "small_nested_dto" => {
+                measure_fixture(fixture, small_nested_dto(fixture.canonical_payload))?
+            }
+            "collection_list" => {
+                measure_fixture(fixture, collection_list(fixture.canonical_payload))?
+            }
+            "unicode_text_heavy" => {
+                measure_fixture(fixture, unicode_text_heavy(fixture.canonical_payload))?
+            }
+            "numeric_heavy" => measure_fixture(fixture, numeric_heavy(fixture.canonical_payload))?,
+            "optional_null_like" => {
+                measure_fixture(fixture, optional_null_like(fixture.canonical_payload))?
+            }
+            "medium_cache_payload" => {
+                measure_fixture(fixture, medium_cache_payload(fixture.canonical_payload))?
+            }
+            other => unreachable!("unknown canonical fixture: {other}"),
+        };
+        rows.extend(measured);
+    }
     Ok(rows)
 }
 
@@ -335,14 +390,16 @@ fn render_csv(rows: &[BenchmarkRow]) -> String {
 
 fn render_raw(metadata: &RunMetadata, csv: &str) -> String {
     format!(
-        "# Serialization benchmark raw run\nrepository_commit: {}\nrustc: {}\ncargo: {}\nplatform: {}\ntimestamp_unix: {}\ncommand: {}\nfixture_manifest: docs/benchmark/serialization-fixtures-manifest.csv\nfixture_manifest_version: {}\nallocation_note: {}\ntiming_provenance: {}\noutput: {}\nreport: {}\nraw_output: {}\n\n## CSV\n{}",
+        "# Serialization benchmark raw run\nrepository_commit: {}\nrustc: {}\ncargo: {}\nplatform: {}\ncpu_model: {}\ntimestamp_unix: {}\ncommand: {}\nfixture_manifest: docs/benchmark/serialization-fixtures-manifest.csv\nfixture_manifest_version: {}\ncanonical_fixture_source: {}\nallocation_note: {}\ntiming_provenance: {}\noutput: {}\nreport: {}\nraw_output: {}\n\n## CSV\n{}",
         metadata.repository_commit,
         metadata.rustc.replace('\n', " | "),
         metadata.cargo.replace('\n', " | "),
         metadata.platform,
+        metadata.cpu_model.replace('\n', " | "),
         metadata.timestamp_unix,
         metadata.command,
         FIXTURE_MANIFEST_VERSION,
+        CANONICAL_FIXTURE_SOURCE,
         ALLOCATION_NOTE,
         TIMING_PROVENANCE,
         metadata.output,
@@ -377,6 +434,7 @@ fn render_report(metadata: &RunMetadata, rows: &[BenchmarkRow]) -> String {
         metadata.cargo.replace('\n', " ")
     );
     let _ = writeln!(report, "| platform | `{}` |", metadata.platform);
+    let _ = writeln!(report, "| cpu model | `{}` |", metadata.cpu_model);
     let _ = writeln!(
         report,
         "| timestamp (Unix) | `{}` |",
@@ -386,6 +444,11 @@ fn render_report(metadata: &RunMetadata, rows: &[BenchmarkRow]) -> String {
         report,
         "| fixture manifest | `docs/benchmark/serialization-fixtures-manifest.csv` ({}) |",
         FIXTURE_MANIFEST_VERSION
+    );
+    let _ = writeln!(
+        report,
+        "| canonical fixture source | `{}` |",
+        CANONICAL_FIXTURE_SOURCE
     );
     let _ = writeln!(report, "| raw output | `{}` |", metadata.raw_output);
     report.push('\n');
@@ -413,19 +476,53 @@ fn render_report(metadata: &RunMetadata, rows: &[BenchmarkRow]) -> String {
     report
 }
 
-fn command_output(program: &str, args: &[&str]) -> String {
-    Command::new(program)
+fn command_output(program: &str, args: &[&str]) -> Result<String, Box<dyn std::error::Error>> {
+    let output = Command::new(program)
         .args(args)
         .output()
-        .ok()
-        .and_then(|output| String::from_utf8(output.stdout).ok())
-        .map(|value| value.trim().to_owned())
-        .filter(|value| !value.is_empty())
-        .unwrap_or_else(|| "unavailable".to_owned())
+        .map_err(|error| format!("{program} {:?} failed to start: {error}", args))?;
+    if !output.status.success() {
+        return Err(format!("{program} {:?} exited with status {}", args, output.status).into());
+    }
+    let value = String::from_utf8(output.stdout)
+        .map_err(|error| format!("{program} {:?} returned non-UTF-8 output: {error}", args))?;
+    let value = value.trim();
+    if value.is_empty() {
+        return Err(format!("{program} {:?} returned empty output", args).into());
+    }
+    Ok(value.to_owned())
+}
+
+fn cpu_model() -> Result<String, Box<dyn std::error::Error>> {
+    if let Ok(model) = command_output("sysctl", &["-n", "machdep.cpu.brand_string"]) {
+        return Ok(model);
+    }
+    let lscpu = command_output("lscpu", &[])?;
+    lscpu
+        .lines()
+        .find_map(|line| line.strip_prefix("Model name:").map(str::trim))
+        .filter(|model| !model.is_empty())
+        .map(ToOwned::to_owned)
+        .ok_or_else(|| "could not determine CPU model from sysctl or lscpu".into())
+}
+
+fn shell_quote(value: &str) -> String {
+    if !value.is_empty()
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"-._/=,:".contains(&byte))
+    {
+        return value.to_owned();
+    }
+    format!("'{}'", value.replace('\'', "'\\''"))
 }
 
 fn benchmark_command() -> String {
-    let args = env::args().skip(1).collect::<Vec<_>>().join(" ");
+    let args = env::args()
+        .skip(1)
+        .map(|arg| shell_quote(&arg))
+        .collect::<Vec<_>>()
+        .join(" ");
     if args.is_empty() {
         "cargo run -p serialization-benchmark --release --locked --".to_owned()
     } else {
@@ -440,88 +537,104 @@ fn write_file(path: &Path, content: &str) -> Result<(), std::io::Error> {
     fs::write(path, content)
 }
 
-fn small_nested_dto() -> SmallNestedDto {
+fn small_nested_dto(payload: &str) -> SmallNestedDto {
     SmallNestedDto {
-        id: 42,
-        name: "cache-entry".to_owned(),
+        id: payload_field(payload, "id")
+            .parse()
+            .expect("nested id must parse"),
+        name: payload_field(payload, "name").to_owned(),
         child: NestedChild {
-            enabled: true,
-            tags: vec!["cache".to_owned(), "v0.5".to_owned()],
+            enabled: payload_field(payload, "child.enabled")
+                .parse()
+                .expect("nested enabled must parse"),
+            tags: parse_list::<String>(payload_field(payload, "child.tags")),
         },
     }
 }
 
-fn collection_list() -> CollectionPayload {
+fn collection_list(payload: &str) -> CollectionPayload {
     CollectionPayload {
-        items: (0..16)
-            .map(|id| CollectionItem {
-                id,
-                value: format!("item-{id:02}"),
+        items: payload_field(payload, "items")
+            .split('|')
+            .map(|item| {
+                let (id, value) = item.split_once(':').expect("collection item must have id");
+                CollectionItem {
+                    id: id.parse().expect("collection id must parse"),
+                    value: value.to_owned(),
+                }
             })
             .collect(),
     }
 }
 
-fn unicode_text_heavy() -> UnicodePayload {
-    let paragraph =
-        "캐시 데이터와 Unicode boundary를 함께 검증합니다: 日本語、中文、emoji 🚀🦀, café.";
+fn unicode_text_heavy(payload: &str) -> UnicodePayload {
+    let paragraph = payload_field(payload, "paragraph");
+    let paragraph_count: usize = payload_field(payload, "paragraph_count")
+        .parse()
+        .expect("paragraph count must parse");
     UnicodePayload {
-        title: "직렬화 기준선 — cache-first".to_owned(),
-        paragraphs: (0..12)
+        title: payload_field(payload, "title").to_owned(),
+        paragraphs: (0..paragraph_count)
             .map(|index| format!("{index}: {paragraph}"))
             .collect(),
     }
 }
 
-fn numeric_heavy() -> NumericPayload {
+fn numeric_heavy(payload: &str) -> NumericPayload {
     NumericPayload {
-        signed: vec![
-            -1,
-            0,
-            1,
-            i64::from(i32::MIN),
-            i64::from(i32::MAX),
-            -9_876_543_210,
-        ],
-        unsigned: vec![0, 1, 127, 128, 255, 256, u64::from(u32::MAX), 9_876_543_210],
-        ratios: vec![0.0, 0.5, 1.0, 1.5, 10.25, 1000.125],
+        signed: parse_list(payload_field(payload, "signed")),
+        unsigned: parse_list(payload_field(payload, "unsigned")),
+        ratios: parse_list(payload_field(payload, "ratios")),
     }
 }
 
-fn optional_null_like() -> OptionalPayload {
+fn optional_null_like(payload: &str) -> OptionalPayload {
+    let nested_tags = payload_field(payload, "nested.tags");
     OptionalPayload {
-        present: Some("present-value".to_owned()),
-        absent: None,
-        mixed: vec![
-            Some("first".to_owned()),
-            None,
-            Some("third".to_owned()),
-            None,
-        ],
+        present: Some(payload_field(payload, "present").to_owned()),
+        absent: (payload_field(payload, "absent") != "null").then(|| {
+            payload_field(payload, "absent")
+                .parse()
+                .expect("optional value must parse")
+        }),
+        mixed: payload_field(payload, "mixed")
+            .split('|')
+            .map(|value| (value != "null").then(|| value.to_owned()))
+            .collect(),
         nested: Some(NestedChild {
-            enabled: false,
-            tags: Vec::new(),
+            enabled: payload_field(payload, "nested.enabled")
+                .parse()
+                .expect("nested enabled must parse"),
+            tags: parse_list::<String>(nested_tags),
         }),
     }
 }
 
-fn medium_cache_payload() -> MediumCachePayload {
+fn medium_cache_payload(payload: &str) -> MediumCachePayload {
+    let record_count: usize = payload_field(payload, "record_count")
+        .parse()
+        .expect("record count must parse");
+    let key_template = payload_field(payload, "record_key_template");
+    let value_template = payload_field(payload, "record_value_template");
+    let record_version: u16 = payload_field(payload, "record_version")
+        .parse()
+        .expect("record version must parse");
     MediumCachePayload {
-        namespace: "postcard-v1".to_owned(),
-        cache_key: "account:42:profile".to_owned(),
-        tags: vec![
-            "cache".to_owned(),
-            "internal".to_owned(),
-            "0.5.0".to_owned(),
-        ],
-        records: (0..128)
+        namespace: payload_field(payload, "namespace").to_owned(),
+        cache_key: payload_field(payload, "cache_key").to_owned(),
+        tags: parse_list::<String>(payload_field(payload, "tags")),
+        records: (0..record_count)
             .map(|index| CacheRecord {
-                key: format!("field-{index:03}"),
-                value: format!("value-{index:03}-deterministic-payload"),
-                version: 1,
+                key: expand_template(key_template, index),
+                value: expand_template(value_template, index),
+                version: record_version,
             })
             .collect(),
     }
+}
+
+fn expand_template(template: &str, index: usize) -> String {
+    template.replace("{index:03}", &format!("{index:03}"))
 }
 
 #[cfg(test)]
@@ -530,7 +643,8 @@ mod tests {
 
     #[test]
     fn fixture_contract_is_stable_and_complete() {
-        let ids: Vec<_> = FIXTURES.iter().map(|fixture| fixture.id).collect();
+        let fixtures = fixture_specs();
+        let ids: Vec<_> = fixtures.iter().map(|fixture| fixture.id).collect();
         assert_eq!(
             ids,
             vec![
@@ -542,27 +656,70 @@ mod tests {
                 "medium_cache_payload",
             ]
         );
-        assert!(FIXTURES.iter().all(|fixture| fixture.iterations > 0));
+        assert!(fixtures.iter().all(|fixture| fixture.iterations > 0));
+    }
+
+    #[test]
+    fn canonical_manifest_matches_fixture_source_and_checksums() {
+        let manifest_lines = FIXTURE_MANIFEST.lines().collect::<Vec<_>>();
+        assert_eq!(
+            manifest_lines.first().copied(),
+            Some(
+                "manifest_version,fixture_id,fixture_kind,fixture_size,description,iterations,canonical_source,canonical_checksum"
+            )
+        );
+        let fixtures = fixture_specs();
+        assert_eq!(manifest_lines.len(), fixtures.len() + 1);
+        for fixture in fixtures {
+            let line = manifest_lines
+                .iter()
+                .find(|line| line.contains(&format!(",{},", fixture.id)))
+                .expect("every canonical fixture must have a manifest row");
+            let mut tail = line.rsplitn(3, ',');
+            let checksum = tail.next().expect("manifest checksum");
+            let source = tail.next().expect("manifest source");
+            assert_eq!(source, CANONICAL_FIXTURE_SOURCE);
+            assert_eq!(
+                checksum,
+                format!("fnv1a64:{:016x}", fnv1a64(fixture.canonical_payload))
+            );
+        }
     }
 
     #[test]
     fn all_fixtures_round_trip_with_postcard() {
+        let fixtures = fixture_specs();
         let values = [
-            measure_fixture(FIXTURES[0], small_nested_dto()).expect("small fixture"),
-            measure_fixture(FIXTURES[1], collection_list()).expect("collection fixture"),
-            measure_fixture(FIXTURES[2], unicode_text_heavy()).expect("unicode fixture"),
-            measure_fixture(FIXTURES[3], numeric_heavy()).expect("numeric fixture"),
-            measure_fixture(FIXTURES[4], optional_null_like()).expect("optional fixture"),
-            measure_fixture(FIXTURES[5], medium_cache_payload()).expect("cache fixture"),
+            measure_fixture(fixtures[0], small_nested_dto(fixtures[0].canonical_payload))
+                .expect("small fixture"),
+            measure_fixture(fixtures[1], collection_list(fixtures[1].canonical_payload))
+                .expect("collection fixture"),
+            measure_fixture(
+                fixtures[2],
+                unicode_text_heavy(fixtures[2].canonical_payload),
+            )
+            .expect("unicode fixture"),
+            measure_fixture(fixtures[3], numeric_heavy(fixtures[3].canonical_payload))
+                .expect("numeric fixture"),
+            measure_fixture(
+                fixtures[4],
+                optional_null_like(fixtures[4].canonical_payload),
+            )
+            .expect("optional fixture"),
+            measure_fixture(
+                fixtures[5],
+                medium_cache_payload(fixtures[5].canonical_payload),
+            )
+            .expect("cache fixture"),
         ];
-        assert_eq!(values.len(), FIXTURES.len());
+        assert_eq!(values.len(), fixtures.len());
         assert!(values.iter().flatten().all(|row| row.encoded_bytes > 0));
     }
 
     #[test]
     fn csv_schema_and_direction_are_stable() {
         let row = BenchmarkRow {
-            fixture: FIXTURES[0],
+            fixture: fixture_specs()[0],
             direction: "encode",
             encoded_bytes: 32,
             total_ns: 4_000,
@@ -583,5 +740,20 @@ mod tests {
         assert!(options.output.ends_with("serialization-0.5.0-rust.csv"));
         assert!(options.report.ends_with("serialization-0.5.0-rust.md"));
         assert!(options.raw_output.ends_with("serialization-0.5.0-rust.txt"));
+    }
+
+    #[test]
+    fn shell_quote_preserves_nontrivial_arguments() {
+        assert_eq!(shell_quote("plain/path.csv"), "plain/path.csv");
+        assert_eq!(
+            shell_quote("path with spaces.csv"),
+            "'path with spaces.csv'"
+        );
+        assert_eq!(shell_quote("path'with'quote"), "'path'\\''with'\\''quote'");
+    }
+
+    #[test]
+    fn missing_provenance_command_is_an_error() {
+        assert!(command_output("definitely-not-a-real-command", &[]).is_err());
     }
 }
