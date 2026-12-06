@@ -1,10 +1,10 @@
 # Serialization benchmark raw run
-repository_commit: 52ae915bed9afe5a06a47561fbbee5fd2daf2337
+repository_commit: 4f5da95def67f2e499a43aeedd3076d79c01ce44
 rustc: rustc 1.100.0 (0ef1bc386 2026-11-09) | binary: rustc | commit-hash: 0ef1bc386059596dada8fb65b50425aab2ea637a | commit-date: 2026-11-09 | host: aarch64-apple-darwin | release: 1.100.0 | LLVM version: 23.1.5
 cargo: cargo 1.100.0 (3acc79c0c 2026-11-05)
 platform: macos-aarch64
 cpu_model: Apple M4 Pro
-timestamp_unix: 1796564380
+timestamp_unix: 1796564689
 command: cargo run -p serialization-benchmark --release --locked -- --output docs/benchmark/serialization-0.5.0-rust.csv --report docs/benchmark/serialization-0.5.0-rust.md --raw-output docs/benchmark/raw/serialization-0.5.0-rust.txt
 fixture_manifest: docs/benchmark/serialization-fixtures-manifest.csv
 fixture_manifest_version: serialization-0.5.0-v1
@@ -17,15 +17,15 @@ raw_output: docs/benchmark/raw/serialization-0.5.0-rust.txt
 
 ## CSV
 ecosystem,format,adapter,fixture_id,fixture_kind,fixture_size,direction,encoded_bytes,iterations,total_ns,ns_op,throughput_mib_s,allocation_note,timing_provenance
-bluetape-rs,postcard,postcard,small_nested_dto,nested_dto,small,encode,26,500,71708,143.4,172.89,allocations-not-instrumented,rust-instant-loop
-bluetape-rs,postcard,postcard,small_nested_dto,nested_dto,small,decode,26,500,65167,130.3,190.25,allocations-not-instrumented,rust-instant-loop
-bluetape-rs,postcard,postcard,collection_list,collection,small,encode,145,500,148667,297.3,465.08,allocations-not-instrumented,rust-instant-loop
-bluetape-rs,postcard,postcard,collection_list,collection,small,decode,145,500,196250,392.5,352.31,allocations-not-instrumented,rust-instant-loop
-bluetape-rs,postcard,postcard,unicode_text_heavy,unicode_text,medium,encode,1371,80,35250,440.6,2967.35,allocations-not-instrumented,rust-instant-loop
-bluetape-rs,postcard,postcard,unicode_text_heavy,unicode_text,medium,decode,1371,80,74250,928.1,1408.74,allocations-not-instrumented,rust-instant-loop
-bluetape-rs,postcard,postcard,numeric_heavy,numeric,medium,encode,88,80,16833,210.4,398.85,allocations-not-instrumented,rust-instant-loop
-bluetape-rs,postcard,postcard,numeric_heavy,numeric,medium,decode,88,80,11458,143.2,585.95,allocations-not-instrumented,rust-instant-loop
-bluetape-rs,postcard,postcard,optional_null_like,optional,small,encode,36,500,76375,152.8,224.76,allocations-not-instrumented,rust-instant-loop
-bluetape-rs,postcard,postcard,optional_null_like,optional,small,decode,36,500,71500,143.0,240.09,allocations-not-instrumented,rust-instant-loop
-bluetape-rs,postcard,postcard,medium_cache_payload,cache_payload,medium,encode,5559,80,141125,1764.1,3005.27,allocations-not-instrumented,rust-instant-loop
-bluetape-rs,postcard,postcard,medium_cache_payload,cache_payload,medium,decode,5559,80,462667,5783.3,916.68,allocations-not-instrumented,rust-instant-loop
+bluetape-rs,postcard,postcard,small_nested_dto,nested_dto,small,encode,26,500,73417,146.8,168.87,allocations-not-instrumented,rust-instant-loop
+bluetape-rs,postcard,postcard,small_nested_dto,nested_dto,small,decode,26,500,71667,143.3,172.99,allocations-not-instrumented,rust-instant-loop
+bluetape-rs,postcard,postcard,collection_list,collection,small,encode,145,500,156166,312.3,442.74,allocations-not-instrumented,rust-instant-loop
+bluetape-rs,postcard,postcard,collection_list,collection,small,decode,145,500,208292,416.6,331.94,allocations-not-instrumented,rust-instant-loop
+bluetape-rs,postcard,postcard,unicode_text_heavy,unicode_text,medium,encode,1371,80,39042,488.0,2679.14,allocations-not-instrumented,rust-instant-loop
+bluetape-rs,postcard,postcard,unicode_text_heavy,unicode_text,medium,decode,1371,80,76875,960.9,1360.64,allocations-not-instrumented,rust-instant-loop
+bluetape-rs,postcard,postcard,numeric_heavy,numeric,medium,encode,88,80,17791,222.4,377.37,allocations-not-instrumented,rust-instant-loop
+bluetape-rs,postcard,postcard,numeric_heavy,numeric,medium,decode,88,80,12500,156.2,537.11,allocations-not-instrumented,rust-instant-loop
+bluetape-rs,postcard,postcard,optional_null_like,optional,small,encode,36,500,82750,165.5,207.45,allocations-not-instrumented,rust-instant-loop
+bluetape-rs,postcard,postcard,optional_null_like,optional,small,decode,36,500,84000,168.0,204.36,allocations-not-instrumented,rust-instant-loop
+bluetape-rs,postcard,postcard,medium_cache_payload,cache_payload,medium,encode,5559,80,152333,1904.2,2784.15,allocations-not-instrumented,rust-instant-loop
+bluetape-rs,postcard,postcard,medium_cache_payload,cache_payload,medium,decode,5559,80,524666,6558.3,808.36,allocations-not-instrumented,rust-instant-loop
