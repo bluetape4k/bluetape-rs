@@ -189,7 +189,8 @@ cross-language compatibility 주장은 없습니다. 16 MiB 제한은
 `postcard::to_allocvec` 이후 최종 serialized result에만 적용되며 intermediate
 allocation, CPU, decoded allocation, nesting depth를 제한하지 않습니다. Issue
 #118은 `serialization-benchmark` Postcard baseline과 cross-format report
-schema를 추가하며, local 결과는 성능 우위를 주장하지 않습니다.
+schema를 추가하며, canonical fixture source와 checksum manifest도 함께
+기록합니다. local 결과는 성능 우위를 주장하지 않습니다.
 
 Collection helper를 사용할 때:
 
