@@ -17,12 +17,17 @@ cargo run -p serialization-benchmark --release --locked -- \
 
 The command writes a CSV result, a Korean reader-facing report, and a raw
 metadata/CSV capture. The raw capture records the source commit, toolchain,
-platform, fixture manifest, command, timestamp, and run settings.
+platform, CPU model, fixture manifest, canonical fixture source, command,
+timestamp, and run settings. If required provenance commands fail, the run
+fails before writing an artifact.
 
 ## Fixture and metric contract
 
 The fixed manifest is
-`docs/benchmark/serialization-fixtures-manifest.csv`. It contains small/nested
+`docs/benchmark/serialization-fixtures-manifest.csv`; its canonical values are
+in `docs/benchmark/serialization-fixtures.tsv`, with an `fnv1a64` checksum per
+fixture. Other adapters must consume this source before adding rows. It
+contains small/nested
 DTO, collection/list, Unicode text-heavy, numeric-heavy, optional/null-like,
 and medium cache payload cases. Every case runs a Postcard round-trip before
 timing.
