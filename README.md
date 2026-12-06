@@ -195,7 +195,8 @@ cross-language compatibility claim. The 16 MiB limit applies to the final
 serialized result after `postcard::to_allocvec`, not to intermediate
 allocation, CPU, decoded allocation, or nesting depth. Issue #118 adds the
 `serialization-benchmark` Postcard baseline and cross-format report schema;
-the local result does not claim performance superiority.
+the canonical fixture source and checksum manifest are recorded beside the
+report, and the local result does not claim performance superiority.
 
 For collection helpers:
 
