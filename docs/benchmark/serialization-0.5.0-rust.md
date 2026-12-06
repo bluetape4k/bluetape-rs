@@ -12,12 +12,12 @@ cargo run -p serialization-benchmark --release --locked -- --output docs/benchma
 
 | 항목 | 값 |
 |---|---|
-| source commit | `81a33d05decbed190d50f291437681b214eafae1` |
+| source commit | `52ae915bed9afe5a06a47561fbbee5fd2daf2337` |
 | rustc | `rustc 1.100.0 (0ef1bc386 2026-11-09) binary: rustc commit-hash: 0ef1bc386059596dada8fb65b50425aab2ea637a commit-date: 2026-11-09 host: aarch64-apple-darwin release: 1.100.0 LLVM version: 23.1.5` |
 | cargo | `cargo 1.100.0 (3acc79c0c 2026-11-05)` |
 | platform | `macos-aarch64` |
 | cpu model | `Apple M4 Pro` |
-| timestamp (Unix) | `1796564218` |
+| timestamp (Unix) | `1796564380` |
 | fixture manifest | `docs/benchmark/serialization-fixtures-manifest.csv` (serialization-0.5.0-v1) |
 | canonical fixture source | `docs/benchmark/serialization-fixtures.tsv` |
 | raw output | `docs/benchmark/raw/serialization-0.5.0-rust.txt` |
@@ -28,18 +28,18 @@ cargo run -p serialization-benchmark --release --locked -- --output docs/benchma
 
 | fixture | kind | size | direction | encoded bytes | iterations | ns/op | MiB/s |
 |---|---|---:|---|---:|---:|---:|---:|
-| `small_nested_dto` | `nested_dto` | `small` | `encode` | 26 | 500 | 144.0 | 172.19 |
-| `small_nested_dto` | `nested_dto` | `small` | `decode` | 26 | 500 | 135.4 | 183.10 |
-| `collection_list` | `collection` | `small` | `encode` | 145 | 500 | 322.9 | 428.23 |
-| `collection_list` | `collection` | `small` | `decode` | 145 | 500 | 422.8 | 327.04 |
-| `unicode_text_heavy` | `unicode_text` | `medium` | `encode` | 1371 | 80 | 504.2 | 2593.32 |
-| `unicode_text_heavy` | `unicode_text` | `medium` | `decode` | 1371 | 80 | 954.7 | 1369.54 |
-| `numeric_heavy` | `numeric` | `medium` | `encode` | 88 | 80 | 206.8 | 405.87 |
-| `numeric_heavy` | `numeric` | `medium` | `decode` | 88 | 80 | 131.8 | 636.87 |
-| `optional_null_like` | `optional` | `small` | `encode` | 36 | 500 | 145.5 | 235.96 |
-| `optional_null_like` | `optional` | `small` | `decode` | 36 | 500 | 158.6 | 216.49 |
-| `medium_cache_payload` | `cache_payload` | `medium` | `encode` | 5559 | 80 | 1817.2 | 2917.41 |
-| `medium_cache_payload` | `cache_payload` | `medium` | `decode` | 5559 | 80 | 6803.6 | 779.21 |
+| `small_nested_dto` | `nested_dto` | `small` | `encode` | 26 | 500 | 143.4 | 172.89 |
+| `small_nested_dto` | `nested_dto` | `small` | `decode` | 26 | 500 | 130.3 | 190.25 |
+| `collection_list` | `collection` | `small` | `encode` | 145 | 500 | 297.3 | 465.08 |
+| `collection_list` | `collection` | `small` | `decode` | 145 | 500 | 392.5 | 352.31 |
+| `unicode_text_heavy` | `unicode_text` | `medium` | `encode` | 1371 | 80 | 440.6 | 2967.35 |
+| `unicode_text_heavy` | `unicode_text` | `medium` | `decode` | 1371 | 80 | 928.1 | 1408.74 |
+| `numeric_heavy` | `numeric` | `medium` | `encode` | 88 | 80 | 210.4 | 398.85 |
+| `numeric_heavy` | `numeric` | `medium` | `decode` | 88 | 80 | 143.2 | 585.95 |
+| `optional_null_like` | `optional` | `small` | `encode` | 36 | 500 | 152.8 | 224.76 |
+| `optional_null_like` | `optional` | `small` | `decode` | 36 | 500 | 143.0 | 240.09 |
+| `medium_cache_payload` | `cache_payload` | `medium` | `encode` | 5559 | 80 | 1764.1 | 3005.27 |
+| `medium_cache_payload` | `cache_payload` | `medium` | `decode` | 5559 | 80 | 5783.3 | 916.68 |
 
 ## 후속 cross-format report template
 
