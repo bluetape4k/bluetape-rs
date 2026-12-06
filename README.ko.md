@@ -13,11 +13,14 @@ native binary, 명시적 오류 처리, 재현 가능한 integration test가 중
 
 ## 현재 상태
 
-현재 release-prep package scope는 `0.4.0` workspace release입니다. Root facade와
-foundation, collections, async, codec, compression focused crate 전체를 같은
-version으로 배포합니다. `0.4.0` line은 opt-in compression surface를 시작합니다.
+현재 release-prep package scope는 `0.5.0` workspace release입니다. Root facade와
+foundation, collections, async, codec, compression, serialization focused crate
+전체를 같은 version으로 정렬합니다. 최신 stable line은 `0.4.0`이며, 이
+`0.5.0` line은 cache-first binary serialization surface를 준비하고 아직
+publish하지 않습니다.
 
-완료된 foundation, `0.2.0`, `0.3.0`, `0.4.0` 작업 범위는 작게 유지합니다.
+완료된 foundation, `0.2.0`, `0.3.0`, `0.4.0` 및 현재 `0.5.0` 작업 범위는
+작게 유지합니다.
 
 - workspace layout과 release policy 정의
 - typed validation error, string, 작은 numeric check를 위한 일반 helper 함수 추가
@@ -30,16 +33,17 @@ version으로 배포합니다. `0.4.0` line은 opt-in compression surface를 시
   boundary helper 추가
 - `0.4.0` line에서 gzip, zlib, deflate, zstd, lz4, snappy를 위한 첫 opt-in
   compression crate 추가
+- `0.5.0` line에서 cache-first binary serialization contract, typed Postcard
+  adapter, framework-free test support 추가
 - Kotlin extension API나 Go package shape를 복사하지 않는 Rust-native API 유지
 
-`0.4.0` line은 최신 stable workspace를 배포합니다. Codec scope는 hex, Base64,
-Base58, Base62 helper를 위한 명시적 `bluetape-rs-codec` boundary를 유지합니다.
-URL-safe encoding과 UTF-8 text/byte boundary helper도 이 범위에 포함합니다.
-Compression scope는 algorithm dependency를 명시적 feature flag 뒤에 두고, release
-publication 전에 동일 조건 benchmark 결과를 기록합니다.
-
-`0.5.0` serialization milestone은 별도로 추적하며, 아직 publish한 crate
-version은 아닙니다.
+`0.4.0` line은 최신 stable workspace입니다. Codec scope는 hex, Base64, Base58,
+Base62, URL-safe encoding, UTF-8 text/byte boundary helper를 위한 명시적
+`bluetape-rs-codec` boundary를 유지합니다. Compression scope는 algorithm
+dependency를 명시적 feature flag 뒤에 두고 release publication 전에 동일 조건
+benchmark 결과를 기록합니다. `0.5.0` release-prep line은 cache-first Postcard
+binary adapter를 명시적으로 추가하며 JSON, Protobuf, Avro, Fory, cross-repository
+benchmark는 후속 `0.5.x` 작업으로 남깁니다.
 
 ## 계획 패키지군
 
@@ -106,10 +110,10 @@ Root facade는 기본으로 `core`만 활성화합니다. Optional facade module
 
 ```toml
 [dependencies]
-bluetape-rs = { version = "0.4.0", features = ["logging", "codec"] }
+bluetape-rs = { version = "0.5.0", features = ["logging", "codec"] }
 
 [dev-dependencies]
-bluetape-rs = { version = "0.4.0", features = ["test"] }
+bluetape-rs = { version = "0.5.0", features = ["test"] }
 ```
 
 ```rust
@@ -120,15 +124,15 @@ Focused crate는 import name에서 hyphen 대신 underscore를 사용합니다.
 
 ```toml
 [dependencies]
-bluetape-rs-core = "0.4.0"
-bluetape-rs-logging = "0.4.0"
-bluetape-rs-collections = "0.4.0"
-bluetape-rs-async = "0.4.0"
-bluetape-rs-codec = "0.4.0"
-bluetape-rs-compression = { version = "0.4.0", default-features = false, features = ["gzip"] }
+bluetape-rs-core = "0.5.0"
+bluetape-rs-logging = "0.5.0"
+bluetape-rs-collections = "0.5.0"
+bluetape-rs-async = "0.5.0"
+bluetape-rs-codec = "0.5.0"
+bluetape-rs-compression = { version = "0.5.0", default-features = false, features = ["gzip"] }
 
 [dev-dependencies]
-bluetape-rs-test = "0.4.0"
+bluetape-rs-test = "0.5.0"
 ```
 
 ```rust
@@ -203,7 +207,7 @@ Tokio task 및 control helper를 사용할 때:
 
 ```toml
 [dependencies]
-bluetape-rs-async = "0.4.0"
+bluetape-rs-async = "0.5.0"
 ```
 
 ```rust
@@ -229,11 +233,11 @@ Codec helper를 사용할 때:
 
 ```toml
 [dependencies]
-bluetape-rs-codec = "0.4.0"
+bluetape-rs-codec = "0.5.0"
 ```
 
 `bluetape-rs-codec`는 strict hex, Base64, Base58, Base62, URL-safe encoding,
-UTF-8 text/byte boundary helper를 위한 `0.4.0` crate boundary입니다.
+UTF-8 text/byte boundary helper를 위한 `0.5.0` crate boundary입니다.
 Compression은 `0.4.0` milestone에서 시작했습니다. `0.5.0` serde-oriented
 serialization에는 opt-in cache-first Postcard binary adapter가 추가되었고,
 JSON, Protobuf, Avro, Fory, cross-repository benchmark follow-up은 별도
@@ -323,7 +327,7 @@ Compression helper를 사용할 때:
 
 ```toml
 [dependencies]
-bluetape-rs-compression = { version = "0.4.0", default-features = false, features = ["gzip"] }
+bluetape-rs-compression = { version = "0.5.0", default-features = false, features = ["gzip"] }
 ```
 
 `bluetape-rs-compression`은 gzip, zlib, deflate, zstd, lz4, snappy compressor를

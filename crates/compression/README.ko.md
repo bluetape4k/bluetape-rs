@@ -24,7 +24,7 @@ round-trip해야 합니다.
 
 ```toml
 [dependencies]
-bluetape-rs-compression = { version = "0.4.0", default-features = false, features = ["gzip"] }
+bluetape-rs-compression = { version = "0.5.0", default-features = false, features = ["gzip"] }
 ```
 
 ```rust

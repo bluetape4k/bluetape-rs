@@ -1,34 +1,34 @@
 # WIP
 
 기준일: 2026-12-06 KST
-범위: `0.4.0` compression helper, `0.5.0` core + binary serialization,
-`0.5.x` serialization/benchmark 후속 계획.
+범위: `0.5.0` core + binary serialization release readiness, `0.5.x`
+serialization/benchmark 후속 계획.
 
 ## 현재 대상 릴리스
 
-`v0.4.0` - backend service용 compression helper.
+`v0.5.0` - cache-first binary serialization release readiness.
 
-이 릴리스는 Rust 네이티브 compression train을 시작하고 shared fixture를
-사용해 `bluetape-go` 및 `bluetape4k-io`와의 benchmark parity를 추적합니다.
-`0.5.0`은 별도 milestone에서 core + binary serialization evidence를 준비하는
-중이며, stable promotion이나 publish를 아직 수행하지 않았습니다.
+이 릴리스는 `bluetape-rs-serialization` contract, typed Postcard adapter,
+framework-free test support를 동일한 workspace version으로 정렬합니다.
+`0.4.0` compression은 최신 stable line이며, `0.5.0`은 stable promotion이나
+publish를 아직 수행하지 않은 release-prep line입니다.
 
 ## 현재 상태
 
 - 이 repository는 Rust 2024 workspace이며, root facade crate
   `bluetape-rs`와 core, logging, test support, collections, async helper,
-  codec helper, compression helper용 집중형 crate로 구성됩니다.
-- 현재 release-prep train은 `0.4.0`입니다. release readiness issue와
-  epic이 닫힐 때까지 `0.4.0` 작업을 GitHub milestone `0.4.0`에서
+  codec helper, compression helper, serialization contract용 집중형 crate로
+  구성됩니다.
+- 현재 release-prep train은 `0.5.0`입니다. release readiness issue와
+  epic이 닫힐 때까지 `0.5.0` 작업을 GitHub milestone `0.5.0`에서
   추적합니다.
 - feasibility research는
   `docs/research/2026-06-08-backend-library-feasibility.md`에 있습니다.
-- implementation, documentation, benchmark child issue를 merge한 뒤에도
-  GitHub milestone `0.4.0`에서 compression epic #73과 release readiness
-  issue #80을 추적합니다.
+- `0.5.0` 구현·문서 child issue가 병합된 뒤에도 GitHub milestone `0.5.0`에서
+  serialization epic #107과 release readiness issue #114를 추적합니다.
 - benchmark 비교 데이터는 `docs/benchmark`에 보존합니다.
-- 다음 serialization train은 `0.5.x` milestone으로 나뉘며, `0.5.0`의
-  cache-first binary payload 지원부터 시작합니다.
+- 다음 serialization train은 `0.5.x` milestone으로 나뉘며, 현재 `0.5.0`의
+  cache-first binary payload 지원과 release evidence를 먼저 마무리합니다.
 - Issue #111에서 `postcard` feature와 root facade의
   `serialization-postcard` feature 뒤에 typed Postcard binary adapter를
   추가했습니다. Metadata 선검증, trailing byte 거부, payload-free error,
@@ -39,6 +39,8 @@
   assertion만 제공하며 format 선택이나 cache 정책을 구현하지 않습니다.
 - Issue #113에서 root README, 한국어 README, facade Rustdoc, crate README와
   이 roadmap의 binary-first 범위와 feature flag 이름을 동기화합니다.
+- Issue #114에서 workspace package version, Cargo.lock, CHANGELOG, README,
+  `WIP.md`, release guide, release-readiness evidence를 `0.5.0`으로 정렬합니다.
 - GitHub milestone `0.5.0`의 #118은 선택한 binary adapter의 baseline
   benchmark와 report 형식을 담당하며, 후속 cross-repository 비교와 성능
   튜닝은 `0.5.5`에서 진행합니다.
@@ -88,10 +90,9 @@
 ## 마일스톤 로드맵
 
 이 로드맵은 package contract를 Rust 네이티브로 유지하면서
-`bluetape-go`의 큰 구성을 따릅니다. GitHub milestone `0.4.0`은
-활성 compression milestone이며, 다음 serialization train은 `0.5.x`로
-나누어 cache payload foundation을 JSON, Protobuf, Avro, Fory 및 cross-repo
-benchmark 후속 작업보다 먼저 마련합니다.
+`bluetape-go`의 큰 구성을 따릅니다. GitHub milestone `0.5.0`은 활성
+serialization release-prep milestone이며, cache payload foundation을 JSON,
+Protobuf, Avro, Fory 및 cross-repo benchmark 후속 작업보다 먼저 마련합니다.
 
 | Milestone | 주제 | 비고 |
 |---|---|---|
