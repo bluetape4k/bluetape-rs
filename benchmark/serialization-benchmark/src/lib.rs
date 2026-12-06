@@ -249,7 +249,7 @@ impl RunMetadata {
             cargo: command_output("cargo", &["-V"]),
             platform: format!("{}-{}", env::consts::OS, env::consts::ARCH),
             timestamp_unix,
-            command: env::args().collect::<Vec<_>>().join(" "),
+            command: benchmark_command(),
             output: options.output.display().to_string(),
             report: options.report.display().to_string(),
             raw_output: options.raw_output.display().to_string(),
@@ -422,6 +422,15 @@ fn command_output(program: &str, args: &[&str]) -> String {
         .map(|value| value.trim().to_owned())
         .filter(|value| !value.is_empty())
         .unwrap_or_else(|| "unavailable".to_owned())
+}
+
+fn benchmark_command() -> String {
+    let args = env::args().skip(1).collect::<Vec<_>>().join(" ");
+    if args.is_empty() {
+        "cargo run -p serialization-benchmark --release --locked --".to_owned()
+    } else {
+        format!("cargo run -p serialization-benchmark --release --locked -- {args}")
+    }
 }
 
 fn write_file(path: &Path, content: &str) -> Result<(), std::io::Error> {
