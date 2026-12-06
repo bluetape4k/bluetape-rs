@@ -248,8 +248,8 @@ Protobuf, Avro, Fory 및 cross-repo benchmark 후속 작업보다 먼저 마련�
   CPU, decoded allocation, nesting depth의 hard bound가 아닙니다.
 - Issue #118은 `serialization-benchmark` 실행 crate와 six-fixture Postcard
   canonical source/checksum, baseline, CSV/Markdown/raw report를 추가합니다.
-  결과는 local snapshot이며 성능 우위나 cross-language 호환성을 주장하지
-  않습니다.
+  결과는 짧은 local 실행 기준선이며 성능 우위나 cross-language 호환성을
+  주장하지 않습니다.
 - JSON, Protobuf, Avro, Fory production adapter, Testcontainers, SQL/SQLx,
   resilience, cache coordination은 이후 `0.5.x` 또는 별도 milestone으로
   연기합니다.

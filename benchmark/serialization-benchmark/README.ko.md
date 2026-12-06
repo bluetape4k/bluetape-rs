@@ -43,6 +43,6 @@ timing_provenance
 좋습니다. allocation/profiling은 계측하지 않았음을 명시하며, timing
 provenance는 Rust `Instant` loop입니다.
 
-이 보고서는 짧은 local 실행의 snapshot입니다. production 순위, global
+이 보고서는 짧은 local 실행의 기준선입니다. production 순위, global
 default, cross-language compatibility, correctness·security·schema-evolution
 검증을 주장하거나 대체하지 않습니다.
