@@ -41,9 +41,10 @@ publish를 아직 수행하지 않은 release-prep line입니다.
   이 roadmap의 binary-first 범위와 feature flag 이름을 동기화합니다.
 - Issue #114에서 workspace package version, Cargo.lock, CHANGELOG, README,
   `WIP.md`, release guide, release-readiness evidence를 `0.5.0`으로 정렬합니다.
-- GitHub milestone `0.5.0`의 #118은 선택한 binary adapter의 baseline
-  benchmark와 report 형식을 담당하며, 후속 cross-repository 비교와 성능
-  튜닝은 `0.5.5`에서 진행합니다.
+- GitHub milestone `0.5.0`의 #118은 선택한 Postcard binary adapter의 고정
+  fixture baseline, encode/decode metric, raw evidence와 cross-format report
+  schema를 제공합니다. 후속 cross-repository 비교와 성능 튜닝은 `0.5.5`에서
+  진행합니다.
 - GitHub milestone `0.5.5`에서는 `bluetape-rs`, `bluetape-go`,
   `bluetape4k-projects`의 same-environment, same-scenario SerDe benchmark를
   추적하고, 이어서 측정된 성능 튜닝을 진행합니다.
@@ -245,8 +246,9 @@ Protobuf, Avro, Fory 및 cross-repo benchmark 후속 작업보다 먼저 마련�
   집중형 test로 검증했습니다.
 - 16 MiB는 최종 `postcard::to_allocvec` 결과 크기만 제한하며 중간 allocation,
   CPU, decoded allocation, nesting depth의 hard bound가 아닙니다.
-- Issue #118은 `0.5.0` benchmark baseline과 report 형식의 후속 범위입니다.
-  현재 변경은 성능 우위나 cross-language 호환성을 주장하지 않습니다.
+- Issue #118은 `serialization-benchmark` 실행 crate와 six-fixture Postcard
+  baseline, CSV/Markdown/raw report를 추가합니다. 결과는 local snapshot이며
+  성능 우위나 cross-language 호환성을 주장하지 않습니다.
 - JSON, Protobuf, Avro, Fory production adapter, Testcontainers, SQL/SQLx,
   resilience, cache coordination은 이후 `0.5.x` 또는 별도 milestone으로
   연기합니다.

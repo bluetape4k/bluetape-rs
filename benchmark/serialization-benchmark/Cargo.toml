@@ -1,0 +1,12 @@
+[package]
+name = "serialization-benchmark"
+version = "0.5.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+bluetape-rs-serialization = { workspace = true, features = ["postcard"] }
+serde = { workspace = true, features = ["derive"] }
