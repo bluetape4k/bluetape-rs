@@ -17,6 +17,13 @@ base: `origin/develop` (`22550cfc59d3ea84d34e356c0d341385888f4447`)
 
 Inline verdict: PASS; P0=0, P1=0.
 
+이 report의 최종 exact-head binding은 workflow receipt의 `reviewed_head`와
+`inline-report` SHA-256 digest로 보존한다. 즉 report가 tracked blob으로 존재하는
+현재 branch HEAD를 coordinator가 다시 읽고, 그 Git object와 report digest를 같은
+resolution event에 묶은 뒤에만 Step 6-R을 완료한다. `bad99fe...`는 report commit
+이전의 implementation/lesson review 대상이며, report-only commit 이후의 최종 HEAD는
+receipt binding이 authoritative source가 된다.
+
 이 판정은 현재 exact HEAD의 코드·fixture·artifact·문서를 다시 읽은 leader inline review와
 독립 verifier의 검증 결과를 합친 것이다. 독립 `code-reviewer` 최종 attestation은
 동일 모델·동일 handle 재시도, liveness probe, interrupt 이후에도 결과를 회수하지 못해
