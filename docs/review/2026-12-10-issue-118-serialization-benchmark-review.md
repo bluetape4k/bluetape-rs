@@ -15,6 +15,8 @@ base: `origin/develop` (`22550cfc59d3ea84d34e356c0d341385888f4447`)
 
 **Inline 7-Tier verdict: PASS — P0=0, P1=0, P2=0, P3=0.**
 
+Inline verdict: PASS; P0=0, P1=0.
+
 이 판정은 현재 exact HEAD의 코드·fixture·artifact·문서를 다시 읽은 leader inline review와
 독립 verifier의 검증 결과를 합친 것이다. 독립 `code-reviewer` 최종 attestation은
 동일 모델·동일 handle 재시도, liveness probe, interrupt 이후에도 결과를 회수하지 못해
