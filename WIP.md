@@ -1,6 +1,6 @@
 # WIP
 
-기준일: 2026-12-11 KST
+기준일: 2026-12-12 KST
 범위: `0.5.0` core + binary serialization release readiness, `0.5.1` JSON
 adapter 작업, 이후 `0.5.x` serialization/benchmark 계획.
 
@@ -39,14 +39,26 @@ publish를 아직 수행하지 않은 release-prep line입니다.
   assertion만 제공하며 format 선택이나 cache 정책을 구현하지 않습니다.
 - GitHub milestone `0.5.1`의 Issue #110은 opt-in JSON adapter를 추적합니다.
   구현과 문서는 issue-scoped local worktree에 있고 PR #140은 `develop`을
-  대상으로 열려 있습니다. PR code head `3cce13fe536c705ab39178dc8c2c698806ebf4db`
-  의 CI 6개 check는 모두 통과했습니다. 사용자 요청에 따라 기존 동일-model
-  reviewer ID를 재시도했고, 독립 code-reviewer·security-reviewer는 각각
-  `P0=0, P1=0`으로 반환했습니다. Verifier는 구현 검증 PASS와 receipt 미완료를
-  분리해 전체 DoD를 BLOCKED로 판정했습니다. Inline 통합은 `P0=0, P1=0`이며
-  비차단 P2 두 건을 기록했습니다. 미배포 `0.5.1` 의존성 예제 안내는 README 네
-  곳에 추가했습니다. Workflow receipt의 마지막 기록은 sequence 60이며 follow-up
-  결과와 main/component evidence가 아직 반영되지 않아 CG-14는 미완료입니다.
+  대상으로 열려 있습니다. 구현 review target은
+  `95d6c1c540d64b60e7e5278785e8311c71561066`이며 exact-head CI run `48802769971`의
+  6개 check가 통과했습니다. 사용자 요청에 따라 같은 reviewer ID와 기준 model로
+  재시도했습니다. Security reviewer는 해당 구현 head에서 `P0=0, P1=0`을 반환했고,
+  verifier는 구현·acceptance를 PASS로 확인했지만 workflow receipt 미완료를 별도로
+  남겼습니다. 최신 code-reviewer 문서 재검토는 `P0=0, P1=0, P2=2` COMMENT였으며,
+  현재 PR DoD 본문의 오래된 head/CI와 receipt에 남은 이전 reviewer lane head를
+  지적했습니다. 이 응답들은 재시도 결과로 보존하되 receipt의 독립 lane 완료로
+  승격하지 않습니다.
+
+  설치된 canonical helper 기준 worktree receipt는 sequence 64까지 무결성 검증과
+  main lane liveness 복구를 통과했습니다. 당시 `completion-check`는 reviewer lane,
+  7개 component, main verification 증거가 없어 `complete=false`였습니다.
+  Replacement lane의 `main_takeover` 판정과 이전 head에 묶인 lane 이력을 보존하고,
+  정확한 committed review report를 사용한 inline fallback으로 해소합니다. 구현상
+  비차단 P2는 크기 제한의 resource 경계와 JSON 성능 측정 두 건이며, 측정은 owner
+  `debop`, target `0.5.1`, 성능 튜닝 전 완료로 유예합니다. #118의 고정
+  fixture/provenance를 재사용해 JSON 크기·시간과 raw evidence를 기록합니다.
+  PR 본문, receipt closeout, component evidence와 final Step 7-R read-back은 이
+  WIP 기록 이후의 workflow receipt 및 PR #140 `DoD Status`에서 확인합니다.
   병합과 stable release는 수행하지 않았습니다.
 - Issue #113에서 root README, 한국어 README, facade Rustdoc, crate README와
   이 roadmap의 binary-first 범위와 feature flag 이름을 동기화합니다.

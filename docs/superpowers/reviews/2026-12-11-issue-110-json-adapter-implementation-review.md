@@ -1,6 +1,6 @@
 # Issue #110 JSON 어댑터 구현 리뷰
 
-기준일: 2026-12-11 KST
+기준일: 2026-12-12 KST
 검토 유형: Step 5 검증 및 Step 6-R 구현 리뷰
 대상: `bluetape-rs`, branch `feat/json-serializer-110`
 기준 commit: `dadf71b8880939be52890a40f4c52b7e8e6305f3`
@@ -154,15 +154,17 @@ P0=0/P1=0/P2=0/P3=0이며 수정 사항이 없다.
 ### 검토 범위와 근거
 
 - 작업 유형: Issue #110 Type A의 `bluetape-workflow` Step 7-R.
-- PR: [#140](https://github.com/bluetape4k/bluetape-rs/pull/140), base `develop`, 검토 시작 시 head `3cce13fe536c705ab39178dc8c2c698806ebf4db`.
-- 비교 기준: `dadf71b8880939be52890a40f4c52b7e8e6305f3...3cce13fe536c705ab39178dc8c2c698806ebf4db`, tracked path 25개, 2,922 insertions / 79 deletions.
+- PR: [#140](https://github.com/bluetape4k/bluetape-rs/pull/140), base `develop`, independent final review target `95d6c1c540d64b60e7e5278785e8311c71561066`.
+- 비교 기준: `dadf71b8880939be52890a40f4c52b7e8e6305f3...95d6c1c540d64b60e7e5278785e8311c71561066`, tracked path 25개, 2,994 insertions / 79 deletions.
 - 입력: live Issue #110의 범위와 완료 조건, 승인 설계·계획·Step 6-R 보고서, 현재 Rust source/test/doc diff, PR body·metadata·reviews·threads와 exact-head CI.
 - PR read-back: `develop` 대상, milestone `0.5.1`, assignee `debop`, Issue #110의 label 집합 일치, `MERGEABLE`. Review와 inline thread는 0건이다.
-- exact-head CI run [48787512601](https://github.com/bluetape4k/bluetape-rs/actions/runs/48787512601): `Check`, `Clippy`, `Coverage`, `Format`, `Rustdoc`, `Test` 6/6 PASS.
+- exact-head CI run [48802769971](https://github.com/bluetape4k/bluetape-rs/actions/runs/48802769971) on `95d6c1c...`: `Check`, `Clippy`, `Coverage`, `Format`, `Rustdoc`, `Test` 6/6 PASS. 이 보고서 revision 시점의 live PR body는 아직 head `3cce13f...`와 run `48787512601`을 기록한다. 문서 commit/push 뒤 exact current head와 CI로 body를 갱신해야 CG-14를 통과한다.
 
 ### Native review 재시도와 inline 보완
 
-최초 bounded recovery에서 code-reviewer, security-reviewer, verifier replacement lane이 중단 상태가 되었다. 사용자의 재시도 요청에 따라 새 replacement를 만들지 않고 같은 reviewer ID에 follow-up을 보냈다. 현재 기준 정보의 role mapping은 세 역할 모두 `gpt-6-luna` / `max`이며 별도 모델 override를 넣지 않았다. code-reviewer와 security-reviewer는 exact head `3cce13fe536c705ab39178dc8c2c698806ebf4db`에서 PASS를 반환했고, verifier는 구현·acceptance를 PASS로 확인했지만 sequence 60 receipt의 미완료 때문에 전체 DoD를 BLOCKED로 반환했다. 코드·보안·검증 결과는 독립된 역할 결과로 기록하되, receipt에 아직 새 follow-up 응답을 첨부하지 않았으므로 helper가 승인한 terminal lane evidence로 오인하지 않는다.
+최초 bounded recovery 뒤 사용자의 재시도 요청에 따라 새 agent를 만들지 않고 기존 reviewer ID에 follow-up을 보냈다. 현재 기준 정보의 role mapping은 code-reviewer, security-reviewer, verifier 모두 `gpt-6-luna` / `max`이며 별도 model override를 넣지 않았다. Security reviewer는 implementation head `95d6c1c...`에서 PASS, P0=0/P1=0을 반환했고 기존 기술 P2 두 건을 재확인했다. Verifier는 같은 implementation head의 구현·acceptance를 PASS로 봤지만 receipt 미완료를 이유로 workflow DoD는 BLOCKED로 남겼다. Code-reviewer는 `95d6c1c...`의 현재 WIP/report 문서 delta를 재검토해 COMMENT, P0=0/P1=0/P2=2를 반환했다. 두 P2는 live PR DoD body가 여전히 `3cce13f...`/run `48787512601`을 가리키는 점과 receipt reviewer lane assignment가 이전 head에 묶인 점이다.
+
+이 세 agent 응답은 재시도 결과로 보존하지만 현재 receipt의 원래/replacement lane을 완료하지 않는다. Receipt의 lane assignment는 `3cce13f...`에 고정되어 있고 liveness helper는 replacement 제한 초과 후 `main_takeover`를 반환했다. 따라서 늦은 reviewer 응답을 lane completion으로 올리지 않고, 실패·차단 상태를 보존한 뒤 현재 committed report와 정확한 head에 묶은 main-session inline fallback으로 lane을 해소한다. Canonical helper의 sequence 64까지 무결성은 PASS이며 이후 owner transfer와 main lane liveness 복구가 기록되어 있다. 당시 전체 DoD는 reviewer lane, component, main verification 증거가 없어 BLOCKED였다.
 
 주 세션은 나머지 관점과 통합을 inline으로 검토했다. 아래 표는 독립 결과와 inline 결과의 출처를 나누어 표시한다.
 
@@ -172,16 +174,19 @@ P0=0/P1=0/P2=0/P3=0이며 수정 사항이 없다.
 | 안정성 | PASS; P0=0, P1=0 | Inline 검토에서 parser depth 256 hostile-input test가 panic 없이 typed error를 확인하는 것과 잘린 문서, trailing input, UTF-8 및 정확한/초과 크기 경계를 대조했다. 동기식 pure conversion이므로 task·resource shutdown 경계는 없다. |
 | 보안 | 독립 security reviewer PASS; P0=0, P1=0, P2=2 | `T: DeserializeOwned`가 decode target을 고정하고 payload가 type을 선택하지 않는다. Metadata를 parser보다 먼저 검증하며 invalid UTF-8 및 parser 오류는 payload를 드러내지 않는다. Reviewer가 결과·중간 할당 한계와 decode 재순회를 P2로 확인했으며 두 경계는 Rustdoc과 README에 공개되어 있다. |
 | 운영 | Inline PASS; P0=0, P1=0 | Adapter는 외부 I/O, background task, logging, metrics, shared state를 추가하지 않는다. Health/readiness, shutdown, rollout automation과 runtime runbook은 이 scope에서 N/A다. Namespace·rollback·cache 조치는 caller 책임으로 문서화했다. |
-| 개발자/API | 독립 code-reviewer PASS; P0=0, P1=0, P2=1 (수정, 재검토 대기) | Optional `json` / `serialization-json` feature, typed errors, Rustdoc success/compile-fail example, focused crate/root facade export와 feature-off 경계를 확인했다. JSON README의 `0.5.1` dependency 예제가 publish 전 사용 가능한 것처럼 보인다는 P2를 찾았고 네 README에 publish 시점 안내를 추가했다. |
+| 개발자/API | 구현 검토 PASS; 최신 문서 delta는 code-reviewer COMMENT, P0=0, P1=0, P2=2 | Optional `json` / `serialization-json` feature, typed errors, Rustdoc success/compile-fail example, focused crate/root facade export와 feature-off 경계를 확인했다. 네 README의 publish 시점 P2를 해결했다. 최신 문서 재검토에서 나온 live PR body와 receipt lane head binding P2는 이 보고서 revision 시점에 후속 조치가 필요하다. |
 | 사용자/호출자 | Inline PASS; P0=0, P1=0 | README 양언어의 feature 선택, serde derive 의존성, bytes envelope와 unenveloped inspection 차이, namespace/rollback, redaction 경고 및 JSON 예제의 배포 시점을 대조했다. Known JSON output assertion과 UTF-8 byte 크기 검사가 있다. |
-| main-session 통합 | Inline PASS; P0=0, P1=0 | Issue acceptance, Cargo feature 경계, source/test/docs, CHANGELOG, `WIP.md`, benchmark/readiness 자료와 독립 결과를 대조했다. verifier는 구현·acceptance를 PASS로 보고했으나 workflow receipt 미완료를 이유로 전체 DoD를 BLOCKED로 남겼다. |
+| main-session 통합 | Inline PASS; P0=0, P1=0 | Issue acceptance, Cargo feature 경계, source/test/docs, CHANGELOG, `WIP.md`, benchmark/readiness 자료와 독립 결과를 대조했다. Canonical helper는 receipt 무결성을 PASS로 확인했으나 reviewer lane·component·main verification 증거가 부족해 당시 전체 DoD는 BLOCKED였다. |
 
 ### Findings와 처분
 
-- **P0=0, P1=0.** code-reviewer, security-reviewer, verifier 및 inline 통합에서 메모리 안전성, typed decode 경계, 오류 유출, default feature 누출, async lifecycle 또는 acceptance coverage blocker를 찾지 못했다.
+- **P0=0, P1=0.** 리뷰에서 메모리 안전성, typed decode 경계, 오류 유출, default feature 누출, async lifecycle 또는 acceptance coverage blocker를 찾지 못했다. 이 보고서 revision 기준 P2는 총 4건이다. 구현상 비차단 P2-01/P2-02 두 건과, 아래 P2-03/P2-04 workflow evidence 보완 두 건을 구분한다.
 - **P2-01 — 크기 제한은 전체 resource budget이 아님:** `crates/serialization/src/json.rs:153-188, 252-261`의 serialize 크기 제한은 결과 materialization 후 적용되어 intermediate/peak allocation이나 CPU를 제한하지 않는다. Decode 입력 byte 제한도 decoded object allocation, CPU 또는 parser depth 한도가 아니다. Rustdoc과 양언어 README가 한계를 명시하며, 이 동작은 승인된 설계 계약이다. hard budget이 필요하면 caller-side budget 또는 별도 bounded/streaming 설계가 필요하다.
-- **P2-02 — JSON 성능 관찰에 유효한 후속 추적이 없음:** `crates/serialization/src/json.rs:269-283`은 invalid UTF-8을 먼저 분류한 뒤 parser가 입력을 다시 순회하고, metadata policy를 반환할 때 owned 값 복사가 발생한다. 기존 Step 6-R은 측정을 #118에 보류했으나 live #118은 PR #139로 닫혔다. #139는 Postcard 기준선과 harness를 추가했고 [현재 report table](../../benchmark/serialization-0.5.0-rust.md#후속-cross-format-report-template)은 JSON 측정 값을 `future 0.5.1`로 남긴다. #110은 benchmark 결과나 성능 우위 주장을 추가하지 않았다. 측정 전에는 최적화하지 않으며 후속 측정에는 새 추적 항목이 필요하다. 이번 요청에서 새 GitHub issue는 만들지 않았다.
-- **수정된 P2 — publish 전 JSON 의존성 예제:** independent code-reviewer가 현재 미배포 `0.5.1` dependency 선언을 즉시 사용 가능한 것처럼 보이는 문제로 지적했다. root와 crate README의 EN/KR 네 파일에 `0.5.1` publish 이후 사용할 선언임을 분명히 하는 안내를 추가했다. 수정은 문서 범위이며 코드 동작은 바꾸지 않는다.
+- **P2-02 — JSON 성능 관찰의 후속 측정:** `crates/serialization/src/json.rs:269-283`은 invalid UTF-8을 먼저 분류한 뒤 parser가 입력을 다시 순회하고, metadata policy를 반환할 때 owned 값 복사가 발생한다. 기존 Step 6-R은 측정을 #118에 보류했으나 live #118은 PR #139로 닫혔다. #139는 Postcard 기준선과 harness를 추가했고 [현재 report table](../../benchmark/serialization-0.5.0-rust.md#후속-cross-format-report-template)은 JSON 측정 값을 `future 0.5.1`로 남긴다. Owner `debop`, target milestone `0.5.1`, timing은 성능 튜닝 전으로 명시해 유예한다. Acceptance: #118의 고정 fixture/provenance를 재사용해 JSON encode/decode 크기·시간을 기록하고 raw evidence와 cross-format 표를 갱신한다. 결과 전에는 최적화나 우위 주장을 하지 않는다. 이번 요청에서 새 GitHub issue는 만들지 않았다.
+- **수정된 P2 — 미배포 JSON 의존성 예제:** independent code-reviewer가 현재 미배포 `0.5.1` dependency 선언을 즉시 사용 가능한 것처럼 보이는 문제로 지적했다. root와 crate README의 EN/KR 네 파일에 `0.5.1` publish 이후 사용할 선언임을 분명히 했고 exact head `95d6c1c...` 재검토에서 해결을 확인했다.
+- **수정된 P2 — report/head 불일치:** final reviewer는 이전 문서가 `3cce13f...` 및 run `48787512601`을 current evidence처럼 제시한 점을 지적했다. 이 revision은 review target `95d6c1c...`, 25 paths, 2,994 insertions / 79 deletions, run `48802769971`로 갱신한다. 현재 doc-only delta도 code-reviewer가 다시 확인해 신규 finding이 없음을 검증했다. Report-only update 이후의 final PR head/CI는 live PR DoD body에서 별도로 고정한다.
+- **P2-03 — live PR DoD가 이전 head/CI를 가리킴:** 이 보고서 revision 시점 PR body는 `3cce13f...`와 run `48787512601`을 담지만 live PR head는 `95d6c1c...`, CI는 run `48802769971`이다. 문서 변경을 commit/push하고 해당 exact head의 CI 완료 후 PR body를 갱신해야 CG-14를 통과한다. 최종 current head/CI는 live PR `## DoD Status`를 기준으로 판정한다.
+- **P2-04 — 재시도 reviewer 결과와 receipt lane binding 불일치:** 재시도 agent 결과는 `95d6c1c...` 구현과 현재 문서 diff를 검토했지만 receipt의 원래 reviewer lane assignment는 `3cce13f...`에 묶여 있다. 해당 응답은 receipt lane 완료가 아니다. 원래/replacement lane의 실제 terminal 상태를 보존하고, 이 committed report digest와 current exact head로 `lane-resolve --inline-report`를 실행해야 한다. 그 전까지 CG-14 receipt evidence는 PENDING이다.
 
 ### Acceptance와 검증 대조
 
@@ -192,22 +197,24 @@ P0=0/P1=0/P2=0/P3=0이며 수정 사항이 없다.
 | Optional backend와 기본 feature 분리 | `Cargo.toml`, `crates/serialization/Cargo.toml`, `src/lib.rs`; 기존 feature tree/feature-off 증거; PR CI | PASS |
 | 크기 제한과 검사 순서 | `crates/serialization/src/json.rs:169-219, 252-279`; exact/oversize 및 Unicode 경계 테스트 | PASS |
 | Compact JSON inspection example과 cache envelope 경계 | root/focused Rustdoc 및 README 양언어 | PASS |
-| PR exact-head 품질 확인 | run `48787512601`, 6/6 required checks | PASS |
+| PR exact-head 품질 확인 | run `48802769971`, head `95d6c1c...`, 6/6 required checks | 코드 head PASS; 현재 문서 변경의 exact-head CI는 push 후 대기 |
 
-Inline static scan에서 production Rust source의 `unsafe`, panic, task spawn, lock/atomic hit은 없었다. 유일한 `unwrap()` hit는 `json.rs` compile-fail Rustdoc 예제의 실패 경로다. code-reviewer/security-reviewer는 `git diff --check`, feature-off/default dependency 분리와 Rust analyzer diagnostic을 확인했으며 로컬 tests는 실행하지 않았다. CI run `48787512601`의 6개 check는 code head `3cce13f...`에서 PASS다. 새 문서 read-back 뒤 변경 head의 새 CI를 확인한다. 앞선 Step 6-R의 local test 수치는 이전 evidence이며 새 실행이라고 주장하지 않는다.
+Inline static scan에서 production Rust source의 `unsafe`, panic, task spawn, lock/atomic hit은 없었다. 유일한 `unwrap()` hit는 `json.rs` compile-fail Rustdoc 예제의 실패 경로다. Code-reviewer/security-reviewer는 `git diff --check`, feature-off/default dependency 분리와 Rust analyzer diagnostic을 확인했으며 local tests는 실행하지 않았다. CI run `48802769971`은 implementation head `95d6c1c...`에서 6/6 PASS다. Hosted Rustdoc job은 `--all-features`를 사용하지 않지만, 기존 Step 6-R report에 `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --all-features --no-deps --locked` PASS가 기록되어 있으며 이후 Rust/source/Cargo 변경은 없다. 현재 문서 delta는 아직 commit/push되지 않아 새 exact-head CI를 받지 않았다. 앞선 local test 수치는 이전 Step 6-R evidence이지 새 실행이라고 주장하지 않는다.
 
 ### Workflow receipt 상태
 
-Receipt run `20261211T112619Z-0eea142d`의 현재 helper 기록은 sequence 60이며 `resume-check`는 chain 손상 없이 `running`을 확인했다. Replacement 한도 도달 시 `liveness-check`가 `main_takeover`를 권고했고, 이전 native interrupt 이후 `interrupt-result`는 `coordinator_conflict: liveness policy does not authorize interrupt`로 거부됐다. 사용자가 동일 reviewer 재시도를 요청한 뒤 code/security 결과와 verifier의 BLOCKED 판정은 돌아왔으나 helper에는 아직 기록하지 않았다. 이 follow-up 결과를 기존 probe acknowledgement와 완료 전이로 정직하게 반영할 수 있는지, main lane·component evidence를 보완한 후 `completion-check`로 확인한다. helper가 거부하면 직접 receipt를 편집하거나 독립 결과를 위조하지 않고 CG-14를 BLOCKED로 둔다.
+이 보고서 revision 시점 receipt는 run `20261211T112619Z-0eea142d` sequence 64다. `bluetape-workflow` helper resolution contract의 첫 경로인 설치 helper `/Users/debop/.codex/skills/bluetape-workflow/scripts/bluetape-flow.py` (SHA-256 `f551581d5a2a062d050cde0d755c03b66a6ff46c6bb7a313e49a584084401be3`)를 명시적 worktree state root와 함께 사용했다. `verify`, `receipt-diagnose`, `resume-check`는 chain 무결성과 `running` 상태를 확인했다. workspace checkout의 fallback helper `/Users/debop/work/bluetape4k/bluetape-skills/skills/bluetape-workflow/scripts/bluetape-flow.py`는 SHA-256 `deb01ab88a5f6cd90d4d660ba12e96e138c844da31d55fb778f6c86517e88c22`인 구버전으로 sequence 4의 `lane_created.metadata.lane_role`을 거부하므로 설치 helper가 있는 현재 실행에서는 사용하지 않았다.
 
-현재 Step 7-R 결과는 **P0=0, P1=0, P2=2; overall workflow receipt PENDING**이다. PR merge, local canonical sync, cleanup, release와 publish는 수행하지 않았다.
+Sequence 61에서 helper가 run owner를 epoch 2로 이전했다. Main lane의 만료된 heartbeat는 command deadline 검증으로 거부되어 receipt를 변경하지 않았다. 이어 helper의 `stall-record` → `probe-sent` → 실제 `collaboration.list_agents` 결과(`/root` running) → `probe-ack` 전이로 main lane 복구를 sequence 64까지 기록했다. 2026-12-11T14:48:27Z에 reviewer replacement 세 lane의 recovery deadline과 replacement 한도가 지났고 `liveness-check`는 `main_takeover`를 반환했다. 재시도 응답은 독립 review 결과로 보존하지만 receipt에서 늦은 lane 완료로 승격하지 않는다. 이 보고서 revision 시점 `completion-check`는 `complete=false`이며 reviewer lane, 7개 component, main verification 증거가 누락되어 있다. 현재 exact head와 report digest에 묶은 inline fallback 및 이후 helper closeout을 거쳐야 한다. 최종 status는 live PR `## DoD Status`와 canonical helper의 새 read-back에서 확인한다.
+
+이 보고서 revision 기준 Step 7-R은 **P0=0, P1=0, P2=4; CG-14 PENDING**이다. P2-01/P2-02는 승인된 구현 경계와 미완료 성능 측정이며, P2-03/P2-04는 exact PR DoD와 receipt evidence를 갱신해야 해결된다. PR merge, local canonical sync, cleanup, release와 publish는 수행하지 않았다.
 
 ### SPW-01~05 및 DoD
 
-- **SPW-01 — 범위·독자·근거:** PASS — Type A Step 7-R, PR #140, Issue #110, code head/base, 25개 tracked path, 승인 spec/plan, live CI·PR metadata, 동일-model reviewer 재시도 결과를 고정했다. #118/#139와 report table을 다시 확인했다.
+- **SPW-01 — 범위·독자·근거:** PASS — Type A Step 7-R, PR #140, Issue #110, review target `95d6c1c...`/base, 25개 tracked path, 승인 spec/plan, live CI·PR metadata, 동일-model reviewer 재시도 결과를 고정했다. #118/#139와 report table을 다시 확인했다.
 - **SPW-02 — 리뷰 산출물 계약:** PASS — 독립·inline 결과 provenance, 여섯 관점, 통합 판정, P0/P1/P2 disposition, acceptance matrix, 검증 경계와 receipt blocker를 기록했다.
-- **SPW-03 — 한국어 기술 문체:** PASS — `KO-01`~`KO-07`을 facts/identifiers freeze 후 적용했고 English API·command·URL·status token만 보존했다. Korean locale 산출물 4개 terminology audit은 findings=0으로 통과했다.
-- **SPW-04 — 근거 추적성:** PASS — file/line, issue/PR/CI 번호와 상태를 source 또는 live GitHub read-back과 대조했다. #118의 closed 상태, 아직 없는 JSON measurement, README P2 수정 결과를 분리했다.
-- **SPW-05 — 최종 read-back:** PENDING — 마지막 README/report/WIP 변경 뒤 `git diff --check`, terminology audit, 전체 artifact read-back, exact-head PR/CI 및 receipt `completion-check`를 갱신한다.
+- **SPW-03 — 한국어 기술 문체:** PASS — `KO-01`~`KO-07`을 facts/identifiers freeze 후 적용했고 English API·command·URL·status token만 보존했다. 제공된 terminology rule set은 `clinic-appointment` 경로에만 적용되므로 이 파일들에는 자동 규칙이 없다. 규칙 적용 범위를 확대하지 않고 glossary와 naturalness checklist를 기준으로 두 파일을 수동 검토했다.
+- **SPW-04 — 근거 추적성:** PASS — file/line, issue/PR/CI 번호와 상태를 source 또는 live GitHub read-back과 대조했다. #118의 closed 상태, deferred JSON measurement owner/target/acceptance, README P2 수정과 report/head binding 처분을 분리했다.
+- **SPW-05 — 최종 read-back:** PASS — 수정된 report/WIP를 맥락에서 다시 읽었고 `git diff --check`를 통과했다. 자동 terminology audit은 두 파일을 대상으로 실행했으나 현재 rule set의 `pathIncludes`가 두 파일과 맞지 않아 규칙 적용 결과로 해석하지 않았다. 리뷰 대상 구현 head와 현재 receipt sequence 64를 고정했고, 문서 commit 이후 exact-head CI와 live PR DoD 갱신은 CG-14 선행 조건으로 남겼다.
 
-**Inline verdict: PASS; P0=0, P1=0.** Independent reviewer 재시도도 P0/P1=0을 반환했다. Non-blocking P2: 2 (unpublished-version 문서 문제는 수정됨). 이 verdict는 receipt closeout이나 CG-14 완료를 대체하지 않는다.
+**Inline verdict: PASS; P0=0, P1=0.** 현재 증거에서 구현 blocker는 없다. P2는 총 4건이며 P2-03/P2-04의 PR/receipt 증거를 갱신하기 전에는 CG-14가 PENDING이다. 이 verdict는 receipt closeout이나 CG-14 완료를 대체하지 않는다.
