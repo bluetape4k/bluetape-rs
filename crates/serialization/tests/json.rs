@@ -203,7 +203,7 @@ fn round_trips_struct_enum_bytes_unit_and_unicode_string() {
 
     let unit_serializer = JsonSerializer::<()>::new_default().unwrap();
     let payload = unit_serializer.serialize(&()).unwrap();
-    assert_eq!(unit_serializer.deserialize(&payload).unwrap(), ());
+    assert!(unit_serializer.deserialize(&payload).is_ok());
 
     let text_serializer = JsonSerializer::<String>::new_default().unwrap();
     let text = "캐시 값 🌱".to_owned();
