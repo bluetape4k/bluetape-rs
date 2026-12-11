@@ -74,8 +74,12 @@ where
     fn expected_metadata(&self) -> PayloadMetadataPolicy;
 }
 
-/// Convenience trait for serializers that can both encode and decode binary
-/// payloads.
+/// `SerializedPayload` byte envelope를 양방향으로 처리하는 adapter trait입니다.
+///
+/// 이름과 달리 이 trait는 binary wire format에 한정되지 않습니다. JSON처럼
+/// bytes로 표현되는 adapter도 `Serializer<T>`와 `Deserializer<T>`를 구현하면
+/// 사용할 수 있습니다. Cache namespace와 payload lifecycle은 호출자가
+/// 관리합니다.
 pub trait BinarySerializer<T>: Serializer<T> + Deserializer<T>
 where
     T: Serialize + DeserializeOwned,

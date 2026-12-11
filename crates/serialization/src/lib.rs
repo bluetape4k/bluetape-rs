@@ -8,6 +8,8 @@
 mod config;
 mod error;
 mod format;
+#[cfg(feature = "json")]
+mod json;
 mod metadata;
 #[cfg(feature = "postcard")]
 mod postcard;
@@ -24,6 +26,8 @@ pub use format::{
     AdapterId, ContentType, MAX_ADAPTER_ID_LEN, MAX_CONTENT_TYPE_LEN, MAX_FORMAT_ID_LEN,
     PayloadVersion, SerializationFormat,
 };
+#[cfg(feature = "json")]
+pub use json::JsonSerializer;
 pub use metadata::{PayloadMetadata, PayloadMetadataPolicy, SerializedPayload};
 pub use traits::{BinarySerializer, Deserializer, Serializer};
 pub use trust::SerializationTrustProfile;

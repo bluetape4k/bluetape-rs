@@ -4,6 +4,40 @@
 
 ## 미공개
 
+### [v0.5.1] 준비 중
+
+#### 추가
+
+- `serde_json`을 사용하는 opt-in typed JSON adapter와 root facade feature
+  `serialization-json`을 추가합니다.
+- Cache envelope용 bytes API와 compact JSON string inspection helper를 제공합니다.
+
+#### 변경
+
+- JSON metadata, 오류 분류, cache 조치, namespace/rollback, telemetry 제한을
+  caller-owned 계약으로 문서화합니다.
+- README 양언어, serialization crate 문서, `WIP.md`, readiness와 benchmark
+  안내를 Issue #110의 `0.5.1` 범위에 맞춥니다.
+
+#### 검증
+
+- `cargo test -p bluetape-rs-serialization --no-default-features --features json --test json --locked`
+- `cargo test -p bluetape-rs --no-default-features --features serialization-json --test serialization_json --locked`
+- `cargo test -p bluetape-rs-serialization --no-default-features --features json --doc --locked`
+- `cargo test -p bluetape-rs --locked`
+- `cargo test -p bluetape-rs --no-default-features --locked`
+- `cargo test --workspace --locked`
+- `cargo test --workspace --all-features --locked`
+- `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`
+- `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --all-features --no-deps --locked`
+- `cargo tree -e features --locked`
+- `cargo fmt --all -- --check`
+- `node /Users/debop/.codex/skills/bluetape-writer/scripts/audit-korean-terms.mjs README.ko.md crates/serialization/README.ko.md WIP.md CHANGELOG.md benchmark/serialization-benchmark/README.ko.md docs/release/2026-12-10-v0.5.1-json-readiness.md`
+- `git diff --check`
+
+Issue #110은 병합되지 않았으며, `0.5.1`은 stable release나 package version 변경을
+의미하지 않습니다.
+
 ### [v0.5.0] 릴리스 준비 중
 
 #### 추가

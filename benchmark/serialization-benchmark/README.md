@@ -47,3 +47,14 @@ timing provenance is the Rust `Instant` loop.
 The report is a local short-window snapshot. It does not prove a production
 ranking, a global default, cross-language compatibility, or correctness,
 security, and schema-evolution behavior.
+
+## JSON follow-up
+
+Issue #110 tracks the opt-in JSON adapter for `0.5.1`. A future size comparison
+must use the same `docs/benchmark/serialization-fixtures-manifest.csv` and
+`docs/benchmark/serialization-fixtures.tsv`, including manifest ID
+`serialization-0.5.0-v1`. Report `encoded_bytes` as the serialized-payload byte
+count and keep `encode` and `decode` as separate directions. Reuse the existing
+source commit, Rust toolchain, platform, CPU, command, timestamp, and fixture
+manifest provenance fields. This issue adds no JSON measurements, timing claims,
+CSV rows, or charts.

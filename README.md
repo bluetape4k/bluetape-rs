@@ -17,8 +17,9 @@ integration tests matter.
 The current release-prep package scope is the `0.5.0` workspace release. It
 aligns the root facade and all focused foundation, collections, async, codec,
 compression, and serialization crates under the same version. The latest
-stable line is `0.4.0`; this `0.5.0` line prepares the cache-first binary
-serialization surface and is not published yet.
+stable line is `0.4.0`; `0.5.0` prepares the cache-first binary serialization
+surface. JSON adapter work is tracked separately for milestone `0.5.1` and is
+not part of the `0.5.0` release scope. Neither release-prep line is published.
 
 Completed foundation, `0.2.0`, `0.3.0`, `0.4.0`, and current `0.5.0` work stays
 narrow:
@@ -38,6 +39,7 @@ narrow:
   and snappy in the `0.4.0` line
 - add the cache-first binary serialization contract, typed Postcard adapter,
   and framework-free test support in the `0.5.0` line
+- develop an opt-in typed JSON adapter for the separate `0.5.1` line
 - keep all APIs Rust-native instead of copying Kotlin extension APIs or Go
   package shapes
 
@@ -46,8 +48,9 @@ explicit `bluetape-rs-codec` boundary for hex, Base64, Base58, Base62, URL-safe
 encoding, and UTF-8 text/byte boundary helpers. Its compression scope keeps
 algorithm dependencies behind explicit feature flags and records same-condition
 benchmark results before release publication. The `0.5.0` release-prep line
-adds the explicit cache-first Postcard binary adapter while leaving JSON,
-Protobuf, Avro, Fory, and cross-repository benchmarks to later `0.5.x` work.
+adds the explicit cache-first Postcard binary adapter. JSON adapter work belongs
+to `0.5.1`; Protobuf, Avro, Fory, and cross-repository benchmarks remain later
+`0.5.x` work.
 
 ## Intended Package Families
 
@@ -60,7 +63,7 @@ Protobuf, Avro, Fory, and cross-repository benchmarks to later `0.5.x` work.
 | Async | `bluetape-rs-async` | Tokio-first bounded task execution, timeout/deadline, cancellation, and shutdown helpers. |
 | Encoding | `bluetape-rs-codec` | Base encoders, hex, URL-safe codecs, and small binary/text codec helpers. |
 | Compression | `bluetape-rs-compression` | Opt-in gzip, zlib, deflate, zstd, lz4, and snappy helpers with registry-style selection. |
-| Serialization | `bluetape-rs-serialization` | Rust-native SerDe contracts, the opt-in typed Postcard binary adapter for cache-first payloads, and framework-free test assertions behind additive features; other formats and benchmarks remain later `0.5.x` work. |
+| Serialization | `bluetape-rs-serialization` | Rust-native SerDe contracts, opt-in typed Postcard binary and JSON adapters, and framework-free test assertions behind additive features; JSON is tracked for `0.5.1`, while other formats and benchmarks remain later `0.5.x` work. |
 | Testcontainers | `bluetape-rs-testcontainers` | PostgreSQL, Redis, MySQL, NATS, Kafka, and emulator fixture helpers behind explicit features. |
 | Leader | `bluetape-rs-leader` | Redis, SQL, etcd, and Kubernetes Lease leader election. |
 | SQL | `bluetape-rs-sql` | SQL AST, dialect rendering, bind collection, typed query construction. |
@@ -88,6 +91,10 @@ Use `bluetape-rs-serialization` directly for crate-level docs, or enable
 `features = ["serialization-postcard"]` on `bluetape-rs` for the root facade.
 Issue #111 adds the feature-gated Postcard adapter on top of the contracts from
 Issue #109, and Issue #112 adds reusable serialization test support.
+
+JSON adapter work is tracked separately for `0.5.1`. The `json` feature on the
+focused crate and `serialization-json` on the root facade are opt-in; neither
+feature is enabled by default. This work is not a published stable release.
 
 ## Design Position
 
@@ -160,11 +167,43 @@ bluetape-rs = { version = "0.5", default-features = false, features = ["serializ
 ```
 
 ```rust
-use bluetape_rs::serialization::PostcardSerializer;
+use bluetape_rs::serialization::{Deserializer, PostcardSerializer, Serializer};
 
-let serializer = PostcardSerializer::<u32>::new_default()?;
-# Ok::<(), Box<dyn std::error::Error>>(())
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let serializer = PostcardSerializer::<u32>::new_default()?;
+    let payload = serializer.serialize(&110)?;
+    assert_eq!(serializer.deserialize(&payload)?, 110);
+    Ok(())
+}
 ```
+
+For the opt-in JSON adapter tracked by Issue #110, enable
+`serialization-json` on the root facade:
+
+This dependency declaration targets version `0.5.1`; use it after that version
+is published.
+
+```toml
+[dependencies]
+bluetape-rs = { version = "0.5.1", default-features = false, features = ["serialization-json"] }
+```
+
+```rust
+use bluetape_rs::serialization::{Deserializer, JsonSerializer, Serializer};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let serializer = JsonSerializer::<u32>::new_default()?;
+    let payload = serializer.serialize(&110)?;
+    assert_eq!(serializer.deserialize(&payload)?, 110);
+    Ok(())
+}
+```
+
+The 16 MiB JSON limit checks final serialized bytes and incoming JSON byte
+length; it does not cap intermediate or decoded allocations, CPU/time, or parser
+depth. Keep the parser's default recursion guard. Trust metadata does not provide
+payload authentication or integrity protection. Callers handling untrusted data
+own outer size/time budgets and transport integrity/authentication.
 
 For reusable framework-free serialization assertions in tests, enable both
 features on the root facade:
@@ -246,10 +285,10 @@ bluetape-rs-codec = "0.5.0"
 `bluetape-rs-codec` is the `0.5.0` crate boundary for strict hex, Base64,
 Base58, Base62, URL-safe encoding, and UTF-8 text/byte boundary helpers.
 Compression starts in the `0.4.0` milestone. Serde-oriented serialization in
-`0.5.0` now has the opt-in cache-first Postcard binary adapter. JSON, Protobuf,
-Avro, Fory, and cross-repository benchmark follow-ups remain separate `0.5.x`
-work; Testcontainers, SQL/SQLx, resilience, and cache coordination remain
-later milestones.
+`0.5.0` has the opt-in cache-first Postcard binary adapter; the JSON adapter is
+tracked separately for `0.5.1`. Protobuf, Avro, Fory, and cross-repository
+benchmark follow-ups remain later `0.5.x` work; Testcontainers, SQL/SQLx,
+resilience, and cache coordination remain later milestones.
 
 ```rust
 use bluetape_rs_codec::{decode_hex, encode_hex_lower, encode_hex_upper};

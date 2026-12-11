@@ -1,6 +1,6 @@
 # bluetape-rs-serialization
 
-`bluetape-rs`를 위한 Rust-native cache-first serialization contract와 opt-in Postcard binary adapter입니다.
+`bluetape-rs`를 위한 Rust-native cache-first serialization contract와 opt-in Postcard 및 JSON adapter입니다.
 
 ## 사용법
 
@@ -12,6 +12,9 @@ bluetape-rs-serialization = { git = "https://github.com/bluetape4k/bluetape-rs",
 
 # 0.5.0 publish 후:
 bluetape-rs-serialization = { version = "0.5", default-features = false, features = ["postcard"] }
+
+# DTO에서 Serde derive macro를 사용할 때 함께 선언:
+serde = { version = "1.0", features = ["derive"] }
 ```
 
 Root facade에서는 별도의 `serialization-postcard` feature를 켭니다.
@@ -30,7 +33,22 @@ Feature mapping으로 crate boundary를 명시적으로 유지합니다.
 |---|---|---|---|
 | Serialization contract와 metadata | *(feature 없음)* | `serialization` | Type과 policy만 제공하며 binary adapter는 선택하지 않습니다. |
 | Postcard binary adapter | `postcard` | `serialization-postcard` | Cache-first `postcard` format을 명시적으로 선택합니다. |
+| JSON adapter | `json` | `serialization-json` | Typed `json` format을 명시적으로 선택하며 `0.5.1` line에서 다룹니다. |
 | Framework-free test assertion | `test-support` | `serialization-test-support` | Test helper만 제공하며 format이나 cache policy를 선택하지 않습니다. |
+
+JSON feature는 opt-in이며 기본으로 활성화되지 않습니다. Issue #110의
+`0.5.1` 작업이고 stable release로 publish하지 않았습니다.
+아래 dependency 선언은 `0.5.1` 버전이 publish된 뒤 사용할 수 있습니다.
+
+```toml
+# Focused crate
+[dependencies]
+bluetape-rs-serialization = { version = "0.5.1", default-features = false, features = ["json"] }
+serde = { version = "1.0", features = ["derive"] }
+
+# Root facade
+bluetape-rs = { version = "0.5.1", default-features = false, features = ["serialization-json"] }
+```
 
 `0.5.0` line에서 cache-first binary payload를 사용할 때는 `postcard`를
 명시적으로 선택합니다. Adapter는 format 자동 감지, runtime type 선택, 다른
@@ -46,12 +64,70 @@ struct Account {
     flags: Vec<u8>,
 }
 
-let serializer = PostcardSerializer::<Account>::new_default()?;
-let value = Account { id: "acct-111".to_owned(), flags: vec![1, 2] };
-let payload = serializer.serialize(&value)?;
-assert_eq!(serializer.deserialize(&payload)?, value);
-# Ok::<(), bluetape_rs_serialization::SerializationError>(())
+fn main() -> Result<(), bluetape_rs_serialization::SerializationError> {
+    let serializer = PostcardSerializer::<Account>::new_default()?;
+    let value = Account { id: "acct-111".to_owned(), flags: vec![1, 2] };
+    let payload = serializer.serialize(&value)?;
+    assert_eq!(serializer.deserialize(&payload)?, value);
+    Ok(())
+}
 ```
+
+## JSON adapter
+
+`JsonSerializer<T>`는 compile-time에 target type을 고정하고 기존 serialization
+metadata contract와 함께 JSON bytes를 감쌉니다. Canonical metadata는 format
+`json`, content type `application/json`, adapter ID `serde_json`, envelope
+version `1`입니다. `serialize_to_string`과
+`deserialize_unenveloped_from_str`는 metadata envelope가 없는 compact JSON
+inspection helper이며 cache payload encode/decode를 대체하지 않습니다.
+
+```rust
+use bluetape_rs_serialization::{Deserializer, JsonSerializer, Serializer};
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+struct Account {
+    id: String,
+}
+
+fn main() -> Result<(), bluetape_rs_serialization::SerializationError> {
+    let serializer = JsonSerializer::<Account>::new_default()?;
+    let value = Account { id: "acct-110".to_owned() };
+    let payload = serializer.serialize(&value)?;
+    assert_eq!(serializer.deserialize(&payload)?, value);
+
+    let compact = serializer.serialize_to_string(&value)?;
+    assert_eq!(serializer.deserialize_unenveloped_from_str(&compact)?, value);
+    Ok(())
+}
+```
+
+Caller가 `json-v1-<type-schema>` namespace를 소유하고 schema 또는 envelope
+contract가 바뀔 때 namespace를 변경합니다. Namespace 격리, rollback, migration,
+eviction, source of truth에서 재구축하는 정책도 caller 책임입니다. Adapter는
+다른 format이나 type으로 fallback하지 않습니다.
+
+16 MiB 제한은 최종 직렬화 bytes와 입력 JSON의 byte 길이만 검사합니다. 중간
+할당, decode된 값, CPU/시간, parser depth를 제한하지 않으므로
+`serde_json` 기본 recursion guard를 유지하세요. Trust metadata는 payload를
+인증하거나 변조를 탐지하지 않습니다. Untrusted data를 처리하는 caller가 별도
+입력 크기/시간 제한과 transport 무결성/인증을 담당합니다.
+
+## JSON 오류 처리와 관측성
+
+| 작업과 결과 | Caller 조치 |
+|---|---|
+| Envelope decode 실패 | Cache owner 정책을 적용합니다. 실패한 항목을 cache miss로 간주하고 source of truth에서 재구축할 수 있습니다. |
+| Envelope encode 실패 | 기존 cache 항목을 유지하고 실패한 쓰기로 유효한 값을 덮어쓰지 않습니다. |
+| Envelope 없는 문자열 inspection 실패 | 검사 결과를 거부합니다. Cache에는 영향을 주지 않습니다. |
+
+반환된 JSON 문자열이나 payload에는 민감한 값과 terminal control character가
+포함될 수 있습니다. Log 또는 terminal 출력 전에 redaction이나 escaping을
+적용하세요. Library는 자동으로 log를 남기지 않습니다. Caller가 telemetry를
+추가한다면 format, adapter, envelope version, operation, 고정된 reason만 field나
+label로 허용합니다. Raw payload/string은 log에 남기지 말고 schema/type 이름을
+log field나 metric label에 사용하지 마세요.
 
 ## Serialization test-support
 
@@ -68,20 +144,22 @@ Root facade를 사용하면 `bluetape-rs`에서 `serialization-postcard`와
 
 ```rust
 use bluetape_rs_serialization::{
-    PostcardSerializer, SerializedPayload,
+    PostcardSerializer, SerializedPayload, SerializationError,
     test_support::{assert_cache_payload_boundary, assert_malformed, assert_round_trip},
 };
 
-let serializer = PostcardSerializer::<Option<String>>::new_default()?;
-let value = Some("캐시 값".to_owned());
-let payload = assert_round_trip(&serializer, &value);
-assert_cache_payload_boundary(&payload, serializer.config().max_payload_size());
+fn main() -> Result<(), SerializationError> {
+    let serializer = PostcardSerializer::<Option<String>>::new_default()?;
+    let value = Some("캐시 값".to_owned());
+    let payload = assert_round_trip(&serializer, &value);
+    assert_cache_payload_boundary(&payload, serializer.config().max_payload_size());
 
-let bytes = vec![0x80];
-let metadata = serializer.config().metadata_for_size(bytes.len())?;
-let malformed = SerializedPayload::new(bytes, metadata)?;
-assert_malformed(&serializer, &malformed);
-# Ok::<(), bluetape_rs_serialization::SerializationError>(())
+    let bytes = vec![0x80];
+    let metadata = serializer.config().metadata_for_size(bytes.len())?;
+    let malformed = SerializedPayload::new(bytes, metadata)?;
+    assert_malformed(&serializer, &malformed);
+    Ok(())
+}
 ```
 
 `assert_error_kind`는 invalid metadata와 typed mismatch 실패를 모두 검증하고,
@@ -113,8 +191,12 @@ Metadata mismatch, malformed bytes, trailing bytes는 cache miss로 처리합니
 
 ## 검증과 범위
 
-Round-trip, malformed input, exact limit, metadata ordering, feature boundary, payload redaction을 위한 집중형 test가 있습니다. Issue #118은 benchmark 설계와 측정을 위한 후속 범위이며, 이 README는 성능 우위를 주장하지 않습니다.
+Postcard와 JSON adapter에는 round-trip, malformed input, exact limit, metadata
+ordering, feature boundary, payload redaction을 위한 집중형 test가 있습니다.
+Issue #118은 benchmark 설계와 측정을 위한 후속 범위이며, 이 README는 성능
+우위를 주장하지 않습니다.
 
-JSON, Protobuf, Avro, Apache Fory, cross-repository benchmark 결과는 별도
-`0.5.x` 작업이고, Testcontainers, SQL/SQLx integration, resilience policy,
-cache coordination은 이후 milestone에서 다룹니다.
+Protobuf, Avro, Apache Fory, cross-repository benchmark 결과는 별도 `0.5.x`
+작업입니다. JSON benchmark 측정값은 아직 포함하지 않습니다. Testcontainers,
+SQL/SQLx integration, resilience policy, cache coordination은 이후 milestone에서
+다룹니다.
