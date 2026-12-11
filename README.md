@@ -180,6 +180,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 For the opt-in JSON adapter tracked by Issue #110, enable
 `serialization-json` on the root facade:
 
+This dependency declaration targets version `0.5.1`; use it after that version
+is published.
+
 ```toml
 [dependencies]
 bluetape-rs = { version = "0.5.1", default-features = false, features = ["serialization-json"] }

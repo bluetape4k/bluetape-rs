@@ -38,15 +38,16 @@ publish를 아직 수행하지 않은 release-prep line입니다.
   `serialization-test-support`를 추가했습니다. 이 feature는 framework-free
   assertion만 제공하며 format 선택이나 cache 정책을 구현하지 않습니다.
 - GitHub milestone `0.5.1`의 Issue #110은 opt-in JSON adapter를 추적합니다.
-  구현과 문서는 issue-scoped local worktree에 있습니다. Focused test와 전체
-  workspace validation은 통과했습니다. 독립 Step 5 verifier와 API/Rustdoc,
-  최종 writer 재검토가 통과했고, Step 6-R 통합 판정은 P0=0/P1=0입니다.
-  Ops 관점은 독립 lane이 완료되지 않아 승인된 main-session inline fallback으로
-  확인했으며 독립 attestation으로 표현하지 않습니다. README 예제와 계획·상태
-  문구의 review finding을 수정하고 다섯 Markdown Rust 예제를 strict check했습니다.
-  변경은 아직 병합되거나 stable release로 publish되지 않았습니다. GitHub issue
-  상태와 local 구현·검증 상태를 별도로 관리합니다. PR exact-head CI와 Step 7-R은
-  아직 진행하지 않았습니다.
+  구현과 문서는 issue-scoped local worktree에 있고 PR #140은 `develop`을
+  대상으로 열려 있습니다. PR code head `3cce13fe536c705ab39178dc8c2c698806ebf4db`
+  의 CI 6개 check는 모두 통과했습니다. 사용자 요청에 따라 기존 동일-model
+  reviewer ID를 재시도했고, 독립 code-reviewer·security-reviewer는 각각
+  `P0=0, P1=0`으로 반환했습니다. Verifier는 구현 검증 PASS와 receipt 미완료를
+  분리해 전체 DoD를 BLOCKED로 판정했습니다. Inline 통합은 `P0=0, P1=0`이며
+  비차단 P2 두 건을 기록했습니다. 미배포 `0.5.1` 의존성 예제 안내는 README 네
+  곳에 추가했습니다. Workflow receipt의 마지막 기록은 sequence 60이며 follow-up
+  결과와 main/component evidence가 아직 반영되지 않아 CG-14는 미완료입니다.
+  병합과 stable release는 수행하지 않았습니다.
 - Issue #113에서 root README, 한국어 README, facade Rustdoc, crate README와
   이 roadmap의 binary-first 범위와 feature flag 이름을 동기화합니다.
 - Issue #114에서 workspace package version, Cargo.lock, CHANGELOG, README,

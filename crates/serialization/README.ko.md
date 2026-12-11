@@ -38,6 +38,7 @@ Feature mapping으로 crate boundary를 명시적으로 유지합니다.
 
 JSON feature는 opt-in이며 기본으로 활성화되지 않습니다. Issue #110의
 `0.5.1` 작업이고 stable release로 publish하지 않았습니다.
+아래 dependency 선언은 `0.5.1` 버전이 publish된 뒤 사용할 수 있습니다.
 
 ```toml
 # Focused crate

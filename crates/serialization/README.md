@@ -38,6 +38,8 @@ The feature mapping keeps the crate boundary explicit:
 
 The JSON features are opt-in and are not enabled by default. This adapter work
 is tracked by Issue #110 for `0.5.1`; it is not a published stable release.
+The dependency declarations below are usable after version `0.5.1` is
+published.
 
 ```toml
 # Focused crate

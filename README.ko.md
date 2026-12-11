@@ -172,6 +172,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 Issue #110의 opt-in JSON adapter는 root facade에서 `serialization-json`을 켜서
 사용합니다.
 
+아래 dependency 선언은 `0.5.1` 버전이 publish된 뒤 사용할 수 있습니다.
+
 ```toml
 [dependencies]
 bluetape-rs = { version = "0.5.1", default-features = false, features = ["serialization-json"] }
