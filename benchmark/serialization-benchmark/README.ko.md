@@ -46,3 +46,14 @@ provenance는 Rust `Instant` loop입니다.
 이 보고서는 짧은 local 실행의 기준선입니다. production 순위, global
 default, cross-language compatibility, correctness·security·schema-evolution
 검증을 주장하거나 대체하지 않습니다.
+
+## JSON 후속 작업
+
+Issue #110은 `0.5.1` opt-in JSON adapter를 추적합니다. 향후 크기 비교는 같은
+`docs/benchmark/serialization-fixtures-manifest.csv`와
+`docs/benchmark/serialization-fixtures.tsv`를 사용하고 manifest ID
+`serialization-0.5.0-v1`을 유지해야 합니다. `encoded_bytes`는 직렬화된 payload의
+byte 수로 기록하고 `encode`, `decode` 방향을 별도 행으로 구분합니다. source
+commit, Rust toolchain, platform, CPU, command, timestamp, fixture manifest의
+provenance 항목도 기존 계약을 재사용합니다. 이 이슈에서는 JSON 측정값, timing
+주장, CSV 행, chart를 추가하지 않습니다.

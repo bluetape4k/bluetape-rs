@@ -1,12 +1,12 @@
-# JSON Serialization Adapter Implementation Plan
+# JSON 직렬화 어댑터 구현 계획
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use `superpowers:subagent-driven-development` (recommended) or `superpowers:executing-plans` to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **에이전트 작업자 안내:** 필수 하위 skill은 `superpowers:subagent-driven-development`(권장) 또는 `superpowers:executing-plans`입니다. 체크박스(`- [ ]`) 순서대로 계획을 실행하고 진행 상태를 기록합니다.
 
-**Goal:** Add an opt-in, typed `serde_json` adapter to `bluetape-rs-serialization` with byte-envelope and unenveloped string helpers, typed redacted errors, documentation, and feature-boundary proof.
+**목표:** `bluetape-rs-serialization`에 opt-in typed `serde_json` adapter를 추가한다. Byte envelope와 unenveloped string helper, payload를 노출하지 않는 typed error, 문서와 feature 경계 검증을 포함한다.
 
-**Architecture:** Implement `JsonSerializer<T>` in the existing serialization crate. Reuse `Serializer<T>`, `Deserializer<T>`, `SerializationConfig`, metadata validation, and typed errors; gate the dependency and adapter behind additive `json` and `serialization-json` features. Cache namespace selection, migration, rollback, and resource budgets stay with the caller.
+**구조:** 기존 serialization crate에 `JsonSerializer<T>`를 구현한다. `Serializer<T>`, `Deserializer<T>`, `SerializationConfig`, metadata 검증과 typed error를 재사용하고 dependency와 adapter는 additive `json`, `serialization-json` feature 뒤에 둔다. Cache namespace 선택, migration, rollback, resource budget은 caller가 맡는다.
 
-**Tech Stack:** Rust 2024, Cargo workspace features, Serde, `serde_json` with its default `std` feature, existing serialization contracts and integration-test patterns.
+**기술 스택:** Rust 2024, Cargo workspace feature, Serde, 기본 `std` feature를 사용하는 `serde_json`, 기존 serialization contract와 integration test 패턴.
 
 ---
 
@@ -24,8 +24,10 @@
   P0=0, P1=0. 사용자가 설계를 승인했다.
 - Step 3-R 여섯 관점과 Step 3-P 위험 검토는 P0=0/P1=0으로 완료했다.
   통합 증거는 `docs/superpowers/reviews/2026-12-10-issue-110-json-adapter-plan-review.md`에
-  기록한다. 이 계획은 별도의 사용자 계획 승인을 기다린다. 승인 전에 구현,
-  commit, PR, release, publish, namespace migration/deletion을 시작하지 않는다.
+  기록한다. 사용자는 2026-12-11 이 계획을 승인했으며 승인된 계획 commit은
+  `c8f3a8bb610d8f9bcc3e698892771facc58b02c6`이다. 승인은 issue-scoped worktree의
+  로컬 구현과 검증을 허용하며 PR, merge, release, publish, namespace
+  migration/deletion 권한을 부여하지 않는다.
 - 이번 구현은 release-prep `0.5.1` 문서 갱신이지 package version 변경이나
   stable release가 아니다.
 
@@ -101,7 +103,7 @@ Task 8에서 해당 경계의 N/A 근거를 확인한다.
   `tests/serialization_json.rs`, `crates/serialization/tests/feature_off.rs`
 - 패턴: `$bluetape-rs-patterns`, `$test-driven-development`
 
-- [ ] **Step 1: direct crate 기본 API test를 먼저 작성한다.**
+- [x] **Step 1: direct crate 기본 API test를 먼저 작성한다.**
 
   `json.rs` integration test에 `#![cfg(feature = "json")]`를 두고
   `Account { id: String, flags: Vec<u8> }`, unit 및 data-carrying enum,
@@ -115,13 +117,13 @@ Task 8에서 해당 경계의 N/A 근거를 확인한다.
   assert_eq!(serializer.config().version().get(), 1);
   ```
 
-- [ ] **Step 2: root facade feature smoke test를 작성한다.**
+- [x] **Step 2: root facade feature smoke test를 작성한다.**
 
   `tests/serialization_json.rs`는 `#![cfg(feature = "serialization-json")]`로
   제한하고 `bluetape_rs::serialization::JsonSerializer::<u32>::new_default()`를
   생성한 뒤 payload를 encode/decode하여 `42`가 돌아오는지 검사한다.
 
-- [ ] **Step 3: 기존 feature-off probe에 JSON import 경계를 추가한다.**
+- [x] **Step 3: 기존 feature-off probe에 JSON import 경계를 추가한다.**
 
   `feature_off.rs`의 기존 Postcard probe를 그대로 보존하고 다음 별도 cfg import를
   추가한다.
@@ -131,7 +133,7 @@ Task 8에서 해당 경계의 N/A 근거를 확인한다.
   use bluetape_rs_serialization::JsonSerializer;
   ```
 
-- [ ] **Step 4: feature가 아직 없음을 RED로 확인한다.**
+- [x] **Step 4: feature가 아직 없음을 RED로 확인한다.**
 
   Run:
   `cargo test -p bluetape-rs-serialization --no-default-features --features json --test json`
@@ -150,7 +152,7 @@ Task 8에서 해당 경계의 N/A 근거를 확인한다.
 - 변경 범위: root `Cargo.toml`, `crates/serialization/Cargo.toml`, `Cargo.lock`
 - 패턴: `$bluetape-rs-patterns`; 현재 design spec의 dependency/feature 결정 사용
 
-- [ ] **Step 1: workspace dependency를 선언한다.**
+- [x] **Step 1: workspace dependency를 선언한다.**
 
   root `[workspace.dependencies]`에 `serde_json = "1.0"`을 추가한다. 이미
   있는 workspace version을 바꾸거나 별도 serde_json version을 crate마다 선언하지
@@ -158,7 +160,7 @@ Task 8에서 해당 경계의 N/A 근거를 확인한다.
   `1.85` 및 required `std` API와 호환되는지 검증하고, plan/spec의 version claim이
   바뀌면 dependency 선택을 재승인한다.
 
-- [ ] **Step 2: serialization crate feature를 연결한다.**
+- [x] **Step 2: serialization crate feature를 연결한다.**
 
   crate manifest에서 다음 mapping을 사용한다.
 
@@ -176,7 +178,7 @@ Task 8에서 해당 경계의 N/A 근거를 확인한다.
   `serde_json` default `std` 외 feature는 켜지 않는다. JSON adapter를 crate
   기본 feature에 추가하지 않는다.
 
-- [ ] **Step 3: root facade의 additive feature를 연결한다.**
+- [x] **Step 3: root facade의 additive feature를 연결한다.**
 
   root optional dependency는 유지하고 다음 feature만 추가한다.
 
@@ -184,7 +186,7 @@ Task 8에서 해당 경계의 N/A 근거를 확인한다.
   serialization-json = ["serialization", "bluetape-rs-serialization?/json"]
   ```
 
-- [ ] **Step 4: lockfile을 resolve하고 API 미구현 RED를 확인한다.**
+- [x] **Step 4: lockfile을 resolve하고 API 미구현 RED를 확인한다.**
 
   Run:
   `cargo test -p bluetape-rs-serialization --no-default-features --features json --test json`
@@ -194,7 +196,7 @@ Task 8에서 해당 경계의 N/A 근거를 확인한다.
   dependency graph만 포함해야 하며 unrelated package version churn이 있으면
   이를 분리 조사한다.
 
-- [ ] **Step 5: feature-off RED를 확인한다.**
+- [x] **Step 5: feature-off RED를 확인한다.**
 
   Run:
   `RUSTFLAGS="--cfg bluetape_json_feature_off_probe" cargo check -p bluetape-rs-serialization --no-default-features --test feature_off --locked`
@@ -211,14 +213,14 @@ Task 8에서 해당 경계의 N/A 근거를 확인한다.
   `crates/serialization/src/lib.rs`, direct tests
 - 패턴: `$bluetape-rs-patterns`, `$test-driven-development`
 
-- [ ] **Step 1: canonical config와 constructor test를 확장한다.**
+- [x] **Step 1: canonical config와 constructor test를 확장한다.**
 
   canonical factory 및 custom config test를 추가한다. `default_config()` 결과에서
   max payload size/trust profile만 바꾼 config는 허용하고, 기본 octet-stream
   content type, format, adapter ID, version mismatch, `AllowListedTypes`,
   `UnsafeLegacyCompatibility`는 `InvalidConfig`여야 한다.
 
-- [ ] **Step 2: config/constructor 테스트가 RED인지 확인한다.**
+- [x] **Step 2: config/constructor 테스트가 RED인지 확인한다.**
 
   Run:
   `cargo test -p bluetape-rs-serialization --no-default-features --features json --test json --locked`
@@ -226,7 +228,7 @@ Task 8에서 해당 경계의 N/A 근거를 확인한다.
   Expected: 새 config/constructor 표면이 아직 없어서 compile 실패한다. 이전 Task 1
   baseline과 구분해 failing symbol을 확인한다.
 
-- [ ] **Step 3: `JsonSerializer<T>`와 canonical config를 구현한다.**
+- [x] **Step 3: `JsonSerializer<T>`와 canonical config를 구현한다.**
 
   `json.rs`에 `JsonSerializer<T> { config, marker: PhantomData<fn() -> T> }`,
   `default_config`, `new_default`, `new`, `config`를 추가한다. struct 생성 자체에는
@@ -234,7 +236,7 @@ Task 8에서 해당 경계의 N/A 근거를 확인한다.
   `serde_json`, version `1`과 허용 trust profile을 모두 검증한다. 잘못된
   configuration은 기존 `SerializationError::invalid_config`를 사용한다.
 
-- [ ] **Step 4: 기본 bytes round-trip을 구현한다.**
+- [x] **Step 4: 기본 bytes round-trip을 구현한다.**
 
   `Serializer<T>`는 `serde_json::to_vec`, `config.metadata_for_size(bytes.len())`,
   `SerializedPayload::new` 순서로 결과를 만든다. `Deserializer<T>`는
@@ -247,7 +249,7 @@ Task 8에서 해당 경계의 N/A 근거를 확인한다.
   assert_eq!(payload.metadata().payload_size(), payload.bytes().len());
   ```
 
-- [ ] **Step 5: focused test를 GREEN으로 확인한다.**
+- [x] **Step 5: focused test를 GREEN으로 확인한다.**
 
   Run:
   `cargo test -p bluetape-rs-serialization --no-default-features --features json --test json --locked`
@@ -263,7 +265,7 @@ Task 8에서 해당 경계의 N/A 근거를 확인한다.
   `crates/serialization/tests/json.rs`
 - 패턴: `$bluetape-rs-patterns`, `$test-driven-development`
 
-- [ ] **Step 1: parser와 metadata의 실패 test를 추가한다.**
+- [x] **Step 1: parser와 metadata의 실패 test를 추가한다.**
 
   이름이 구체적인 test로 malformed syntax, truncated input, target type mismatch,
   invalid raw UTF-8, valid trailing whitespace, non-whitespace trailing input,
@@ -272,7 +274,7 @@ Task 8에서 해당 경계의 N/A 근거를 확인한다.
   invalid UTF-8은 `String` target에 invalid byte가 포함된 JSON string bytes를
   전달해 검증한다.
 
-- [ ] **Step 2: parser test RED를 관찰한다.**
+- [x] **Step 2: parser test RED를 관찰한다.**
 
   Run:
   `cargo test -p bluetape-rs-serialization --no-default-features --features json --test json --locked`
@@ -281,7 +283,7 @@ Task 8에서 해당 경계의 N/A 근거를 확인한다.
   적어도 하나가 실패한다. 실패 로그에서 kind/operation/reason 중 다른 항목을
   확인한다.
 
-- [ ] **Step 3: 기존 typed error API로 parser 오류를 분류한다.**
+- [x] **Step 3: 기존 typed error API로 parser 오류를 분류한다.**
 
   envelope decode에서 raw bytes에 `std::str::from_utf8`를 먼저 적용한다. 실패는
   `SerializationError::malformed_input(Deserialize, ..., "invalid UTF-8")`로
@@ -290,7 +292,7 @@ Task 8에서 해당 경계의 N/A 근거를 확인한다.
   `redacted_adapter_failure`를 사용한다. encode의 `serde_json::to_vec` 실패도
   redacted `AdapterFailure`로 반환한다.
 
-- [ ] **Step 4: size, trailing, hostile-input test를 보강한다.**
+- [x] **Step 4: size, trailing, hostile-input test를 보강한다.**
 
   bytes encode/decode에서 exact-limit 성공과 over-limit `PayloadSizeLimitExceeded`
   를 검사한다. decode error의 operation은 `Deserialize`, encode error의 operation은
@@ -300,7 +302,7 @@ Task 8에서 해당 경계의 N/A 근거를 확인한다.
   않는다. sentinel payload를 `Display`, `Debug`, error source 확인 경로에서 찾지
   못하는지 검사한다.
 
-- [ ] **Step 5: cache action 표의 adapter 책임만 test한다.**
+- [x] **Step 5: cache action 표의 adapter 책임만 test한다.**
 
   test fixture의 error/operation 사례를 표로 고정한다: envelope decode 실패는
   cache miss 후보, encode 오류는 기존 entry 보존, unenveloped inspection 오류는
@@ -308,7 +310,7 @@ Task 8에서 해당 경계의 N/A 근거를 확인한다.
   adapter나 테스트용 fake storage에 구현하지 않는다. 각 사례에서 public error
   kind/operation을 assert하고 동일한 caller action 표를 crate README에 둔다.
 
-- [ ] **Step 6: direct JSON test를 GREEN으로 확인한다.**
+- [x] **Step 6: direct JSON test를 GREEN으로 확인한다.**
 
   Run:
   `cargo test -p bluetape-rs-serialization --no-default-features --features json --test json --locked`
@@ -324,7 +326,7 @@ Task 8에서 해당 경계의 N/A 근거를 확인한다.
   `crates/serialization/tests/json.rs`
 - 패턴: `$bluetape-rs-patterns`, `$test-driven-development`
 
-- [ ] **Step 1: string helper의 실패/경계 test를 추가한다.**
+- [x] **Step 1: string helper의 실패/경계 test를 추가한다.**
 
   `serialize_to_string` 출력에 대해 다음 compact output을 exact assertion한다.
 
@@ -332,17 +334,19 @@ Task 8에서 해당 경계의 N/A 근거를 확인한다.
   assert_eq!(json, r#"{"id":"acct-110","flags":[1,2]}"#);
   ```
 
-  추가로 typed string round-trip, Unicode, exact/over-limit bytes, 잘못된 JSON,
-  oversized malformed input이 parser보다 size 검사에서 먼저 거부되는지를 확인한다.
+  추가로 typed string round-trip, Unicode, exact/over-limit UTF-8 byte length,
+  잘못된 JSON, oversized escaped valid/malformed input이 parser보다 size 검사에서
+  먼저 거부되는지를 확인한다. Multibyte 문자열은 문자 수가 아니라 UTF-8 byte
+  길이로 제한되는지 별도 assertion한다.
 
-- [ ] **Step 2: string test RED를 관찰한다.**
+- [x] **Step 2: string test RED를 관찰한다.**
 
   Run:
   `cargo test -p bluetape-rs-serialization --no-default-features --features json --test json --locked`
 
   Expected: 두 helper가 아직 없어서 compile 실패한다.
 
-- [ ] **Step 3: serializer와 deserializer string helper를 추가한다.**
+- [x] **Step 3: serializer와 deserializer string helper를 추가한다.**
 
   `serialize_to_string(&self, &T)`는 `serde_json::to_string` 이후 UTF-8 byte 길이를
   비교한다. 제한 초과는 `Serialize` operation이다.
@@ -351,13 +355,15 @@ Task 8에서 해당 경계의 N/A 근거를 확인한다.
   반환한 뒤 `serde_json::from_str`를 호출한다. 두 helper는 metadata envelope를
   만들거나 읽지 않는다.
 
-- [ ] **Step 4: string boundary test를 GREEN으로 확인한다.**
+- [x] **Step 4: string boundary test를 GREEN으로 확인한다.**
 
   Run:
   `cargo test -p bluetape-rs-serialization --no-default-features --features json --test json --locked`
 
   Expected: compact JSON exact output, whitespace 정책, UTF-8 byte size boundary와
-  operation 구분이 통과한다. pretty JSON output은 추가하지 않는다.
+  operation 구분이 통과한다. Escaped valid/malformed 문자열은 parser 전에 크기
+  제한으로 거부하고, multibyte 입력은 UTF-8 byte 길이로 판정한다. pretty JSON
+  output은 추가하지 않는다.
 
 ### Task 6: facade export와 Rustdoc 공개 계약 동기화
 
@@ -368,7 +374,7 @@ Task 8에서 해당 경계의 N/A 근거를 확인한다.
   `tests/serialization_json.rs`
 - 패턴: `$bluetape-rs-patterns`, `$bluetape-writer`
 
-- [ ] **Step 1: crate/root 공개 경계를 연결한다.**
+- [x] **Step 1: crate/root 공개 경계를 연결한다.**
 
   `crates/serialization/src/lib.rs`에서 `json` module과 `JsonSerializer` export를
   `#[cfg(feature = "json")]`로 감싼다. root facade는 이미
@@ -376,7 +382,7 @@ Task 8에서 해당 경계의 N/A 근거를 확인한다.
   만들지 않는다. root smoke test가
   `bluetape_rs::serialization::JsonSerializer`를 import하는지 확인한다.
 
-- [ ] **Step 2: 한국어 Rustdoc을 작성한다.**
+- [x] **Step 2: 한국어 Rustdoc을 작성한다.**
 
   `JsonSerializer<T>`, `new_default`, `new`, `default_config`, `config`, string
   helpers의 Rustdoc에 목적, feature 선택, canonical metadata, errors, compact
@@ -389,9 +395,10 @@ Task 8에서 해당 경계의 N/A 근거를 확인한다.
   `traits.rs`의 `BinarySerializer<T>` 설명은 기존 blanket trait의 대상이 JSON을
   포함한 `SerializedPayload` byte envelope라는 점을 명시한다.
   `src/lib.rs` crate Rustdoc은 `serialization-json`이 opt-in이며 default feature를
-  바꾸지 않는다고 적는다.
+  바꾸지 않는다고 적는다. Root facade에도 JSON typed bytes와 compact string
+  inspection을 실행 가능한 예제로 보인다.
 
-- [ ] **Step 3: doctest와 facade smoke test를 실행한다.**
+- [x] **Step 3: doctest와 facade smoke test를 실행한다.**
 
   Run:
   `cargo test -p bluetape-rs-serialization --no-default-features --features json --doc --locked`
@@ -413,14 +420,14 @@ Task 8에서 해당 경계의 N/A 근거를 확인한다.
   benchmark README pair
 - 패턴: `$bluetape-writer`; Korean prose와 public Rust API는 `$bluetape-rs-patterns`
 
-- [ ] **Step 1: root README 두 언어를 갱신한다.**
+- [x] **Step 1: root README 두 언어를 갱신한다.**
 
   현재 `0.5.0` binary-only/no-JSON 서술을 `0.5.0` release-prep와 `0.5.1` JSON
   adapter 진행 범위로 분리한다. Root feature 사용 예제에는
   `features = ["serialization-json"]`를, crate 소개에는 default 비활성 경계를
   적는다. issue 구현 완료 전 stable/released로 표현하지 않는다.
 
-- [ ] **Step 2: focused crate README 두 언어를 갱신한다.**
+- [x] **Step 2: focused crate README 두 언어를 갱신한다.**
 
   feature 표에 direct `json`과 root `serialization-json` 행을 추가하고 direct
   crate 및 root facade Cargo 예제를 각각 넣는다. JSON의 `json` format,
@@ -434,26 +441,30 @@ Task 8에서 해당 경계의 N/A 근거를 확인한다.
   raw payload/string과 schema/type name은 log field나 metric label에서 금지한다고
   설명한다.
 
-- [ ] **Step 3: WIP와 changelog를 0.5.1 상태에 맞춘다.**
+- [x] **Step 3: WIP와 changelog를 0.5.1 상태에 맞춘다.**
 
   `WIP.md` 기준일과 Issue #110 작업 요약을 추가하되 issue 진행 상태와 실제
   구현/검증 결과를 분리한다. `CHANGELOG.md`의 `미공개` 아래에 `[v0.5.1]`
   항목을 만들고 `추가`, `변경`, `검증` 범주를 사용한다. crate version이나
   stable release 행은 바꾸지 않는다.
 
-- [ ] **Step 4: readiness evidence와 benchmark 안내를 작성한다.**
+- [x] **Step 4: readiness evidence와 benchmark 안내를 작성한다.**
 
   `docs/release/2026-12-10-v0.5.1-json-readiness.md`에는 target scope, feature와
   lock evidence, API/error/docs/test 결과, known limits, release 미완료 작업을
   구분하고, synchronous pure adapter에는 health/readiness endpoint, rollout
   automation, runtime runbook이 없다는 N/A 근거와 telemetry 제한을 기록한다.
+  최종 결과 문서에는 최종 test 수, allocation/CPU/depth 한계, trust metadata가
+  인증·무결성을 제공하지 않는 경계를 적는다. 준비도 문서의 제목과 reader-facing
+  heading은 한국어로 쓴다. README 예제는 완전한 `fn main`을 포함하고 focused
+  crate 예제는 `serde` derive 의존성을 직접 선언한다.
   EN/KR benchmark README 모두 canonical fixture manifest/source,
   `serialization-0.5.0-v1`, bytes-only metric, encode/decode directions,
   provenance를 재사용하며 JSON 수치를 아직 포함하지 않는다고 명시한다.
   benchmark binary, CSV, chart, dependency, release dispatch는 만들거나 실행하지
   않는다.
 
-- [ ] **Step 5: locale parity와 Korean naturalness를 검사한다.**
+- [x] **Step 5: locale parity와 Korean naturalness를 검사한다.**
 
   Run:
   `node /Users/debop/.codex/skills/bluetape-writer/scripts/audit-korean-terms.mjs README.ko.md crates/serialization/README.ko.md WIP.md CHANGELOG.md benchmark/serialization-benchmark/README.ko.md docs/release/2026-12-10-v0.5.1-json-readiness.md`
@@ -470,7 +481,7 @@ Task 8에서 해당 경계의 N/A 근거를 확인한다.
 - 패턴: `$bluetape-rs-patterns`, `$verification-before-completion`; 4-P에서
   `references/performance-stability-scan.md`
 
-- [ ] **Step 1: workspace package와 CI registration 범위를 확인한다.**
+- [x] **Step 1: workspace package와 CI registration 범위를 확인한다.**
 
   `cargo metadata --no-deps --format-version 1`로 새 crate가 추가되지 않았음을
   확인한다. `rg -n 'crates/serialization|serialization' .github/workflows`
@@ -478,7 +489,7 @@ Task 8에서 해당 경계의 N/A 근거를 확인한다.
   포함하는지 확인한다. 특별한 source path filter나 test registration이 없으면
   workflow 파일 변경은 N/A로 기록한다.
 
-- [ ] **Step 2: root default와 opt-in dependency tree를 확인한다.**
+- [x] **Step 2: root default와 opt-in dependency tree를 확인한다.**
 
   Run:
   `cargo tree -p bluetape-rs --locked`
@@ -496,7 +507,7 @@ Task 8에서 해당 경계의 N/A 근거를 확인한다.
 
   Expected: direct JSON crate feature가 `serde_json`을 포함한다.
 
-- [ ] **Step 3: feature-off compile probe를 다시 확인한다.**
+- [x] **Step 3: feature-off compile probe를 다시 확인한다.**
 
   Run:
   `RUSTFLAGS="--cfg bluetape_json_feature_off_probe" cargo check -p bluetape-rs-serialization --no-default-features --test feature_off --locked`
@@ -505,7 +516,7 @@ Task 8에서 해당 경계의 N/A 근거를 확인한다.
   이 negative command의 실패는 expected evidence로 분리 기록한다. 기본 test/build
   명령 결과에 섞지 않는다.
 
-- [ ] **Step 4: format, targeted tests, doctest를 실행한다.**
+- [x] **Step 4: format, targeted tests, doctest를 실행한다.**
 
   Run in order:
 
@@ -521,7 +532,7 @@ Task 8에서 해당 경계의 N/A 근거를 확인한다.
   Expected: formatting, direct API cases, root facade smoke, doctest warnings, and
   whitespace checks all pass. Preserve any intentional failure from Step 3 separately.
 
-- [ ] **Step 5: workspace/all-features/static/documentation validation을 직렬 실행한다.**
+- [x] **Step 5: workspace/all-features/static/documentation validation을 직렬 실행한다.**
 
   Run in order:
 
@@ -540,7 +551,7 @@ Task 8에서 해당 경계의 N/A 근거를 확인한다.
   sequentially to make the first failing validation attributable. A failure requires
   diagnosis and rerunning the affected ladder from targeted proof.
 
-- [ ] **Step 6: Step 4-P 성능/안정성 검토를 완료한다.**
+- [x] **Step 6: Step 4-P 성능/안정성 검토를 완료한다.**
 
   `references/performance-stability-scan.md` 기준으로 JSON encode/decode의
   allocation/copy, parser depth, size-check order, error redaction, failure-path
@@ -549,15 +560,25 @@ Task 8에서 해당 경계의 N/A 근거를 확인한다.
   사용한 비교가 구현 범위로 추가 요구되면 plan/review gate를 다시 열어 승인 범위를
   갱신한다. P0/P1은 수정하고 해당 test와 review lens를 재실행한다.
 
-- [ ] **Step 7: Step 5 verifier와 six-perspective implementation review를 수행한다.**
+  반복 decode마다 `expected_metadata()`가 policy의 owned string을 clone하는 비용도
+  관찰 항목에 포함한다. 현재 trait 계약을 바꾸지 않고, UTF-8 사전 검증 뒤
+  `from_slice`가 다시 scan할 수 있는 비용과 함께 #118 canonical fixture/provenance로
+  측정한 뒤 최적화를 판단한다. 이 이슈에서는 성능 수치를 주장하지 않는다.
+
+- [x] **Step 7: Step 5 verifier와 six-perspective implementation review를 수행한다.**
 
   Step 5 verifier는 accepted spec/plan requirement-to-test map, scope, docs parity,
   risk-to-test map, current-tree validation, known gaps를 확인한다.
   Step 6-R은 performance, stability, security, Ops, developer/API, user/caller와
   main-session integration review를 실행한다. P0/P1은 수정하고 관련 test와
-  lens를 재실행한다. 모든 리뷰가 P0=0/P1=0이고 diff가 의도한 파일만 포함할 때
-  pre-PR evidence가 준비된다. 이 단계 자체는 PR 생성이나 merge 권한을 부여하지
-  않는다.
+  lens를 재실행한다. 검토에서 보완된 경계는 invalid UTF-8 `String` target,
+  escaped valid/malformed oversize input, multibyte UTF-8 byte limit, executable
+  Markdown/Rustdoc 예시, direct `serde` derive dependency, resource/auth caveat다.
+  독립 Step 5 verifier, API/security 재검토와 최종 writer 재검토가 PASS했다.
+  여섯 관점 통합은 P0=0/P1=0이다. Ops 독립 lane은 완료되지 않아 main-session
+  inline fallback으로 확인했으며 독립 attestation으로 기록하지 않는다. 두 성능 P2는
+  Issue #118 측정으로 보류하고, 나머지 writer P2/P3 finding은 수정 후 재검토했다.
+  로컬 pre-PR evidence는 준비됐지만 PR 생성, PR CI, Step 7-R, merge 권한을 뜻하지 않는다.
 
 ## 요구사항에서 증거로의 추적표
 
@@ -619,7 +640,9 @@ parser hostile-input, recursion, redaction 테스트를 면제하지 않는다.
   P0=0/P1=0이다. 초기 호출자 P1은 보완 후 재검토에서 해소했다.
 - Step 3-P: PASS — 모든 위험 행에 조기 signal, 완화/검증, 구현 task와 재검토
   지점을 연결했다. runtime/cache 비적용 범위와 benchmark 격리를 확인했다.
-- 사용자 계획 승인: PENDING — 승인 전 implementation/commit/PR은 시작하지 않는다.
+- 사용자 계획 승인: PASS — 2026-12-11 승인, 승인된 계획 commit은
+  `c8f3a8bb610d8f9bcc3e698892771facc58b02c6`이다. 승인된 구현 범위는 issue-scoped
+  worktree의 로컬 구현/검증이며 PR/push/merge 권한은 별도다.
 - receipt note: API와 caller 재검토의 lane-complete 이벤트는 command deadline 뒤에
   기록되었다. 실제 native 응답 완료 시각은 복구할 수 없어 기한 내 완료로 주장하지
   않으며, 정확한 결과와 empty write-scope read-back을 그대로 기록했다.
@@ -631,11 +654,13 @@ parser hostile-input, recursion, redaction 테스트를 면제하지 않는다.
   concrete test/evidence에 연결된다.
 - 완료: Step 3-R 여섯 관점과 integration P0=0/P1=0, Step 3-P 위험 검토,
   SPW-01~05.
-- 남은 승인 조건: 사용자 계획 승인.
-- 사용자 계획 승인 전 상태: `PENDING` — 승인 후 별도 실행 gate에서 계획 commit과
-  Step 4 구현 착수를 진행한다.
-- 계획 단계에서 실행하지 않는 것: Rust implementation, Cargo tests/clippy/doc,
-  commit, PR, merge, publish, release dispatch, cache migration/deletion.
-- rollback: 계획 artifact는 issue worktree의 untracked 문서로 보존한다. 의미 있는
+- 계획 승인 조건: PASS — 2026-12-11 승인 기록과 승인 commit은 위에 명시했다.
+- 계획 단계 DoD: `PASS` — 당시에는 구현/검증을 실행하지 않았다. 이후 승인된
+  Step 4 구현과 로컬 검증은 Task 1–8 체크리스트에 기록했다. Step 5 verifier와
+  Step 6-R local review는 P0=0/P1=0으로 완료했다. PR exact-head CI와 Step 7-R은
+  후속 delivery gate로 남는다.
+- 별도 권한이 필요한 것: PR, push, merge, publish, release dispatch, cache
+  migration/deletion.
+- rollback: 승인된 계획은 issue-scoped branch의 tracked artifact로 유지한다. 의미 있는
   수정은 3-R에서 영향을 받는 perspective를 다시 실행하고, 설계 의미가 바뀌면
   승인된 spec으로 되돌아가 Step 2-R 및 사용자 승인을 갱신한다.

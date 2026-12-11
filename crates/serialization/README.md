@@ -1,6 +1,6 @@
 # bluetape-rs-serialization
 
-Rust-native, cache-first serialization contracts and the opt-in Postcard binary adapter for `bluetape-rs`.
+Rust-native, cache-first serialization contracts with opt-in Postcard and JSON adapters for `bluetape-rs`.
 
 ## Usage
 
@@ -12,6 +12,9 @@ bluetape-rs-serialization = { git = "https://github.com/bluetape4k/bluetape-rs",
 
 # After 0.5.0 is published:
 bluetape-rs-serialization = { version = "0.5", default-features = false, features = ["postcard"] }
+
+# Add this when your DTO uses Serde derive macros:
+serde = { version = "1.0", features = ["derive"] }
 ```
 
 The root facade uses the separate `serialization-postcard` feature:
@@ -30,7 +33,21 @@ The feature mapping keeps the crate boundary explicit:
 |---|---|---|---|
 | Serialization contracts and metadata | *(no feature)* | `serialization` | Types and policies only; no binary adapter. |
 | Postcard binary adapter | `postcard` | `serialization-postcard` | Explicit cache-first `postcard` format selection. |
+| JSON adapter | `json` | `serialization-json` | Explicit typed `json` format selection; tracked for the `0.5.1` line. |
 | Framework-free test assertions | `test-support` | `serialization-test-support` | Test helpers only; it does not select a format or implement cache policy. |
+
+The JSON features are opt-in and are not enabled by default. This adapter work
+is tracked by Issue #110 for `0.5.1`; it is not a published stable release.
+
+```toml
+# Focused crate
+[dependencies]
+bluetape-rs-serialization = { version = "0.5.1", default-features = false, features = ["json"] }
+serde = { version = "1.0", features = ["derive"] }
+
+# Root facade
+bluetape-rs = { version = "0.5.1", default-features = false, features = ["serialization-json"] }
+```
 
 For the `0.5.0` line, choose `postcard` explicitly when the payload is a
 cache-first binary value. The adapter does not auto-detect formats, select a
@@ -47,12 +64,70 @@ struct Account {
     flags: Vec<u8>,
 }
 
-let serializer = PostcardSerializer::<Account>::new_default()?;
-let value = Account { id: "acct-111".to_owned(), flags: vec![1, 2] };
-let payload = serializer.serialize(&value)?;
-assert_eq!(serializer.deserialize(&payload)?, value);
-# Ok::<(), bluetape_rs_serialization::SerializationError>(())
+fn main() -> Result<(), bluetape_rs_serialization::SerializationError> {
+    let serializer = PostcardSerializer::<Account>::new_default()?;
+    let value = Account { id: "acct-111".to_owned(), flags: vec![1, 2] };
+    let payload = serializer.serialize(&value)?;
+    assert_eq!(serializer.deserialize(&payload)?, value);
+    Ok(())
+}
 ```
+
+## JSON adapter
+
+`JsonSerializer<T>` fixes the target type at compile time and wraps JSON bytes
+with the existing serialization metadata contract. Its canonical metadata is
+format `json`, content type `application/json`, adapter ID `serde_json`, and
+envelope version `1`. The `serialize_to_string` and
+`deserialize_unenveloped_from_str` helpers provide compact JSON inspection
+without a metadata envelope; they do not replace cache payload encode/decode.
+
+```rust
+use bluetape_rs_serialization::{Deserializer, JsonSerializer, Serializer};
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+struct Account {
+    id: String,
+}
+
+fn main() -> Result<(), bluetape_rs_serialization::SerializationError> {
+    let serializer = JsonSerializer::<Account>::new_default()?;
+    let value = Account { id: "acct-110".to_owned() };
+    let payload = serializer.serialize(&value)?;
+    assert_eq!(serializer.deserialize(&payload)?, value);
+
+    let compact = serializer.serialize_to_string(&value)?;
+    assert_eq!(serializer.deserialize_unenveloped_from_str(&compact)?, value);
+    Ok(())
+}
+```
+
+Choose a caller-owned `json-v1-<type-schema>` namespace and change it when the
+schema or envelope contract changes. The caller owns namespace isolation,
+rollback, migration, eviction, and rebuilding from the source of truth. The
+adapter does not choose a fallback format or type.
+
+The 16 MiB limit checks final serialized bytes and incoming JSON byte length. It
+does not bound intermediate allocations, decoded values, CPU/time, or parser
+depth; keep `serde_json`'s default recursion guard enabled. Trust metadata does
+not authenticate payloads or detect tampering. Callers handling untrusted data
+own outer size/time budgets and transport integrity/authentication.
+
+## JSON error handling and observability
+
+| Operation and result | Caller action |
+|---|---|
+| Envelope decode fails | Apply the cache owner's policy; a failed entry may be treated as a cache miss and rebuilt from the source of truth. |
+| Envelope encode fails | Keep the previous cache entry; do not replace a valid value with a failed write. |
+| Unenveloped string inspection fails | Reject the inspection result; it has no cache effect. |
+
+Returned JSON strings or payloads may contain sensitive values and terminal
+control characters. Redact or escape them before logging or terminal output.
+The library does not log automatically. If the caller adds telemetry, allow only
+the format, adapter, envelope version, operation, and static reason as fields or
+labels. Never log raw payloads or strings, or use schema/type names in log
+fields or metric labels.
 
 ## Serialization test support
 
@@ -69,20 +144,22 @@ When using the root facade, enable both `serialization-postcard` and
 
 ```rust
 use bluetape_rs_serialization::{
-    PostcardSerializer, SerializedPayload,
+    PostcardSerializer, SerializedPayload, SerializationError,
     test_support::{assert_cache_payload_boundary, assert_malformed, assert_round_trip},
 };
 
-let serializer = PostcardSerializer::<Option<String>>::new_default()?;
-let value = Some("캐시 값".to_owned());
-let payload = assert_round_trip(&serializer, &value);
-assert_cache_payload_boundary(&payload, serializer.config().max_payload_size());
+fn main() -> Result<(), SerializationError> {
+    let serializer = PostcardSerializer::<Option<String>>::new_default()?;
+    let value = Some("cache value".to_owned());
+    let payload = assert_round_trip(&serializer, &value);
+    assert_cache_payload_boundary(&payload, serializer.config().max_payload_size());
 
-let bytes = vec![0x80];
-let metadata = serializer.config().metadata_for_size(bytes.len())?;
-let malformed = SerializedPayload::new(bytes, metadata)?;
-assert_malformed(&serializer, &malformed);
-# Ok::<(), bluetape_rs_serialization::SerializationError>(())
+    let bytes = vec![0x80];
+    let metadata = serializer.config().metadata_for_size(bytes.len())?;
+    let malformed = SerializedPayload::new(bytes, metadata)?;
+    assert_malformed(&serializer, &malformed);
+    Ok(())
+}
 ```
 
 `assert_error_kind` covers invalid metadata and all typed mismatch failures;
@@ -115,8 +192,12 @@ Treat metadata mismatch, malformed bytes, and trailing bytes as a cache miss. Th
 
 ## Verification and scope
 
-The adapter has focused round-trip, malformed-input, exact-limit, metadata-ordering, feature-boundary, and payload-redaction tests. Issue #118 is reserved for benchmark design and measurement; this README makes no performance-superiority claim.
+The Postcard and JSON adapters have focused round-trip, malformed-input,
+exact-limit, metadata-ordering, feature-boundary, and payload-redaction tests.
+Issue #118 is reserved for benchmark design and measurement; this README makes
+no performance-superiority claim.
 
-JSON, Protobuf, Avro, Apache Fory, and cross-repository benchmark results remain
-separate `0.5.x` work. Testcontainers, SQL/SQLx integration, resilience
-policies, and cache coordination remain later milestones.
+Protobuf, Avro, Apache Fory, and cross-repository benchmark results remain
+separate `0.5.x` work. JSON benchmark measurements are not included. Testcontainers,
+SQL/SQLx integration, resilience policies, and cache coordination remain later
+milestones.

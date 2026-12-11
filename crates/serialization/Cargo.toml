@@ -16,11 +16,13 @@ path = "src/lib.rs"
 
 [features]
 default = []
+json = ["dep:serde_json"]
 postcard = ["dep:postcard"]
 test-support = []
 
 [dependencies]
 postcard = { workspace = true, optional = true, default-features = false, features = ["alloc"] }
+serde_json = { workspace = true, optional = true }
 serde.workspace = true
 thiserror.workspace = true
 

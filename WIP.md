@@ -1,8 +1,8 @@
 # WIP
 
-기준일: 2026-12-06 KST
-범위: `0.5.0` core + binary serialization release readiness, `0.5.x`
-serialization/benchmark 후속 계획.
+기준일: 2026-12-11 KST
+범위: `0.5.0` core + binary serialization release readiness, `0.5.1` JSON
+adapter 작업, 이후 `0.5.x` serialization/benchmark 계획.
 
 ## 현재 대상 릴리스
 
@@ -37,6 +37,16 @@ publish를 아직 수행하지 않은 release-prep line입니다.
 - Issue #112에서 focused crate의 `test-support`와 root facade의
   `serialization-test-support`를 추가했습니다. 이 feature는 framework-free
   assertion만 제공하며 format 선택이나 cache 정책을 구현하지 않습니다.
+- GitHub milestone `0.5.1`의 Issue #110은 opt-in JSON adapter를 추적합니다.
+  구현과 문서는 issue-scoped local worktree에 있습니다. Focused test와 전체
+  workspace validation은 통과했습니다. 독립 Step 5 verifier와 API/Rustdoc,
+  최종 writer 재검토가 통과했고, Step 6-R 통합 판정은 P0=0/P1=0입니다.
+  Ops 관점은 독립 lane이 완료되지 않아 승인된 main-session inline fallback으로
+  확인했으며 독립 attestation으로 표현하지 않습니다. README 예제와 계획·상태
+  문구의 review finding을 수정하고 다섯 Markdown Rust 예제를 strict check했습니다.
+  변경은 아직 병합되거나 stable release로 publish되지 않았습니다. GitHub issue
+  상태와 local 구현·검증 상태를 별도로 관리합니다. PR exact-head CI와 Step 7-R은
+  아직 진행하지 않았습니다.
 - Issue #113에서 root README, 한국어 README, facade Rustdoc, crate README와
   이 roadmap의 binary-first 범위와 feature flag 이름을 동기화합니다.
 - Issue #114에서 workspace package version, Cargo.lock, CHANGELOG, README,
@@ -257,11 +267,14 @@ Protobuf, Avro, Fory 및 cross-repo benchmark 후속 작업보다 먼저 마련�
 ### `0.5.1` - JSON Serialization
 
 - UTF-8 string helper를 포함한 `serde_json` 기반 bytes-first adapter를
-  추가합니다.
+  추가합니다. Issue #110에서 `json` crate feature와 root의
+  `serialization-json` feature 뒤에 opt-in으로 구현합니다.
 - `serde::Deserialize`를 통해 typed decode를 명시적으로 유지합니다.
 - malformed JSON, target type mismatch, UTF-8 boundary, compact output case를
   집중형 test로 다룹니다.
 - usage evidence가 정당화할 때까지 JSONB 또는 binary JSON 채택을 연기합니다.
+- JSON adapter의 namespace와 cache rollback은 caller가 소유하며, telemetry에는
+  raw payload/string이나 schema/type 이름을 기록하지 않습니다.
 
 ### `0.5.2` - Protobuf Serialization
 

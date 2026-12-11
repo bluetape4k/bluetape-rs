@@ -3,14 +3,18 @@
 //! 이 crate는 foundation crate를 한 번에 선택할 수 있는 작은 root facade입니다.
 //! 의존성 범위를 줄여야 하면 focused crate를 직접 사용하세요.
 //!
-//! `0.5.0` serialization은 cache-first binary contract를 유지합니다.
-//! Feature의 책임은 다음과 같습니다.
+//! `0.5.0` serialization foundation은 cache-first binary contract를
+//! 제공합니다. JSON adapter는 `serialization-json` feature로 선택하며 기본
+//! feature에는 포함하지 않습니다. Feature의 책임은 다음과 같습니다.
 //!
 //! - `serialization`: serialization contract와 metadata type을 노출합니다.
 //! - `serialization-postcard`: `postcard` format을 명시적으로 선택하고
 //!   typed binary adapter를 노출합니다.
+//! - `serialization-json`: `serde_json`을 사용하는 typed JSON bytes adapter를
+//!   명시적으로 선택합니다. `JsonSerializer<T>`의 type은 caller가 compile-time에
+//!   고정하며 payload bytes가 Rust type을 선택하지 않습니다.
 //! - `serialization-test-support`: framework-free test assertion만 추가하며
-//!   binary format이나 cache 정책을 선택하지 않습니다.
+//!   format이나 cache 정책을 선택하지 않습니다.
 //!
 //! `PostcardSerializer<T>`는 format, adapter ID, envelope version `1`과
 //! `StaticallyTyped` trust profile을 기본값으로 사용합니다. `TrustedInternal`도
@@ -18,19 +22,51 @@
 //! eviction, rollback, schema migration은 caller가 소유합니다. Postcard는
 //! self-describing format이 아니므로 caller-owned `postcard-v1` namespace를
 //! 사용하고 schema 또는 envelope contract가 바뀌면 namespace를 변경하세요.
-//! Automatic format detection, dynamic type registry, fallback, JSON/Protobuf/
-//! Avro/Fory adapter, cross-language compatibility는 이 milestone의 범위가
-//! 아닙니다.
+//! `serialization-json`도 cache namespace, migration, eviction, fallback을
+//! 관리하지 않습니다. Caller는 type schema에 맞는 `json-v1-<type-schema>`
+//! namespace와 rollback을 소유합니다. Automatic format detection, dynamic type
+//! registry, fallback, Protobuf/Avro/Fory adapter, cross-language compatibility는
+//! 제공하지 않습니다.
 //!
 //! `serialization-postcard`를 켜면 다음처럼 binary format을 명시적으로
 //! 선택합니다.
 //!
-//! ```
+//! ```rust
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
 //! #[cfg(feature = "serialization-postcard")]
 //! {
 //!     use bluetape_rs::serialization::PostcardSerializer;
 //!     let _serializer = PostcardSerializer::<u32>::new_default()?;
+//! }
+//! # Ok(())
+//! # }
+//! ```
+//!
+//! JSON bytes adapter가 필요한 경우 root facade에서
+//! `features = ["serialization-json"]`를 선택합니다. 이 feature는 default가
+//! 아니며 `serialization` contract와 `JsonSerializer<T>`만 추가합니다.
+//!
+//! ```toml
+//! bluetape-rs = { version = "0.5", default-features = false, features = ["serialization-json"] }
+//! ```
+//!
+//! JSON bytes adapter로 typed value를 직렬화하고 역직렬화하며, envelope 없는
+//! compact JSON text를 확인할 수 있습니다.
+//!
+//! ```rust
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
+//! #[cfg(feature = "serialization-json")]
+//! {
+//!     use bluetape_rs::serialization::{Deserializer, JsonSerializer, Serializer};
+//!
+//!     let serializer = JsonSerializer::<String>::new_default()?;
+//!     let value = "cache value".to_owned();
+//!     let payload = serializer.serialize(&value)?;
+//!     assert_eq!(serializer.deserialize(&payload)?, value);
+//!
+//!     let compact = serializer.serialize_to_string(&value)?;
+//!     assert_eq!(compact, "\"cache value\"");
+//!     assert_eq!(serializer.deserialize_unenveloped_from_str(&compact)?, value);
 //! }
 //! # Ok(())
 //! # }
