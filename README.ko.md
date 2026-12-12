@@ -13,14 +13,13 @@ native binary, 명시적 오류 처리, 재현 가능한 integration test가 중
 
 ## 현재 상태
 
-현재 release-prep package scope는 `0.5.0` workspace release입니다. Root facade와
+현재 stable package scope는 `0.5.1` cumulative workspace release입니다. Root facade와
 foundation, collections, async, codec, compression, serialization focused crate
-전체를 같은 version으로 정렬합니다. 최신 stable line은 `0.4.0`이며, `0.5.0`은
-cache-first binary serialization surface를 준비합니다. JSON adapter는 별도
-`0.5.1` milestone에서 진행하며 `0.5.0` release 범위에 포함하지 않습니다.
-두 release-prep line 모두 아직 publish하지 않았습니다.
+전체를 같은 version으로 정렬합니다. 이 release는 `0.5.0`의 cache-first binary
+serialization line과 `0.5.1` milestone의 opt-in typed JSON adapter를 함께
+포함합니다. Protobuf 작업은 `0.5.2` milestone에서 별도로 진행합니다.
 
-완료된 foundation, `0.2.0`, `0.3.0`, `0.4.0` 및 현재 `0.5.0` 작업 범위는
+완료된 foundation, `0.2.0`, `0.3.0`, `0.4.0` 및 현재 `0.5.1` 작업 범위는
 작게 유지합니다.
 
 - workspace layout과 release policy 정의
@@ -36,16 +35,16 @@ cache-first binary serialization surface를 준비합니다. JSON adapter는 별
   compression crate 추가
 - `0.5.0` line에서 cache-first binary serialization contract, typed Postcard
   adapter, framework-free test support 추가
-- 별도 `0.5.1` line을 위한 opt-in typed JSON adapter 개발
+- `0.5.1` line의 opt-in typed JSON adapter 추가
 - Kotlin extension API나 Go package shape를 복사하지 않는 Rust-native API 유지
 
-`0.4.0` line은 최신 stable workspace입니다. Codec scope는 hex, Base64, Base58,
+`0.4.0` line은 이전 stable workspace입니다. Codec scope는 hex, Base64, Base58,
 Base62, URL-safe encoding, UTF-8 text/byte boundary helper를 위한 명시적
 `bluetape-rs-codec` boundary를 유지합니다. Compression scope는 algorithm
 dependency를 명시적 feature flag 뒤에 두고 release publication 전에 동일 조건
-benchmark 결과를 기록합니다. `0.5.0` release-prep line은 cache-first Postcard
-binary adapter를 명시적으로 추가합니다. JSON adapter는 `0.5.1` 범위이며,
-Protobuf, Avro, Fory, cross-repository benchmark는 이후 `0.5.x` 작업입니다.
+benchmark 결과를 기록합니다. `0.5.0`의 cache-first Postcard binary adapter와
+`0.5.1`의 JSON adapter를 이번 stable release에 포함합니다. Protobuf, Avro,
+Fory, cross-repository benchmark는 이후 `0.5.x` 작업입니다.
 
 ## 계획 패키지군
 
@@ -70,7 +69,7 @@ Protobuf, Avro, Fory, cross-repository benchmark는 이후 `0.5.x` 작업입니�
 | Text | `bluetape-rs-text` | Aho-Corasick search, blockword masking, tokenizer wrapper, language detection. |
 | Workshop | `bluetape-rs-workshop` | axum, Tokio, SQLx, Redis, AWS, graph, text runnable example. |
 
-`0.5.0` serialization line은 binary-first, cache-oriented 범위입니다.
+`0.5.1` serialization line은 누적된 binary-first, cache-oriented 범위입니다.
 
 - `bluetape-rs-serialization`은 기본 adapter 없이 contract layer를 제공하며,
   Postcard binary adapter에는 `postcard`, framework-free test assertion에는
@@ -78,7 +77,8 @@ Protobuf, Avro, Fory, cross-repository benchmark는 이후 `0.5.x` 작업입니�
 - Root facade는 이 선택을 `serialization`, `serialization-postcard`,
   `serialization-test-support` feature로 매핑합니다. Test support는 additive
   기능이며 binary format을 대신 선택하지 않습니다.
-- `0.5.0`에서 선택할 수 있는 binary format은 Postcard입니다. Automatic
+- `0.5.0`에서 선택할 수 있는 binary format인 Postcard를 이번 release에서
+  유지합니다. Automatic
   format detection, dynamic type registry, fallback, cross-language
   compatibility 주장은 제공하지 않습니다.
 
@@ -86,9 +86,9 @@ crate-level 문서는 `bluetape-rs-serialization`을 직접 사용하고, root f
 필요하면 `bluetape-rs`에서 `features = ["serialization-postcard"]`를 활성화하세요.
 Issue #111은 Issue #109의 contract 위에 feature-gated Postcard adapter를 추가하고,
 Issue #112는 재사용 가능한 serialization test support를 추가했습니다.
-JSON adapter는 Issue #110의 `0.5.1` 작업입니다. Focused crate의 `json`과 root
-facade의 `serialization-json`은 opt-in feature이며 기본으로 켜지지 않습니다.
-아직 stable release로 publish하지 않았습니다.
+JSON adapter는 Issue #110의 `0.5.1` 작업으로 이번 stable release에 포함합니다.
+Focused crate의 `json`과 root facade의 `serialization-json`은 opt-in feature이며
+기본으로 켜지지 않습니다.
 
 ## 설계 포지션
 
@@ -115,10 +115,10 @@ Root facade는 기본으로 `core`만 활성화합니다. Optional facade module
 
 ```toml
 [dependencies]
-bluetape-rs = { version = "0.5.0", features = ["logging", "codec"] }
+bluetape-rs = { version = "0.5.1", features = ["logging", "codec"] }
 
 [dev-dependencies]
-bluetape-rs = { version = "0.5.0", features = ["test"] }
+bluetape-rs = { version = "0.5.1", features = ["test"] }
 ```
 
 ```rust
@@ -129,15 +129,15 @@ Focused crate는 import name에서 hyphen 대신 underscore를 사용합니다.
 
 ```toml
 [dependencies]
-bluetape-rs-core = "0.5.0"
-bluetape-rs-logging = "0.5.0"
-bluetape-rs-collections = "0.5.0"
-bluetape-rs-async = "0.5.0"
-bluetape-rs-codec = "0.5.0"
-bluetape-rs-compression = { version = "0.5.0", default-features = false, features = ["gzip"] }
+bluetape-rs-core = "0.5.1"
+bluetape-rs-logging = "0.5.1"
+bluetape-rs-collections = "0.5.1"
+bluetape-rs-async = "0.5.1"
+bluetape-rs-codec = "0.5.1"
+bluetape-rs-compression = { version = "0.5.1", default-features = false, features = ["gzip"] }
 
 [dev-dependencies]
-bluetape-rs-test = "0.5.0"
+bluetape-rs-test = "0.5.1"
 ```
 
 ```rust
@@ -244,7 +244,7 @@ Tokio task 및 control helper를 사용할 때:
 
 ```toml
 [dependencies]
-bluetape-rs-async = "0.5.0"
+bluetape-rs-async = "0.5.1"
 ```
 
 ```rust
@@ -270,7 +270,7 @@ Codec helper를 사용할 때:
 
 ```toml
 [dependencies]
-bluetape-rs-codec = "0.5.0"
+bluetape-rs-codec = "0.5.1"
 ```
 
 `bluetape-rs-codec`는 strict hex, Base64, Base58, Base62, URL-safe encoding,
@@ -364,7 +364,7 @@ Compression helper를 사용할 때:
 
 ```toml
 [dependencies]
-bluetape-rs-compression = { version = "0.5.0", default-features = false, features = ["gzip"] }
+bluetape-rs-compression = { version = "0.5.1", default-features = false, features = ["gzip"] }
 ```
 
 `bluetape-rs-compression`은 gzip, zlib, deflate, zstd, lz4, snappy compressor를

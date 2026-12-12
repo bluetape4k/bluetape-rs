@@ -7,11 +7,11 @@ Rust-native, cache-first serialization contracts with opt-in Postcard and JSON a
 Use the focused crate when a smaller dependency surface is preferred:
 
 ```toml
-# Until 0.5.0 is published:
+# Until 0.5.1 is published:
 bluetape-rs-serialization = { git = "https://github.com/bluetape4k/bluetape-rs", package = "bluetape-rs-serialization", default-features = false, features = ["postcard"] }
 
-# After 0.5.0 is published:
-bluetape-rs-serialization = { version = "0.5", default-features = false, features = ["postcard"] }
+# After 0.5.1 is published:
+bluetape-rs-serialization = { version = "0.5.1", default-features = false, features = ["postcard"] }
 
 # Add this when your DTO uses Serde derive macros:
 serde = { version = "1.0", features = ["derive"] }
@@ -20,11 +20,11 @@ serde = { version = "1.0", features = ["derive"] }
 The root facade uses the separate `serialization-postcard` feature:
 
 ```toml
-# Until 0.5.0 is published:
+# Until 0.5.1 is published:
 bluetape-rs = { git = "https://github.com/bluetape4k/bluetape-rs", features = ["serialization-postcard"] }
 
-# After 0.5.0 is published:
-bluetape-rs = { version = "0.5", features = ["serialization-postcard"] }
+# After 0.5.1 is published:
+bluetape-rs = { version = "0.5.1", features = ["serialization-postcard"] }
 ```
 
 The feature mapping keeps the crate boundary explicit:
@@ -33,11 +33,11 @@ The feature mapping keeps the crate boundary explicit:
 |---|---|---|---|
 | Serialization contracts and metadata | *(no feature)* | `serialization` | Types and policies only; no binary adapter. |
 | Postcard binary adapter | `postcard` | `serialization-postcard` | Explicit cache-first `postcard` format selection. |
-| JSON adapter | `json` | `serialization-json` | Explicit typed `json` format selection; tracked for the `0.5.1` line. |
+| JSON adapter | `json` | `serialization-json` | Explicit typed `json` format selection included in the `0.5.1` release. |
 | Framework-free test assertions | `test-support` | `serialization-test-support` | Test helpers only; it does not select a format or implement cache policy. |
 
-The JSON features are opt-in and are not enabled by default. This adapter work
-is tracked by Issue #110 for `0.5.1`; it is not a published stable release.
+The JSON features are opt-in and are not enabled by default. Issue #110's
+adapter is included in the `0.5.1` stable release scope.
 The dependency declarations below are usable after version `0.5.1` is
 published.
 

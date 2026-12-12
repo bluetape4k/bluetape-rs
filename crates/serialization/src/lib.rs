@@ -40,6 +40,6 @@ mod tests {
     #[test]
     fn crate_metadata_matches_serialization_boundary() {
         assert_eq!(env!("CARGO_PKG_NAME"), "bluetape-rs-serialization");
-        assert_eq!(env!("CARGO_PKG_VERSION"), "0.5.0");
+        assert_eq!(env!("CARGO_PKG_VERSION"), "0.5.1");
     }
 }

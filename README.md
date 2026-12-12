@@ -14,14 +14,14 @@ integration tests matter.
 
 ## Current Status
 
-The current release-prep package scope is the `0.5.0` workspace release. It
-aligns the root facade and all focused foundation, collections, async, codec,
-compression, and serialization crates under the same version. The latest
-stable line is `0.4.0`; `0.5.0` prepares the cache-first binary serialization
-surface. JSON adapter work is tracked separately for milestone `0.5.1` and is
-not part of the `0.5.0` release scope. Neither release-prep line is published.
+The current stable package scope is the cumulative `0.5.1` workspace release.
+It aligns the root facade and all focused foundation, collections, async, codec,
+compression, and serialization crates under the same version. The release
+contains the cache-first binary serialization line from `0.5.0` and the opt-in
+typed JSON adapter from milestone `0.5.1`. Protobuf work is tracked separately
+for milestone `0.5.2`.
 
-Completed foundation, `0.2.0`, `0.3.0`, `0.4.0`, and current `0.5.0` work stays
+Completed foundation, `0.2.0`, `0.3.0`, `0.4.0`, and current `0.5.1` work stays
 narrow:
 
 - define the workspace layout and release policy
@@ -39,17 +39,17 @@ narrow:
   and snappy in the `0.4.0` line
 - add the cache-first binary serialization contract, typed Postcard adapter,
   and framework-free test support in the `0.5.0` line
-- develop an opt-in typed JSON adapter for the separate `0.5.1` line
+- add an opt-in typed JSON adapter in the `0.5.1` line
 - keep all APIs Rust-native instead of copying Kotlin extension APIs or Go
   package shapes
 
-The `0.4.0` line is the latest stable workspace. Its codec scope keeps the
+The `0.4.0` line is the preceding stable workspace. Its codec scope keeps the
 explicit `bluetape-rs-codec` boundary for hex, Base64, Base58, Base62, URL-safe
 encoding, and UTF-8 text/byte boundary helpers. Its compression scope keeps
 algorithm dependencies behind explicit feature flags and records same-condition
-benchmark results before release publication. The `0.5.0` release-prep line
-adds the explicit cache-first Postcard binary adapter. JSON adapter work belongs
-to `0.5.1`; Protobuf, Avro, Fory, and cross-repository benchmarks remain later
+benchmark results before release publication. The `0.5.0` line adds the explicit
+cache-first Postcard binary adapter and `0.5.1` adds the opt-in typed JSON
+adapter. Protobuf, Avro, Fory, and cross-repository benchmarks remain later
 `0.5.x` work.
 
 ## Intended Package Families
@@ -63,7 +63,7 @@ to `0.5.1`; Protobuf, Avro, Fory, and cross-repository benchmarks remain later
 | Async | `bluetape-rs-async` | Tokio-first bounded task execution, timeout/deadline, cancellation, and shutdown helpers. |
 | Encoding | `bluetape-rs-codec` | Base encoders, hex, URL-safe codecs, and small binary/text codec helpers. |
 | Compression | `bluetape-rs-compression` | Opt-in gzip, zlib, deflate, zstd, lz4, and snappy helpers with registry-style selection. |
-| Serialization | `bluetape-rs-serialization` | Rust-native SerDe contracts, opt-in typed Postcard binary and JSON adapters, and framework-free test assertions behind additive features; JSON is tracked for `0.5.1`, while other formats and benchmarks remain later `0.5.x` work. |
+| Serialization | `bluetape-rs-serialization` | Rust-native SerDe contracts, opt-in typed Postcard binary and JSON adapters, and framework-free test assertions behind additive features; Protobuf and other formats remain later `0.5.x` work. |
 | Testcontainers | `bluetape-rs-testcontainers` | PostgreSQL, Redis, MySQL, NATS, Kafka, and emulator fixture helpers behind explicit features. |
 | Leader | `bluetape-rs-leader` | Redis, SQL, etcd, and Kubernetes Lease leader election. |
 | SQL | `bluetape-rs-sql` | SQL AST, dialect rendering, bind collection, typed query construction. |
@@ -75,7 +75,7 @@ to `0.5.1`; Protobuf, Avro, Fory, and cross-repository benchmarks remain later
 | Text | `bluetape-rs-text` | Aho-Corasick search, blockword masking, tokenizer wrappers, and language detection. |
 | Workshop | `bluetape-rs-workshop` | Runnable axum, Tokio, SQLx, Redis, AWS, graph, and text examples. |
 
-The `0.5.0` serialization line is binary-first and cache-oriented:
+The `0.5.1` serialization line is cumulative, binary-first, and cache-oriented:
 
 - `bluetape-rs-serialization` exposes the contract layer without a default
   adapter; enable its `postcard` feature for the Postcard binary adapter and
@@ -83,7 +83,8 @@ The `0.5.0` serialization line is binary-first and cache-oriented:
 - The root facade maps those choices to `serialization`,
   `serialization-postcard`, and `serialization-test-support`. Test support is
   additive and does not select a binary format by itself.
-- Postcard is the explicitly selected `0.5.0` binary format. There is no
+- Postcard is the explicitly selected `0.5.0` binary format carried into this
+  release. There is no
   automatic format detection, dynamic type registry, fallback, or
   cross-language compatibility promise.
 
@@ -92,9 +93,9 @@ Use `bluetape-rs-serialization` directly for crate-level docs, or enable
 Issue #111 adds the feature-gated Postcard adapter on top of the contracts from
 Issue #109, and Issue #112 adds reusable serialization test support.
 
-JSON adapter work is tracked separately for `0.5.1`. The `json` feature on the
-focused crate and `serialization-json` on the root facade are opt-in; neither
-feature is enabled by default. This work is not a published stable release.
+The `json` feature on the focused crate and `serialization-json` on the root
+facade are opt-in; neither feature is enabled by default. The adapter is part
+of the `0.5.1` stable release scope.
 
 ## Design Position
 
@@ -123,10 +124,10 @@ dependency surface.
 
 ```toml
 [dependencies]
-bluetape-rs = { version = "0.5.0", features = ["logging", "codec"] }
+bluetape-rs = { version = "0.5.1", features = ["logging", "codec"] }
 
 [dev-dependencies]
-bluetape-rs = { version = "0.5.0", features = ["test"] }
+bluetape-rs = { version = "0.5.1", features = ["test"] }
 ```
 
 ```rust
@@ -137,15 +138,15 @@ Focused crates use underscore import names:
 
 ```toml
 [dependencies]
-bluetape-rs-core = "0.5.0"
-bluetape-rs-logging = "0.5.0"
-bluetape-rs-collections = "0.5.0"
-bluetape-rs-async = "0.5.0"
-bluetape-rs-codec = "0.5.0"
-bluetape-rs-compression = { version = "0.5.0", default-features = false, features = ["gzip"] }
+bluetape-rs-core = "0.5.1"
+bluetape-rs-logging = "0.5.1"
+bluetape-rs-collections = "0.5.1"
+bluetape-rs-async = "0.5.1"
+bluetape-rs-codec = "0.5.1"
+bluetape-rs-compression = { version = "0.5.1", default-features = false, features = ["gzip"] }
 
 [dev-dependencies]
-bluetape-rs-test = "0.5.0"
+bluetape-rs-test = "0.5.1"
 ```
 
 ```rust
@@ -253,7 +254,7 @@ For Tokio task and control helpers:
 
 ```toml
 [dependencies]
-bluetape-rs-async = "0.5.0"
+bluetape-rs-async = "0.5.1"
 ```
 
 ```rust
@@ -279,7 +280,7 @@ For codec helpers:
 
 ```toml
 [dependencies]
-bluetape-rs-codec = "0.5.0"
+bluetape-rs-codec = "0.5.1"
 ```
 
 `bluetape-rs-codec` is the `0.5.0` crate boundary for strict hex, Base64,
@@ -372,7 +373,7 @@ For compression helpers:
 
 ```toml
 [dependencies]
-bluetape-rs-compression = { version = "0.5.0", default-features = false, features = ["gzip"] }
+bluetape-rs-compression = { version = "0.5.1", default-features = false, features = ["gzip"] }
 ```
 
 `bluetape-rs-compression` provides gzip, zlib, deflate, zstd, lz4, and snappy

@@ -15,7 +15,7 @@ milestone.
 
 ```toml
 [dev-dependencies]
-bluetape-rs-test = "0.5.0"
+bluetape-rs-test = "0.5.1"
 ```
 
 ```rust

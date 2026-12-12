@@ -4,20 +4,26 @@
 
 ## 미공개
 
-### [v0.5.1] 준비 중
+현재 미공개 변경 사항이 없습니다.
+
+## [v0.5.1] - 2026-12-12
 
 #### 추가
 
-- `serde_json`을 사용하는 opt-in typed JSON adapter와 root facade feature
-  `serialization-json`을 추가합니다.
-- Cache envelope용 bytes API와 compact JSON string inspection helper를 제공합니다.
+- cache-first serialization contract 위에 `serde_json`을 사용하는 opt-in typed
+  JSON adapter와 root facade feature `serialization-json`을 추가했습니다.
+- Cache envelope용 bytes API와 compact JSON string inspection helper를
+  제공했습니다.
+- `0.5.0`에서 준비한 typed Postcard binary adapter와 framework-free test
+  support를 같은 workspace release line으로 포함했습니다.
 
 #### 변경
 
 - JSON metadata, 오류 분류, cache 조치, namespace/rollback, telemetry 제한을
-  caller-owned 계약으로 문서화합니다.
-- README 양언어, serialization crate 문서, `WIP.md`, readiness와 benchmark
-  안내를 Issue #110의 `0.5.1` 범위에 맞춥니다.
+  caller-owned 계약으로 문서화했습니다.
+- 모든 publish 대상 workspace package와 benchmark metadata를 `0.5.1`로
+  정렬하고 README 양언어, serialization crate 문서, `WIP.md`, release
+  readiness 안내를 현재 stable line에 맞췄습니다.
 
 #### 검증
 
@@ -32,11 +38,11 @@
 - `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --all-features --no-deps --locked`
 - `cargo tree -e features --locked`
 - `cargo fmt --all -- --check`
-- `node /Users/debop/.codex/skills/bluetape-writer/scripts/audit-korean-terms.mjs README.ko.md crates/serialization/README.ko.md WIP.md CHANGELOG.md benchmark/serialization-benchmark/README.ko.md docs/release/2026-12-10-v0.5.1-json-readiness.md`
+- `node /Users/debop/.codex/skills/bluetape-writer/scripts/audit-korean-terms.mjs README.ko.md crates/serialization/README.ko.md WIP.md CHANGELOG.md benchmark/serialization-benchmark/README.ko.md docs/release/2026-12-12-v0.5.1-release-readiness.md`
 - `git diff --check`
 
-Issue #110은 병합되지 않았으며, `0.5.1`은 stable release나 package version 변경을
-의미하지 않습니다.
+실제 `main` 승격, signed tag, GitHub Release와 crates.io publish는 이 준비
+기록 이후의 별도 release gate에서 수행합니다.
 
 ### [v0.5.0] 릴리스 준비 중
 
