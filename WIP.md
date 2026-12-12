@@ -1,17 +1,17 @@
 # WIP
 
 기준일: 2026-12-12 KST
-범위: `0.5.0` core + binary serialization release readiness, `0.5.1` JSON
-adapter 작업, 이후 `0.5.x` serialization/benchmark 계획.
+범위: `0.5.1` cumulative stable release closeout와 `0.5.2` Protobuf adapter
+계획, 이후 `0.5.x` serialization/benchmark 계획.
 
 ## 현재 대상 릴리스
 
-`v0.5.0` - cache-first binary serialization release readiness.
+`v0.5.1` - cache-first binary와 opt-in JSON serialization stable release.
 
 이 릴리스는 `bluetape-rs-serialization` contract, typed Postcard adapter,
-framework-free test support를 동일한 workspace version으로 정렬합니다.
-`0.4.0` compression은 최신 stable line이며, `0.5.0`은 stable promotion이나
-publish를 아직 수행하지 않은 release-prep line입니다.
+framework-free test support, opt-in JSON adapter를 동일한 workspace version으로
+정렬합니다. `0.4.0` compression은 이전 stable line이며, `0.5.1`은 이
+workspace의 현재 stable release target입니다.
 
 ## 현재 상태
 
@@ -19,16 +19,16 @@ publish를 아직 수행하지 않은 release-prep line입니다.
   `bluetape-rs`와 core, logging, test support, collections, async helper,
   codec helper, compression helper, serialization contract용 집중형 crate로
   구성됩니다.
-- 현재 release-prep train은 `0.5.0`입니다. release readiness issue와
-  epic이 닫힐 때까지 `0.5.0` 작업을 GitHub milestone `0.5.0`에서
-  추적합니다.
+- 현재 stable train은 `0.5.1`입니다. binary와 JSON release evidence를
+  `0.5.1` 문서와 GitHub milestone에서 추적하고, 다음 구현은 `0.5.2`에서
+  시작합니다.
 - feasibility research는
   `docs/research/2026-06-08-backend-library-feasibility.md`에 있습니다.
-- `0.5.0` 구현·문서 child issue가 병합된 뒤에도 GitHub milestone `0.5.0`에서
-  serialization epic #107과 release readiness issue #114를 추적합니다.
+- `0.5.0` 구현·문서 child issue는 `0.5.1` cumulative release에 포함되어
+  stable promotion과 package publish evidence로 닫습니다.
 - benchmark 비교 데이터는 `docs/benchmark`에 보존합니다.
-- 다음 serialization train은 `0.5.x` milestone으로 나뉘며, 현재 `0.5.0`의
-  cache-first binary payload 지원과 release evidence를 먼저 마무리합니다.
+- 다음 serialization train은 `0.5.x` milestone으로 나뉘며, 현재 `0.5.1`의
+  stable release evidence를 먼저 마무리한 뒤 `0.5.2` Protobuf를 시작합니다.
 - Issue #111에서 `postcard` feature와 root facade의
   `serialization-postcard` feature 뒤에 typed Postcard binary adapter를
   추가했습니다. Metadata 선검증, trailing byte 거부, payload-free error,
@@ -37,33 +37,19 @@ publish를 아직 수행하지 않은 release-prep line입니다.
 - Issue #112에서 focused crate의 `test-support`와 root facade의
   `serialization-test-support`를 추가했습니다. 이 feature는 framework-free
   assertion만 제공하며 format 선택이나 cache 정책을 구현하지 않습니다.
-- GitHub milestone `0.5.1`의 Issue #110은 opt-in JSON adapter를 추적합니다.
-  구현과 문서는 issue-scoped local worktree에 있고 PR #140은 `develop`을
-  대상으로 열려 있습니다. 구현 review target은
-  `95d6c1c540d64b60e7e5278785e8311c71561066`이며 exact-head CI run `48802769971`의
-  6개 check가 통과했습니다. 사용자 요청에 따라 같은 reviewer ID와 기준 model로
-  재시도했습니다. Security reviewer는 해당 구현 head에서 `P0=0, P1=0`을 반환했고,
-  verifier는 구현·acceptance를 PASS로 확인했지만 workflow receipt 미완료를 별도로
-  남겼습니다. 최신 code-reviewer 문서 재검토는 `P0=0, P1=0, P2=2` COMMENT였으며,
-  현재 PR DoD 본문의 오래된 head/CI와 receipt에 남은 이전 reviewer lane head를
-  지적했습니다. 이 응답들은 재시도 결과로 보존하되 receipt의 독립 lane 완료로
-  승격하지 않습니다.
-
-  설치된 canonical helper 기준 worktree receipt는 sequence 64까지 무결성 검증과
-  main lane liveness 복구를 통과했습니다. 당시 `completion-check`는 reviewer lane,
-  7개 component, main verification 증거가 없어 `complete=false`였습니다.
-  Replacement lane의 `main_takeover` 판정과 이전 head에 묶인 lane 이력을 보존하고,
-  정확한 committed review report를 사용한 inline fallback으로 해소합니다. 구현상
-  비차단 P2는 크기 제한의 resource 경계와 JSON 성능 측정 두 건이며, 측정은 owner
-  `debop`, target `0.5.1`, 성능 튜닝 전 완료로 유예합니다. #118의 고정
-  fixture/provenance를 재사용해 JSON 크기·시간과 raw evidence를 기록합니다.
-  PR 본문, receipt closeout, component evidence와 final Step 7-R read-back은 이
-  WIP 기록 이후의 workflow receipt 및 PR #140 `DoD Status`에서 확인합니다.
-  병합과 stable release는 수행하지 않았습니다.
+- GitHub milestone `0.5.1`의 Issue #110 JSON adapter는 PR #140으로
+  `develop`에 병합되어 `c3d10db`에 포함되었습니다. 이번 release prep은
+  해당 구현과 기존 `0.5.0` binary line을 `0.5.1` workspace version으로
+  정렬하고 stable promotion·tag·publish evidence를 남깁니다.
+- 다음 GitHub milestone `0.5.2`의 Issue #116은 typed Protobuf adapter를
+  추적합니다. `prost` 기반 typed target contract, opt-in `Any`/type URL,
+  compatibility fixture와 security boundary를 별도 issue-scoped worktree에서
+  설계·구현합니다.
 - Issue #113에서 root README, 한국어 README, facade Rustdoc, crate README와
   이 roadmap의 binary-first 범위와 feature flag 이름을 동기화합니다.
-- Issue #114에서 workspace package version, Cargo.lock, CHANGELOG, README,
-  `WIP.md`, release guide, release-readiness evidence를 `0.5.0`으로 정렬합니다.
+- Issue #114의 workspace package version, Cargo.lock, CHANGELOG, README,
+  `WIP.md`, release guide, release-readiness evidence는 이번 `0.5.1`
+  cumulative release에서 정리합니다.
 - GitHub milestone `0.5.0`의 #118은 선택한 Postcard binary adapter의 고정
   canonical fixture source/checksum, encode/decode metric, raw evidence와
   cross-format report schema를 제공합니다. 후속 cross-repository 비교와

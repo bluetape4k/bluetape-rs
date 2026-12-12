@@ -13,7 +13,7 @@ Library code는 process-global subscriber를 설치하지 않아야 합니다. �
 
 ```toml
 [dependencies]
-bluetape-rs-logging = "0.5.0"
+bluetape-rs-logging = "0.5.1"
 ```
 
 ```rust
