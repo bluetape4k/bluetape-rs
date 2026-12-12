@@ -1,0 +1,30 @@
+[package]
+name = "bluetape-rs-serialization"
+version = "0.5.1"
+edition.workspace = true
+rust-version.workspace = true
+description = "Rust-native serialization contracts for bluetape-rs."
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["serialization", "serde", "binary", "cache"]
+categories = ["encoding", "development-tools"]
+
+[lib]
+name = "bluetape_rs_serialization"
+path = "src/lib.rs"
+
+[features]
+default = []
+json = ["dep:serde_json"]
+postcard = ["dep:postcard"]
+test-support = []
+
+[dependencies]
+postcard = { workspace = true, optional = true, default-features = false, features = ["alloc"] }
+serde_json = { workspace = true, optional = true }
+serde.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+serde = { workspace = true, features = ["derive"] }

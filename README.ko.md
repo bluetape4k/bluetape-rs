@@ -13,11 +13,14 @@ native binary, 명시적 오류 처리, 재현 가능한 integration test가 중
 
 ## 현재 상태
 
-현재 release-prep package scope는 `0.4.0` workspace release입니다. Root facade와
-foundation, collections, async, codec, compression focused crate 전체를 같은
-version으로 배포합니다. `0.4.0` line은 opt-in compression surface를 시작합니다.
+현재 stable package scope는 `0.5.1` cumulative workspace release입니다. Root facade와
+foundation, collections, async, codec, compression, serialization focused crate
+전체를 같은 version으로 정렬합니다. 이 release는 `0.5.0`의 cache-first binary
+serialization line과 `0.5.1` milestone의 opt-in typed JSON adapter를 함께
+포함합니다. Protobuf 작업은 `0.5.2` milestone에서 별도로 진행합니다.
 
-완료된 foundation, `0.2.0`, `0.3.0`, `0.4.0` 작업 범위는 작게 유지합니다.
+완료된 foundation, `0.2.0`, `0.3.0`, `0.4.0` 및 현재 `0.5.1` 작업 범위는
+작게 유지합니다.
 
 - workspace layout과 release policy 정의
 - typed validation error, string, 작은 numeric check를 위한 일반 helper 함수 추가
@@ -30,13 +33,18 @@ version으로 배포합니다. `0.4.0` line은 opt-in compression surface를 시
   boundary helper 추가
 - `0.4.0` line에서 gzip, zlib, deflate, zstd, lz4, snappy를 위한 첫 opt-in
   compression crate 추가
+- `0.5.0` line에서 cache-first binary serialization contract, typed Postcard
+  adapter, framework-free test support 추가
+- `0.5.1` line의 opt-in typed JSON adapter 추가
 - Kotlin extension API나 Go package shape를 복사하지 않는 Rust-native API 유지
 
-`0.4.0` line은 최신 stable workspace를 배포합니다. Codec scope는 hex, Base64,
-Base58, Base62 helper를 위한 명시적 `bluetape-rs-codec` boundary를 유지합니다.
-URL-safe encoding과 UTF-8 text/byte boundary helper도 이 범위에 포함합니다.
-Compression scope는 algorithm dependency를 명시적 feature flag 뒤에 두고, release
-publication 전에 동일 조건 benchmark 결과를 기록합니다.
+`0.4.0` line은 이전 stable workspace입니다. Codec scope는 hex, Base64, Base58,
+Base62, URL-safe encoding, UTF-8 text/byte boundary helper를 위한 명시적
+`bluetape-rs-codec` boundary를 유지합니다. Compression scope는 algorithm
+dependency를 명시적 feature flag 뒤에 두고 release publication 전에 동일 조건
+benchmark 결과를 기록합니다. `0.5.0`의 cache-first Postcard binary adapter와
+`0.5.1`의 JSON adapter를 이번 stable release에 포함합니다. Protobuf, Avro,
+Fory, cross-repository benchmark는 이후 `0.5.x` 작업입니다.
 
 ## 계획 패키지군
 
@@ -49,17 +57,38 @@ publication 전에 동일 조건 benchmark 결과를 기록합니다.
 | Async | `bluetape-rs-async` | Tokio-first bounded task execution, timeout/deadline, cancellation, shutdown helper. |
 | Encoding | `bluetape-rs-codec` | Base encoder, hex, URL-safe codec, 작은 binary/text codec helper. |
 | Compression | `bluetape-rs-compression` | Opt-in gzip, zlib, deflate, zstd, lz4, snappy helper와 registry-style selection. |
-| Serialization | `bluetape-rs-serde` | serde-compatible format을 위한 안전한 serializer/deserializer interface와 test helper. |
+| Serialization | `bluetape-rs-serialization` | Cache-first payload를 위한 Rust-native SerDe contract, additive feature 뒤의 opt-in typed Postcard binary adapter와 JSON adapter, framework-free test assertion을 제공합니다. JSON은 `0.5.1` 범위이며 다른 format과 benchmark는 이후 `0.5.x` 작업입니다. |
 | Testcontainers | `bluetape-rs-testcontainers` | PostgreSQL, Redis, MySQL, NATS, Kafka, emulator fixture helper를 명시적 feature 뒤에 둡니다. |
 | Leader | `bluetape-rs-leader` | Redis, SQL, etcd, Kubernetes Lease 기반 leader election. |
 | SQL | `bluetape-rs-sql` | SQL AST, dialect rendering, bind collection, typed query construction. |
 | SQLx | `bluetape-rs-sqlx` | SQLx executor, pool, transaction, migration, repository adapter. |
 | Resilience | `bluetape-rs-resilience` | Retry, timeout, circuit breaker, bulkhead, backoff, service policy. |
 | AWS | `bluetape-rs-aws` | 공식 AWS SDK for Rust 위의 얇은 helper. |
-| Audit | `bluetape-rs-audit` | Audit workload를 위한 snapshot, diff, outbox, event-stream primitive. |
+| Audit | `bluetape-rs-audit` | Audit workload를 위한 상태 기록, diff, outbox, event-stream primitive. |
 | Graph | `bluetape-rs-graph` | Graph model, bulk I/O, Rust driver가 성숙한 backend adapter. |
 | Text | `bluetape-rs-text` | Aho-Corasick search, blockword masking, tokenizer wrapper, language detection. |
 | Workshop | `bluetape-rs-workshop` | axum, Tokio, SQLx, Redis, AWS, graph, text runnable example. |
+
+`0.5.1` serialization line은 누적된 binary-first, cache-oriented 범위입니다.
+
+- `bluetape-rs-serialization`은 기본 adapter 없이 contract layer를 제공하며,
+  Postcard binary adapter에는 `postcard`, framework-free test assertion에는
+  `test-support`를 명시적으로 켭니다.
+- Root facade는 이 선택을 `serialization`, `serialization-postcard`,
+  `serialization-test-support` feature로 매핑합니다. Test support는 additive
+  기능이며 binary format을 대신 선택하지 않습니다.
+- `0.5.0`에서 선택할 수 있는 binary format인 Postcard를 이번 release에서
+  유지합니다. Automatic
+  format detection, dynamic type registry, fallback, cross-language
+  compatibility 주장은 제공하지 않습니다.
+
+crate-level 문서는 `bluetape-rs-serialization`을 직접 사용하고, root facade가
+필요하면 `bluetape-rs`에서 `features = ["serialization-postcard"]`를 활성화하세요.
+Issue #111은 Issue #109의 contract 위에 feature-gated Postcard adapter를 추가하고,
+Issue #112는 재사용 가능한 serialization test support를 추가했습니다.
+JSON adapter는 Issue #110의 `0.5.1` 작업으로 이번 stable release에 포함합니다.
+Focused crate의 `json`과 root facade의 `serialization-json`은 opt-in feature이며
+기본으로 켜지지 않습니다.
 
 ## 설계 포지션
 
@@ -86,10 +115,10 @@ Root facade는 기본으로 `core`만 활성화합니다. Optional facade module
 
 ```toml
 [dependencies]
-bluetape-rs = { version = "0.4.0", features = ["logging", "codec"] }
+bluetape-rs = { version = "0.5.1", features = ["logging", "codec"] }
 
 [dev-dependencies]
-bluetape-rs = { version = "0.4.0", features = ["test"] }
+bluetape-rs = { version = "0.5.1", features = ["test"] }
 ```
 
 ```rust
@@ -100,15 +129,15 @@ Focused crate는 import name에서 hyphen 대신 underscore를 사용합니다.
 
 ```toml
 [dependencies]
-bluetape-rs-core = "0.4.0"
-bluetape-rs-logging = "0.4.0"
-bluetape-rs-collections = "0.4.0"
-bluetape-rs-async = "0.4.0"
-bluetape-rs-codec = "0.4.0"
-bluetape-rs-compression = { version = "0.4.0", default-features = false, features = ["gzip"] }
+bluetape-rs-core = "0.5.1"
+bluetape-rs-logging = "0.5.1"
+bluetape-rs-collections = "0.5.1"
+bluetape-rs-async = "0.5.1"
+bluetape-rs-codec = "0.5.1"
+bluetape-rs-compression = { version = "0.5.1", default-features = false, features = ["gzip"] }
 
 [dev-dependencies]
-bluetape-rs-test = "0.4.0"
+bluetape-rs-test = "0.5.1"
 ```
 
 ```rust
@@ -121,6 +150,83 @@ use bluetape_rs_codec::{decode_base58, encode_base58};
 use bluetape_rs_compression::{CompressionAlgorithm, Compressor};
 use bluetape_rs_test::TempDir;
 ```
+
+Cache-first Postcard adapter는 feature를 명시적으로 켜서 사용합니다.
+
+```toml
+[dependencies]
+bluetape-rs = { version = "0.5", default-features = false, features = ["serialization-postcard"] }
+```
+
+```rust
+use bluetape_rs::serialization::{Deserializer, PostcardSerializer, Serializer};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let serializer = PostcardSerializer::<u32>::new_default()?;
+    let payload = serializer.serialize(&110)?;
+    assert_eq!(serializer.deserialize(&payload)?, 110);
+    Ok(())
+}
+```
+
+Issue #110의 opt-in JSON adapter는 root facade에서 `serialization-json`을 켜서
+사용합니다.
+
+아래 dependency 선언은 `0.5.1` 버전이 publish된 뒤 사용할 수 있습니다.
+
+```toml
+[dependencies]
+bluetape-rs = { version = "0.5.1", default-features = false, features = ["serialization-json"] }
+```
+
+```rust
+use bluetape_rs::serialization::{Deserializer, JsonSerializer, Serializer};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let serializer = JsonSerializer::<u32>::new_default()?;
+    let payload = serializer.serialize(&110)?;
+    assert_eq!(serializer.deserialize(&payload)?, 110);
+    Ok(())
+}
+```
+
+16 MiB JSON 제한은 최종 직렬화 bytes와 입력 JSON의 byte 길이를 검사합니다.
+중간 할당, decode된 값, CPU/시간, parser depth는 제한하지 않으므로 parser의 기본
+recursion guard를 유지하세요. Trust metadata는 payload 인증이나 무결성을
+제공하지 않습니다. Untrusted data를 처리하는 caller가 별도 입력 크기/시간 제한과
+transport 무결성/인증을 담당합니다.
+
+Test에서 framework-free serialization assertion을 재사용하려면 root facade의
+두 feature를 함께 활성화합니다.
+
+```toml
+[dev-dependencies]
+bluetape-rs = { version = "0.5", default-features = false, features = ["serialization-postcard", "serialization-test-support"] }
+```
+
+`serialization-test-support`만 켜서는 Postcard나 다른 adapter가 활성화되지
+않습니다. Test가 검증할 binary feature를 명시적으로 함께 선택해야 합니다.
+
+README의 dependency snippet은 illustrative example이며, root facade example은
+`src/lib.rs`에 있고 workspace doctest로 compile을 검증합니다.
+
+Adapter는 `postcard` format과 adapter ID, envelope version `1`을 사용하고 Rust
+target type을 compile-time에 고정합니다. Metadata mismatch, malformed bytes,
+trailing bytes를 decode 전에 거부하고 payload-free error를 반환합니다. Unit-like
+empty encoding은 유효하지만 ordinary value의 empty input은 malformed입니다. 이
+실패들은 cache miss로 처리해 entry를 evict하고 source of truth에서 rebuild한 뒤
+caller 정책에 따라 alert해야 합니다. Rollback과 schema 격리를 위해 caller가
+`postcard-v1` namespace를 소유합니다. 기본 trust profile은
+`StaticallyTyped`이고 internal payload에는 `TrustedInternal`도 사용할 수
+있지만, untrusted input은 별도 outer resource policy가 필요합니다.
+`UnsafeLegacyCompatibility`와 `AllowListedTypes`는 이 typed adapter에서
+허용하지 않습니다. Automatic fallback, dynamic type registry,
+cross-language compatibility 주장은 없습니다. 16 MiB 제한은
+`postcard::to_allocvec` 이후 최종 serialized result에만 적용되며 intermediate
+allocation, CPU, decoded allocation, nesting depth를 제한하지 않습니다. Issue
+#118은 `serialization-benchmark` Postcard baseline과 cross-format report
+schema를 추가하며, canonical fixture source와 checksum manifest도 함께
+기록합니다. local 결과는 성능 우위를 주장하지 않습니다.
 
 Collection helper를 사용할 때:
 
@@ -138,7 +244,7 @@ Tokio task 및 control helper를 사용할 때:
 
 ```toml
 [dependencies]
-bluetape-rs-async = "0.4.0"
+bluetape-rs-async = "0.5.1"
 ```
 
 ```rust
@@ -164,13 +270,16 @@ Codec helper를 사용할 때:
 
 ```toml
 [dependencies]
-bluetape-rs-codec = "0.4.0"
+bluetape-rs-codec = "0.5.1"
 ```
 
 `bluetape-rs-codec`는 strict hex, Base64, Base58, Base62, URL-safe encoding,
-UTF-8 text/byte boundary helper를 위한 `0.4.0` crate boundary입니다.
-Compression은 `0.4.0` milestone에서 시작하고, serde-oriented serialization은
-`0.5.0`으로 계속 분리합니다.
+UTF-8 text/byte boundary helper를 위한 `0.5.0` crate boundary입니다.
+Compression은 `0.4.0` milestone에서 시작했습니다. `0.5.0` serde-oriented
+serialization에는 opt-in cache-first Postcard binary adapter가 있고 JSON
+adapter는 별도 `0.5.1` 작업입니다. Protobuf, Avro, Fory, cross-repository
+benchmark는 이후 `0.5.x` 작업이며, Testcontainers, SQL/SQLx, resilience, cache
+coordination은 이후 milestone에서 다룹니다.
 
 ```rust
 use bluetape_rs_codec::{decode_hex, encode_hex_lower, encode_hex_upper};
@@ -255,7 +364,7 @@ Compression helper를 사용할 때:
 
 ```toml
 [dependencies]
-bluetape-rs-compression = { version = "0.4.0", default-features = false, features = ["gzip"] }
+bluetape-rs-compression = { version = "0.5.1", default-features = false, features = ["gzip"] }
 ```
 
 `bluetape-rs-compression`은 gzip, zlib, deflate, zstd, lz4, snappy compressor를
@@ -313,7 +422,7 @@ assert_eq!(restored, br#"{"service":"blue"}"#);
 
 동일 조건 benchmark 결과는 공유 JSON, text, binary, random payload fixture로
 `bluetape-rs`, `bluetape-go`, `bluetape4k-io`를 비교합니다. 이 결과는 local
-same-condition snapshot이며, production ranking 또는 regression threshold가
+동일 조건 결과 기록이며, production ranking 또는 regression threshold가
 아닙니다.
 
 ![Compression throughput](docs/images/readme-charts/compression-throughput-large-payloads.png)
