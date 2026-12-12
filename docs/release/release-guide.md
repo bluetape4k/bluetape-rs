@@ -48,10 +48,10 @@ GitHub의 기본 브랜치는 계속 `develop`이다.
 
 ## 현재 개발 기준선
 
-`0.5.0` 직렬화 릴리스 준비 상태 검토 시점에 `develop`은 안정 브랜치인
-`main`보다 앞서 있다.
+`0.5.1` cumulative serialization 릴리스 준비 시점에 `develop`은 안정
+브랜치인 `main`보다 앞서 있다.
 
-- `origin/develop`: `9f5a21300a6b4c27a2145699c04a09843842a521`
+- `origin/develop`: `c3d10db55a859fae7b4fca96426aff77f6a1f8d2`
 - `origin/main`: `35e3e9fe1bc4a8af649225eac708e7df0d12f917`
 
 릴리스를 승격하기 전에 이 참조를 다시 확인한다. 안정 릴리스 태그는 검증된
