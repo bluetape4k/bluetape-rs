@@ -1,7 +1,7 @@
 # typed Protobuf serialization adapter 설계
 
 날짜: 2026-12-13
-상태: 설계 승인 반영, spec 사용자 검토 대기
+상태: Step 2-R P1 수리 반영, 영향 관점 재검토 대기
 범위: 이슈 #116, 마일스톤 `0.5.2`, `crates/serialization`, #118 benchmark 연계
 
 ## 결정 요약
@@ -19,12 +19,15 @@ adapter로 채택한다. `ProtobufSerializer<T>`는 caller가 컴파일 시점�
 registry, payload-selected dynamic loading, fallback type inference는 추가하지
 않는다.
 
-현재 공통 `Serializer<T>`/`Deserializer<T>` trait가 Serde bound를 갖고 있어
-Protobuf generated message에 불필요한 `Serialize`/`Deserialize` derive를
-강제한다. 구현 단계에서 이 두 trait와 `BinarySerializer<T>`의 선언부를
-format-neutral하게 완화하고, 기존 Postcard/JSON 구현의 Serde bound는 각
-adapter impl에 유지한다. 이 변경은 기존 호출 코드를 제거하지 않는 additive
-contract 확장이며, compile-fail와 기존 contract test로 회귀를 검증한다.
+현재 공통 `Serializer<T>`/`Deserializer<T>`/`BinarySerializer<T>` trait의 Serde
+bound는 기존 generic caller가 의존하는 public contract이므로 0.5.2에서
+변경하지 않는다. Protobuf generated message에 불필요한 `Serialize`/
+`Deserialize` derive를 요구하지 않기 위해 `ProtobufSerializer<T>`와
+`ProtobufAnySerializer<T>`는 기존 Serde trait를 구현하지 않고
+`serialize_message`/`deserialize_message` adapter-specific inherent method를
+제공한다. `SerializedPayload`, metadata policy, `SerializationError`는 그대로
+공유한다. 따라서 기존 caller에는 source break가 없고, Protobuf caller는
+`prost::Message`/`prost::Name`만 준비하면 된다.
 
 `0.5.0` Postcard benchmark baseline은 덮어쓰지 않는다. #118은 동일 fixture
 manifest와 metric schema를 사용해 별도 `0.5.2` report에서 Postcard, JSON,
@@ -45,7 +48,7 @@ typed error와 Serde 기반 Postcard/JSON adapter가 있지만 Protobuf wire mes
   않는다.
 - format, content type, envelope version, trust profile, adapter ID, payload
   size를 decode 전에 검증한다.
-- malformed wire, truncated input, wrong target, type URL mismatch를
+- malformed wire, structurally truncated input, wrong target, type URL mismatch를
   payload-free `SerializationError`로 반환한다.
 - `Any`/type URL 경계를 opt-in으로 분리하고 allowlist 의미를 명시한다.
 - representative generated-style message, known wire fixture, Rustdoc example과
@@ -136,29 +139,56 @@ serialization-protobuf-any = [
 `features = ["protobuf"]`, Any caller는 `features = ["protobuf-any"]`, root
 facade 사용자는 해당 `serialization-protobuf*` feature를 명시한다.
 
-### 공통 trait contract 확장
+caller는 `prost` derive를 자신의 crate에서 명시한다. runtime adapter가
+`prost-derive`를 normal dependency로 끌어오지는 않는다.
 
-현재 trait 선언의 Serde super-bound를 다음처럼 format-neutral하게 완화한다.
-
-```rust
-pub trait Serializer<T> {
-    fn serialize(&self, value: &T) -> Result<SerializedPayload, SerializationError>;
-}
-
-pub trait Deserializer<T> {
-    fn deserialize(&self, payload: &SerializedPayload) -> Result<T, SerializationError>;
-    fn expected_metadata(&self) -> PayloadMetadataPolicy;
-}
-
-pub trait BinarySerializer<T>: Serializer<T> + Deserializer<T> {}
+```toml
+[dependencies]
+bluetape-rs-serialization = { version = "0.5.2", features = ["protobuf"] }
+prost = { version = "0.14.6", default-features = false, features = ["std", "derive"] }
 ```
 
-Serde bound는 Postcard/JSON impl에 각각 유지한다. 예를 들어
-`impl<T: Serialize> Serializer<T> for PostcardSerializer<T>`와
-`impl<T: Message> Serializer<T> for ProtobufSerializer<T>`가 공존한다.
-기존 serde caller의 API와 behavior는 유지하고, Protobuf caller는 불필요한
-Serde derive를 요구받지 않는다. 이 trait 변경이 generic caller에 미치는
-영향은 migration notes와 compile/test matrix에서 다룬다.
+```rust
+#[derive(Clone, PartialEq, prost::Message)]
+pub struct AccountProfile {
+    #[prost(uint64, tag = "1")]
+    pub id: u64,
+    #[prost(string, tag = "2")]
+    pub name: String,
+}
+```
+
+Any caller는 generated code에서 `prost-build::Config::enable_type_names()`을
+활성화하거나, 위 message에 대해 정확한 `prost::Name` 구현을 직접 제공해야
+한다. 이 setup은 Rustdoc compile test에 그대로 사용한다.
+
+### 공통 trait contract와 Protobuf 경계
+
+기존 `Serializer<T>`, `Deserializer<T>`, `BinarySerializer<T>` 선언과 Serde
+super-bound는 유지한다. Postcard/JSON adapter와 기존 generic caller의 계약을
+완화하거나 재해석하지 않는다. Protobuf는 다음 adapter-specific method를
+통해 같은 metadata/error contract를 사용한다.
+
+```rust
+impl<T: prost::Message> ProtobufSerializer<T> {
+    pub fn serialize_message(
+        &self,
+        value: &T,
+    ) -> Result<SerializedPayload, SerializationError>;
+}
+
+impl<T: prost::Message + Default> ProtobufSerializer<T> {
+    pub fn deserialize_message(
+        &self,
+        payload: &SerializedPayload,
+    ) -> Result<T, SerializationError>;
+}
+```
+
+`ProtobufAnySerializer<T>`도 같은 method 이름을 사용하되 `T: prost::Name`을
+추가로 요구한다. 이 issue에서는 공통 trait에 새 super-bound를 도입하거나
+`BinarySerializer<T>` blanket을 Protobuf까지 확장하지 않는다. 향후
+format-neutral message trait가 필요하면 별도 semver 설계로 다룬다.
 
 ### `ProtobufSerializer<T>`
 
@@ -179,7 +209,7 @@ canonical 설정은 다음과 같다.
 | adapter ID | `prost` | runtime 구현을 명시 |
 | envelope version | `1` | `PayloadMetadata` version이며 wire schema version과 별개 |
 | trust profile | `StaticallyTyped` | caller가 target type을 고정 |
-| max payload | 16 MiB | 기존 safe default 재사용 |
+| max payload | 16 MiB pre-parser byte cap | 기존 metadata policy와 동일한 수치지만 decoded resource hard bound가 아님 |
 
 공개 constructor와 method 계약:
 
@@ -190,20 +220,20 @@ canonical 설정은 다음과 같다.
   않는다. migration-only `UnsafeLegacyCompatibility`도 명시적 별도 설계
   없이 허용하지 않는다.
 - `config()`는 immutable config를 반환한다.
-- `Serializer<T>` impl은 `T: prost::Message`일 때
+- `serialize_message`는 `T: prost::Message`일 때
   `Message::encode_to_vec`를 호출하고, 실제 byte 길이로 metadata를 생성한 뒤
   `SerializedPayload::new`를 반환한다.
-- `Deserializer<T>` impl은 `T: prost::Message + Default`일 때 metadata를
+- `deserialize_message`는 `T: prost::Message + Default`일 때 metadata를
   먼저 검증한 다음 `T::decode`를 호출한다. `Message::decode`가 전체 input을
   읽는 wire contract를 사용하므로 남은 bytes가 있는 별도 framing은 허용하지
   않는다.
-- encode 결과가 16 MiB를 넘으면 `Serialize` 방향
+- encode 결과가 16 MiB를 넘으면 `serialize_message` 방향
   `PayloadSizeLimitExceeded`를 반환한다. 최종 vector 사후 제한은 intermediate
   allocation, decoded object size, CPU, nesting depth의 hard bound가 아니다.
 
-`ProtobufSerializer<T>`는 `BinarySerializer<T>` blanket impl을 통해 양방향
-계약을 얻는다. `T`는 `PhantomData<fn() -> T>`로 보존하고 payload에서 추론하지
-않는다.
+`ProtobufSerializer<T>`는 `BinarySerializer<T>`를 구현하지 않는다. 양방향
+contract는 위 두 method로 제공하며 `T`는 `PhantomData<fn() -> T>`로 보존하고
+payload에서 추론하지 않는다.
 
 ### `ProtobufAnySerializer<T>`
 
@@ -214,10 +244,12 @@ version `1`을 사용한다. adapter ID를 분리해 일반 message bytes와 Any
 
 - encode: `T: prost::Message + prost::Name`에 대해
   `prost_types::Any::from_msg(value)`를 만들고 `Any::encode_to_vec`를 수행한다.
-- decode: `Any::decode` 후 `T: prost::Message + prost::Name + Default`의
-  `Any::to_msg::<T>()`를 호출한다. type URL이 다르면
-  `MalformedInput` 또는 typed adapter failure로 매핑하며 raw Any bytes를
-  error에 포함하지 않는다.
+- decode: `Any::decode` 후 먼저 `any.type_url == T::type_url()`을 exact
+  비교한다. 일치할 때만 `T: prost::Message + prost::Name + Default`의
+  `Any::to_msg::<T>()`를 호출한다. 불일치는 항상 payload-free
+  `SerializationError::MalformedInput`과 static reason
+  `protobuf Any type URL mismatch`로 매핑하며 raw Any bytes, URL, 원시
+  `DecodeError` source를 error에 포함하지 않는다.
 - `Name`은 generated code에서 `prost-build::Config::enable_type_names()`을
   사용했거나 caller가 명시적으로 올바른 `Name` impl을 제공해야 한다.
 - 여러 타입을 하나의 payload에서 선택하는 registry, unknown type을 generic
@@ -226,7 +258,9 @@ version `1`을 사용한다. adapter ID를 분리해 일반 message bytes와 Any
 
 Any는 편의 wrapper이지 인증이나 변조 방지가 아니다. type URL은 target
 identity 확인을 돕지만 payload provenance, authorization, schema evolution
-정책을 대신하지 않는다.
+정책을 대신하지 않는다. `prost_types::Any::to_msg` 자체는 fully-qualified
+name 중심으로 비교할 수 있으므로 adapter의 exact raw URL 비교를 별도
+allowlist로 유지한다.
 
 ## encode/decode와 metadata 순서
 
@@ -244,7 +278,8 @@ SerializedPayload
 
 Any mode
   -> Any::decode(bytes)
-  -> Any::to_msg::<T>()  // Name/type_url check
+  -> any.type_url == T::type_url()  // exact target allowlist
+  -> Any::to_msg::<T>()              // prost defense-in-depth check
   -> T
 ```
 
@@ -262,14 +297,25 @@ adapter, oversized input이 Protobuf parser에 도달하지 않는다. `Serializ
 | `Message::encode_to_vec` 실패 또는 adapter 내부 오류 | redacted `AdapterFailure` |
 | truncated/invalid wire, invalid field encoding | `MalformedInput` (`prost`) |
 | 일반 message가 wire-compatible한 다른 message로 읽힘 | runtime identity를 주장하지 않음. static `T`와 caller schema/namespace가 책임 |
-| Any type URL mismatch | payload-free `MalformedInput` 또는 redacted adapter failure |
-| error formatting/source inspection | payload bytes, field snippet, serialized value를 포함하지 않음 |
+| Any exact type URL mismatch | payload-free `MalformedInput` with static reason `protobuf Any type URL mismatch` |
+| `prost::DecodeError` 또는 adapter source inspection | payload bytes, field snippet, URL, serialized value를 포함하지 않음 |
 
 기본 `StaticallyTyped` 경계는 “decode target이 코드에 고정된다”는 뜻이지
-암호학적 신뢰·무결성 검증을 뜻하지 않는다. untrusted bytes에는 outer
-authentication, size/depth/time budget, source authorization을 caller가
-추가해야 한다. `TrustedInternal`도 private transport hint일 뿐 변조 방지를
-제공하지 않는다.
+암호학적 신뢰·무결성 검증이나 untrusted input 안전 보장을 뜻하지 않는다.
+이 adapter의 intended scope는 trusted internal/cache payload 또는 caller가
+outer framing에서 authentication, byte/object/CPU/time/depth budget을 먼저
+적용한 bounded input이다. 16 MiB는 parser 전에 검사하는 payload byte cap일
+뿐 decoded allocation, field amplification, CPU, nesting depth의 hard bound가
+아니다. caller가 이 경계를 보장할 수 없는 hostile input에는 이 API를 직접
+노출하지 않는다.
+
+`prost`의 기본 recursion limit은 유지하고 `no-recursion-limit` feature는
+활성화하지 않는다. #116 adapter는 configurable depth budget을 노출하지
+않으므로 untrusted caller의 outer depth/time/resource enforcement가
+필수다. `TrustedInternal`도 private transport hint일 뿐 변조 방지를
+제공하지 않는다. `prost::DecodeError`의 Display/Debug/source는 URL이나
+입력 조각을 포함할 수 있으므로 adapter는 static `MalformedInput` 또는
+redacted `AdapterFailure`만 반환한다.
 
 특히 Protobuf wire format은 field number와 wire type이 호환되면 서로 다른
 Rust message가 일부 bytes를 성공적으로 읽을 수 있다. 따라서 일반
@@ -282,7 +328,10 @@ namespace를 함께 사용한다.
 - envelope version `1`은 metadata contract version이며 `.proto` schema version과
   동일하지 않다.
 - field 추가는 Protobuf의 unknown-field 규칙과 application schema policy를
-  따른다. required 의미를 새로 만들거나 field number를 재사용하지 않는다.
+  따른다. `prost` 기본 decode는 알 수 없는 field를 skip하고, 이 fixture의
+  re-encode는 unknown field를 보존하지 않는 것으로 고정한다. 따라서 required
+  의미를 새로 만들거나 field number를 재사용하지 않으며, unknown-field
+  preservation이 필요한 rollout은 이번 adapter 밖의 별도 policy로 둔다.
 - incompatible schema, message rename/package 변경, `Name::type_url` 변경은
   새 cache namespace 또는 새 adapter ID를 사용하고 automatic fallback을
   추가하지 않는다.
@@ -296,32 +345,55 @@ namespace를 함께 사용한다.
   message를 같은 `prost::Message` target으로 사용할 수는 있지만 channel,
   service, status, retry lifecycle은 별도 crate/issue 경계다.
 
-### 기존 trait 사용자 migration
+### 기존 trait 사용자와 Protobuf caller
 
-Serde 기반 generic caller가 trait bound를 암묵적으로 사용했다면 자신의 함수
-signature에 필요한 `Serialize`/`DeserializeOwned`를 명시한다. 기존
-Postcard/JSON impl에는 bound가 남으므로 behavior 변화는 없다. Protobuf caller는
-Serde derive 없이 `Message` bound만 제공한다. 이 migration은 public trait
-Rustdoc, compile-fail example, workspace test로 확인한다.
+기존 Serde 기반 generic caller는 migration이 필요 없다. 공통
+`Serializer<T>`/`Deserializer<T>`/`BinarySerializer<T>` 선언과 Postcard/JSON
+behavior를 그대로 유지하므로 trait-implied bound의 source compatibility도
+보존된다. Protobuf caller는 `ProtobufSerializer<T>::serialize_message`/
+`deserialize_message`를 호출하고 `prost::Message`만 제공한다. Any caller는
+여기에 `prost::Name`을 추가한다. 이 경계는 public Rustdoc compile test와
+기존 Serde contract test, Protobuf no-Serde fixture test로 확인한다.
 
 ## representative fixture와 benchmark 경계
 
 ### compatibility fixture
 
-test-only fixture는 generated-style `AccountProfile` message를 사용한다. 최소
-필드는 stable field number를 갖는 scalar, repeated string, nested message와
-optional-like presence를 포함한다. fixture는 다음을 증명한다.
+test-only compatibility fixture는 generated-style `AccountProfile` message와
+#118의 여섯 canonical fixture message를 사용한다. 모든 message는 checked-in
+Rust definition과 `prost::Message` derive로 구성하며 `protoc`/`prost-build`를
+benchmark 실행 경로에 요구하지 않는다. #118 TSV의 canonical payload와
+checksum은 source of truth로 유지하고 다음 매핑을 고정한다.
 
-- `ProtobufSerializer<AccountProfile>`의 typed round-trip;
+| fixture ID | Protobuf message | field/value/presence mapping |
+|---|---|---|
+| `small_nested_dto` | `SmallNestedDto` | `id=42`, `name=cache-entry`, `child.enabled=true`, `child.tags=[cache,v0.5]` |
+| `collection_list` | `CollectionPayload` | `items` repeated 16개; `(id,value)=(0,item-00)`부터 `(15,item-15)`까지 TSV 순서 유지 |
+| `unicode_text_heavy` | `UnicodePayload` | `title=직렬화 기준선 — cache-first`; 동일 paragraph를 index `0..11` prefix와 함께 12개 repeated field에 저장; TSV의 Korean/Japanese/Chinese/emoji/accent 문자 보존 |
+| `numeric_heavy` | `NumericPayload` | `signed=[-1,0,1,-2147483648,2147483647,-9876543210]`, `unsigned=[0,1,127,128,255,256,4294967295,9876543210]`, `ratios=[0.0,0.5,1.0,1.5,10.25,1000.125]` |
+| `optional_null_like` | `OptionalPayload` | `present=present-value`, `absent` omitted, `mixed=[first,None,third,None]`, `nested.enabled=false`, `nested.tags=[]`; absent field는 wire에서 생략 |
+| `medium_cache_payload` | `MediumCachePayload` | `namespace=postcard-v1`, `cache_key=account:42:profile`, `tags=[cache,internal,0.5.0]`, records 128개, `key=field-{index:03}`, `value=value-{index:03}-deterministic-payload`, `version=1` |
+
+각 message의 field number, scalar width, optional/repeated 표현, canonical
+wire bytes와 FNV checksum은 구현 단계에서 `serialization-fixtures.tsv`와
+생성 report에 read-back한다. 이 표에 없는 fixture를 추가하거나 값을 바꿀
+때는 #118 artifact version을 올린다.
+
+fixture는 다음을 증명한다.
+
+- `ProtobufSerializer<AccountProfile>`의 typed round-trip과
+  `serialize_message`/`deserialize_message` 호출;
 - known wire bytes를 decode하고 다시 encode하는 compatibility check;
-- unknown field가 application policy에 따라 보존/무시되는지의 명시적 결정;
+- unknown field가 prost 기본 동작대로 skip되고 re-encode에서 drop되는지의
+  명시적 assertion;
 - `ProtobufAnySerializer<AccountProfile>`의 expected type URL round-trip;
 - 다른 `Name` target에 대한 type URL 거부;
 - gRPC service/client 없이 generated message boundary만 사용한다는 문서.
 
-fixture가 실제 `.proto` code generation을 사용하면 test/build scope에서
-`prost-build`와 `enable_type_names()`을 명시하고, 그렇지 않으면 수동 `Name`
-impl을 fixture에만 둔다. production adapter가 build script나 protoc 설치를
+fixture가 실제 `.proto` code generation을 사용하는 별도 Rustdoc test가 있으면
+test/build scope에서 `prost-build`와 `enable_type_names()`을 명시한다. 기본
+fixture와 benchmark는 checked-in derive definition 또는 명시적 `Name` impl로
+결정성을 보장한다. production adapter가 build script나 protoc 설치를
 요구해서는 안 된다.
 
 ### #118 benchmark
@@ -334,20 +406,48 @@ artifact를 만든다.
 - `docs/benchmark/serialization-0.5.2-rust.md`
 - `docs/benchmark/raw/serialization-0.5.2-rust.txt`
 
-동일 fixture ID, payload provenance, iteration policy와 CSV schema에서
-`postcard`, `serde_json`, `prost` 행을 비교한다. 각 adapter의 encode/decode
-bytes, total ns, ns/op, throughput, allocation instrumentation 여부와 timing
-provenance를 함께 기록한다. 0.5.0 Postcard 결과를 새 실행으로 덮어쓰거나
-서로 다른 fixture를 “동일 조건”으로 부르지 않는다.
+동일 fixture ID, 위 매핑의 message/value/presence, payload provenance,
+iteration policy와 CSV schema에서 `postcard`, `serde_json`, `prost` 행을
+비교한다. 각 adapter의 encode/decode bytes, total ns, ns/op, throughput,
+allocation instrumentation 여부와 timing provenance를 함께 기록한다.
+`prost-any`는 inner/outer envelope와 type URL allocation 비용이 추가되므로
+기본 comparable table에서 제외하고, 필요할 때만 별도 diagnostic section에
+측정한다. 0.5.0 Postcard 결과를 새 실행으로 덮어쓰거나 서로 다른 fixture를
+“동일 조건”으로 부르지 않는다.
+
+adapter benchmark는 metadata envelope 생성·검증 비용을 포함한다. raw
+`prost::Message::encode_to_vec`/`decode`만의 comparator는 이번 issue 범위가
+아니다. 성능 결론은 현재 small/medium 여섯 fixture matrix에만 한정하며
+16 MiB boundary는 negative policy test로만 기록한다. allocation
+instrumentation이 없으면 CSV와 report에 `allocations-not-instrumented`를
+그대로 남긴다.
 
 setup-cost 표는 production latency와 분리해 다음을 기록한다.
 
-- feature 조합별 `cargo build --workspace --locked` 또는 focused build 명령;
+- feature 조합별 clean target의 `cargo build --workspace --release --locked`
+  또는 focused build 명령;
 - `cargo tree`에서 새 normal dependency와 optional edge;
-- cold/warm build wall time, Rust/Cargo/toolchain 정보;
-- `prost`/`prost-types`의 codegen 또는 runtime surface가 benchmark binary에
-  포함되는지;
+- cold build 3회와 warm build 3회를 각각 clean target reset 규칙과 함께
+  관측하고 median 및 raw 값을 기록한다. `--release`, focused package,
+  Rust/Cargo/toolchain, platform/CPU를 report에 고정한다;
+- benchmark binary가 checked-in derive fixture를 사용하고 `prost` runtime만
+  포함한다는 provenance를 기록한다. `prost-build`/protoc는 기본 benchmark에
+  포함하지 않는다;
 - allocation measurement를 하지 않았으면 그 사실.
+
+재현 명령은 다음 계약을 따른다. cold 관측은 각 반복마다 새로운 bounded
+`CARGO_TARGET_DIR=target/issue-116-bench-cold-N`을 사용하고, warm 관측은
+동일 target directory에서 같은 명령을 두 번째 실행한다.
+
+```text
+CARGO_TARGET_DIR=target/issue-116-bench-cold-1 cargo build -p serialization-benchmark --release --locked
+CARGO_TARGET_DIR=target/issue-116-bench-warm cargo build -p serialization-benchmark --release --locked
+cargo tree -p serialization-benchmark --all-features
+```
+
+실제 benchmark 실행은 기존 harness command와 `serialization-0.5.2-*`
+artifact 경로를 사용하며, 각 cold/warm 관측의 raw wall time과 median을
+report에 함께 기록한다.
 
 이는 dependency 선택 비용을 추적하는 운영 지표이며 wire throughput의 대체
 값이 아니다.
@@ -357,9 +457,9 @@ setup-cost 표는 production latency와 분리해 다음을 기록한다.
 | failure mode | 감지 시점 | 안전한 결과 | caller 대응 |
 | --- | --- | --- | --- |
 | protobuf metadata를 Postcard adapter에 전달 | decode 전 metadata validation | `AdapterIdMismatch`/`FormatMismatch`, payload-free | cache miss 또는 namespace 오류 수정 |
-| truncated/oversized untrusted bytes | size validation 또는 `Message::decode` | `PayloadSizeLimitExceeded`/`MalformedInput` | drop, metric, bounded rebuild; raw bytes log 금지 |
+| structurally truncated/oversized bytes | size validation 또는 `Message::decode` | `PayloadSizeLimitExceeded`/`MalformedInput` | trusted/internal cache miss 또는 caller-bounded drop/rebuild; raw bytes log 금지 |
 | wire-compatible wrong target | parser 성공 가능 | 일반 mode는 성공을 identity 증명으로 해석하지 않음 | schema fingerprint/namespace 또는 Any mode 사용 |
-| Any type URL mismatch | `Any::to_msg` | typed malformed/adapter error | 해당 namespace를 miss 처리하고 writer/reader 배포 정렬 |
+| Any exact type URL mismatch | exact URL check before `Any::to_msg` | static `MalformedInput` (`protobuf Any type URL mismatch`) | 해당 namespace를 miss 처리하고 writer/reader 배포 정렬 |
 | schema/package rename으로 URL 변경 | compatibility test 또는 rollout | automatic fallback 없음 | 새 namespace와 명시적 migration |
 | `prost-build`/protoc 환경 불일치 | fixture build/CI | production crate는 영향 없음; fixture job 실패 | pinned toolchain 또는 pre-generated fixture 사용 |
 
@@ -380,17 +480,19 @@ setup-cost 표는 production latency와 분리해 다음을 기록한다.
 
 - [ ] typed message encode/decode round-trip이 representative fixture와 Rustdoc
   example에서 통과한다.
-- [ ] corrupted, truncated, oversized, wrong metadata input이 typed,
+- [ ] corrupted, structurally truncated, oversized, wrong metadata input이 typed,
   payload-free error로 구분된다. wrong-target fixture는 incompatible wire
   target 또는 Any type URL mismatch를 사용하고, wire-compatible한 다른
   message는 정적으로 판별할 수 없다는 제한을 별도 assertion으로 고정한다.
+  Any mismatch는 항상 static `MalformedInput`이며 error Display/Debug/source에
+  payload·URL·field snippet이 없다.
 - [ ] 일반 mode는 caller-supplied static target만 사용하고 dynamic registry나
   payload-selected type loading을 제공하지 않는다.
 - [ ] `protobuf-any`를 끄면 Any API와 `prost-types`가 compile surface에
   나타나지 않는다.
 - [ ] Any mode는 `Name`/type URL mismatch를 거부하고 known target만 decode한다.
-- [ ] 기존 Postcard/JSON contract test와 format-neutral trait migration test가
-  통과한다.
+- [ ] 기존 Postcard/JSON contract test와 trait source-compatibility test가
+  통과하고, Protobuf adapter method는 Serde derive 없이 compile된다.
 - [ ] root facade feature, focused crate feature, README/Rustdoc feature naming이
   일치한다.
 - [ ] 0.5.0 benchmark baseline을 보존하고 0.5.2 binary/JSON/Protobuf 비교와
@@ -401,13 +503,12 @@ setup-cost 표는 production latency와 분리해 다음을 기록한다.
 ## DoD 초안
 
 1. `prost`/`prost-types` optional dependency와 root facade feature가 additive로
-   연결된다.
-2. format-neutral serialization traits와 기존 Serde adapter의 bound가
-   문서·테스트와 함께 정리된다.
-3. `ProtobufSerializer<T>`와 opt-in `ProtobufAnySerializer<T>`가 metadata 선검증,
-   typed decode, payload-free error를 구현한다.
-4. representative compatibility fixture, negative/security tests,
-   compile-fail/Rustdoc example이 추가된다.
+   연결되고 기존 공통 trait contract는 변하지 않는다.
+2. `ProtobufSerializer<T>`와 opt-in `ProtobufAnySerializer<T>`가
+   adapter-specific method로 metadata 선검증, typed decode, payload-free error를
+   구현한다.
+3. representative six-fixture compatibility mapping, negative/security tests,
+   compile-ready Rustdoc example이 추가된다.
 5. README, crate docs, `WIP.md`, CHANGELOG가 한국어 public contract를
    반영하고 gRPC/non-goals를 분리한다.
 6. #118 benchmark artifact와 setup-cost evidence가 0.5.0 baseline을 보존한 채
@@ -430,12 +531,13 @@ type URL 또는 payload field로 registry를 조회하면 static target decode�
 Issue #116의 보안 목표를 약화한다. registry lifecycle, allowlist, plugin code와
 unknown type 처리까지 별도 제품 범위가 되므로 채택하지 않는다.
 
-### 기존 Serde bound 유지와 Protobuf 전용 trait 복제
+### 기존 Serde bound 유지와 adapter-specific method
 
-`ProtobufSerializer<T>`만을 위한 별도 trait를 만들면 common metadata/error는
-공유해도 `BinarySerializer`/test support/Rustdoc 사용법이 둘로 갈라진다.
-기존 trait 선언의 Serde bound를 제거하고 adapter impl에 bound를 내리는 편이
-호출자에게 additive하며, 변경 폭은 contract test와 migration note로 통제한다.
+공통 trait의 Serde bound를 제거하면 generic caller의 source compatibility가
+깨진다. 0.5.2에서는 기존 trait를 유지하고 Protobuf adapter-specific method를
+통해 common metadata/error를 공유한다. `BinarySerializer`/test support와
+Rustdoc 호출법이 둘로 나뉘는 비용은 의도적인 semver 안전장치이며, 향후
+format-neutral message trait는 별도 설계로 분리한다.
 
 ### gRPC/tonic을 dependency로 포함
 
@@ -450,10 +552,11 @@ retry, status, generated service lifecycle을 함께 묶으면 dependency와 운
 | SPW-01 문제·사용자·범위가 명확함 | 완료 | Issue #116 목표/비목표와 acceptance criteria |
 | SPW-02 저장소 기준선과 source ledger가 있음 | 완료 | 현재 trait/config/error와 live issue/registry/prost source |
 | SPW-03 선택지·trade-off·거부안이 있음 | 완료 | 후보 비교와 3개 이상의 rejected alternatives |
-| SPW-04 API·보안·호환성·실패 모드가 실행 가능함 | 완료 | feature layout, static/Any 경계, failure table, migration |
-| SPW-05 테스트·benchmark·DoD가 검증 가능함 | 완료 | command matrix, fixture, #118 artifacts, workflow gate |
+| SPW-04 API·보안·호환성·실패 모드가 실행 가능함 | 수리 반영·재검토 대기 | 기존 trait 보존, adapter-specific API, bounded trust contract, exact Any error |
+| SPW-05 테스트·benchmark·DoD가 검증 가능함 | 수리 반영·재검토 대기 | six-fixture mapping, cold/warm commands, error redaction, #118 artifacts |
 
-이 문서는 사용자 검토 및 2-R 결과 전에는 최종 승인 문서로 간주하지 않는다.
-2-R에서 trait 완화의 semver 영향, `prost` feature/derive dependency, Any error
-mapping, benchmark setup-cost 재현성을 우선 검증한다.
+이 문서는 수정된 영향 관점 2-R 결과와 exact-head read-back 전에는 최종 승인
+문서로 간주하지 않는다. 재검토에서는 기존 trait source compatibility,
+`prost` feature/derive dependency, Any exact URL/error mapping, bounded trust
+contract, six-fixture benchmark setup-cost 재현성을 우선 검증한다.
 

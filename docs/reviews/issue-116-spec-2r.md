@@ -9,7 +9,7 @@ quarantine 보존)
 복구 receipt run: `20261213T091603Z-82380f2b`
 복구 receipt 현재 checksum: `b865cf037c2fe2553471b39e36a75a53051442b143c672b94aa95b5f1c8a0fe8`
 
-## 통합 verdict
+## 초기 통합 verdict
 
 **BLOCKED / P0=0, P1=3, P2=14, P3=0**
 
@@ -25,8 +25,22 @@ P1 차단이 남아 있어 Step 2-R PASS, Step 3 계획 착수, 구현 착수로
    대응되는지 고정되지 않아 동일 조건 benchmark를 재현할 수 없다.
 
 이 통합 보고서는 발견사항과 수리 요구를 기록하는 단계이며, 승인된 설계 문서를
-아직 수정하지 않는다. P1 수리안은 public API boundary, 신뢰 경계, benchmark
-fixture 계약을 바꾸므로 사용자 재승인이 필요하다.
+수정하기 전의 결과다. P1 수리안은 public API boundary, 신뢰 경계, benchmark
+fixture 계약을 바꾸므로 사용자 재승인을 요구했고, 사용자가 승인했다.
+
+## 승인된 수리 적용 상태
+
+사용자 재승인 후 다음 수리를 spec에 적용했다. 현재는 문서 diff에 대한
+재검토 전이므로 최종 Step 2-R PASS로 간주하지 않는다.
+
+| finding | 적용 내용 | 확인할 영향 lane |
+|---|---|---|
+| API-01 | 기존 Serde trait contract를 유지하고 `serialize_message`/`deserialize_message` adapter-specific inherent method로 경계를 고정 | API, User |
+| SEC-01 | 16 MiB를 pre-parser byte cap으로 한정하고 trusted/internal 또는 caller-bounded input, prost 기본 recursion limit, outer resource budget을 명시 | Security |
+| PERF-01 | #118 여섯 fixture의 message/value/presence 매핑과 checked-in derive provenance를 고정 | Performance |
+| STAB/SEC/USER/OPS P2 | 구조적 truncation, unknown-field drop, exact Any URL/static error, Rustdoc setup, cold/warm command, rollout/artifact task를 명시 | Stability, Security, User, Performance, Ops |
+
+현재 상태: **P1 수리 적용 / 영향 lane 재검토 대기**.
 
 ## 관점별 결과
 
