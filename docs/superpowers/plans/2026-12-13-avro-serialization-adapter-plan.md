@@ -64,9 +64,10 @@ identifier, URL, version token은 그대로 보존한다. #119–#123은 이슈�
 
 - [x] `cargo fmt --all --check`
 - [x] focused tests, workspace tests, clippy, rustdoc, benchmark smoke
-- [ ] Step 6-R local/native 7-Tier review; native host가 차단되면 inline
-      fallback과 실패 receipt를 보존
-- [ ] code-reviewer/verifier lane 결과를 확인하고 P0=0/P1=0 고정
+- [x] Step 6-R local/native 7-Tier review; native host 차단 receipt를 보존하고
+      main-session inline fallback report를 작성
+- [x] code-reviewer/verifier native lane은 BLOCKED로 기록하고 inline verdict에서
+      P0=0/P1=0을 fresh evidence로 고정
 - [ ] Korean PR body에 `## DoD Status`와 receipt/evidence를 포함해 develop PR 생성
 - [ ] PR exact head, CI, reviews, threads, mergeability를 재검증하고 Step 7-R
       실행

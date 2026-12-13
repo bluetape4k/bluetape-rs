@@ -207,8 +207,10 @@ GitHub Release, crates.io publication을 각각 read-back한다.
 - [x] `Null`과 `Deflate` codec round-trip이 통과한다.
 - [x] 기존 Postcard/JSON/Protobuf test와 workspace quality gate가 통과한다.
 - [x] benchmark/report와 setup/schema-cost 근거가 기존 baseline과 분리된다.
-- [ ] Step 6-R/7-R에서 P0=0, P1=0이며 exact-head CI/review/thread evidence가
-      남는다.
+- [x] Step 6-R에서 native lane blocker provenance와 inline 7-Tier verdict를
+      남기고 P0=0, P1=0을 확인한다.
+- [ ] Step 7-R에서 PR exact-head CI/review/thread evidence와 P0=0, P1=0을
+      확인한다.
 - [ ] issue #117과 milestone `0.5.3`은 release read-back 뒤에만 닫는다.
 
 ## SPW writer DoD

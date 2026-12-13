@@ -1,0 +1,31 @@
+# Serialization benchmark raw run
+repository_commit: 91ce3033680a08b7a78193b556fd59a19d06b400
+rustc: rustc 1.100.0 (0ef1bc386 2026-11-09) | binary: rustc | commit-hash: 0ef1bc386059596dada8fb65b50425aab2ea637a | commit-date: 2026-11-09 | host: aarch64-apple-darwin | release: 1.100.0 | LLVM version: 23.1.5
+cargo: cargo 1.100.0 (3acc79c0c 2026-11-05)
+platform: macos-aarch64
+cpu_model: Apple M4 Pro
+timestamp_unix: 1797175287
+command: cargo run -p serialization-benchmark --release --locked --no-default-features --features avro -- --output docs/benchmark/serialization-0.5.3-rust.csv --report docs/benchmark/serialization-0.5.3-rust.md --raw-output docs/benchmark/raw/serialization-0.5.3-rust.txt
+fixture_manifest: docs/benchmark/serialization-fixtures-manifest.csv
+fixture_manifest_version: serialization-0.5.0-v1
+canonical_fixture_source: docs/benchmark/serialization-fixtures.tsv
+allocation_note: allocations-not-instrumented
+timing_provenance: rust-instant-loop
+output: docs/benchmark/serialization-0.5.3-rust.csv
+report: docs/benchmark/serialization-0.5.3-rust.md
+raw_output: docs/benchmark/raw/serialization-0.5.3-rust.txt
+
+## CSV
+ecosystem,format,adapter,fixture_id,fixture_kind,fixture_size,direction,encoded_bytes,iterations,total_ns,ns_op,throughput_mib_s,allocation_note,timing_provenance
+bluetape-rs,avro,apache_avro,small_nested_dto,nested_dto,small,encode,376,500,905167,1810.3,198.07,allocations-not-instrumented,rust-instant-loop
+bluetape-rs,avro,apache_avro,small_nested_dto,nested_dto,small,decode,376,500,4856834,9713.7,36.92,allocations-not-instrumented,rust-instant-loop
+bluetape-rs,avro,apache_avro,collection_list,collection,small,encode,435,500,1228375,2456.8,168.86,allocations-not-instrumented,rust-instant-loop
+bluetape-rs,avro,apache_avro,collection_list,collection,small,decode,435,500,5544209,11088.4,37.41,allocations-not-instrumented,rust-instant-loop
+bluetape-rs,avro,apache_avro,unicode_text_heavy,unicode_text,medium,encode,1603,80,155167,1939.6,788.18,allocations-not-instrumented,rust-instant-loop
+bluetape-rs,avro,apache_avro,unicode_text_heavy,unicode_text,medium,decode,1603,80,534709,6683.9,228.72,allocations-not-instrumented,rust-instant-loop
+bluetape-rs,avro,apache_avro,numeric_heavy,numeric,medium,encode,390,80,161000,2012.5,184.81,allocations-not-instrumented,rust-instant-loop
+bluetape-rs,avro,apache_avro,numeric_heavy,numeric,medium,decode,390,80,535791,6697.4,55.53,allocations-not-instrumented,rust-instant-loop
+bluetape-rs,avro,apache_avro,optional_null_like,optional,small,encode,497,500,1128708,2257.4,209.96,allocations-not-instrumented,rust-instant-loop
+bluetape-rs,avro,apache_avro,optional_null_like,optional,small,decode,497,500,6228333,12456.7,38.05,allocations-not-instrumented,rust-instant-loop
+bluetape-rs,avro,apache_avro,medium_cache_payload,cache_payload,medium,encode,6017,80,875041,10938.0,524.62,allocations-not-instrumented,rust-instant-loop
+bluetape-rs,avro,apache_avro,medium_cache_payload,cache_payload,medium,decode,6017,80,3807958,47599.5,120.55,allocations-not-instrumented,rust-instant-loop
