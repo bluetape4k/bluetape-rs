@@ -1,0 +1,111 @@
+# Issue #116 설계 Step 2-R 통합 리뷰
+
+검토일: 2026-12-13  
+검토 대상: `docs/superpowers/specs/2026-12-13-protobuf-serialization-adapter-design.md`  
+검토 기준 head: `128f329fcb717105de7e72840c7edf1783256176`  
+Receipt run: `20261213T041209Z-f32a5137`  
+현재 receipt checksum: `ab68d232e9f1b39eb8561a8bd4db0370d63a6f5f78dafe00c47b3173c3fdc62e`
+
+## 통합 verdict
+
+**BLOCKED / P0=0, P1=3, P2=14, P3=0**
+
+여섯 관점 검토는 모두 수행되었고 Ops 관점은 workflow가 정한 inline fallback으로
+대체되어 exact-head tracked report를 남겼다. 그러나 현재 설계에는 다음 세 가지
+P1 차단이 남아 있어 Step 2-R PASS, Step 3 계획 착수, 구현 착수로 진행할 수 없다.
+
+1. 기존 공통 Serde trait bound 제거가 generic caller의 source compatibility를
+   깨뜨리는데 문서가 이를 additive 변경으로 분류한다.
+2. 16 MiB byte cap만으로 decoded allocation/CPU/depth가 제한된다고 오해할 수
+   있어 untrusted input 경계와 resource contract를 명시해야 한다.
+3. #118의 여섯 canonical fixture가 Protobuf message/schema/value로 어떻게
+   대응되는지 고정되지 않아 동일 조건 benchmark를 재현할 수 없다.
+
+이 통합 보고서는 발견사항과 수리 요구를 기록하는 단계이며, 승인된 설계 문서를
+아직 수정하지 않는다. P1 수리안은 public API boundary, 신뢰 경계, benchmark
+fixture 계약을 바꾸므로 사용자 재승인이 필요하다.
+
+## 관점별 결과
+
+| 관점 | receipt 상태 | 결과 | 근거 |
+|---|---|---|---|
+| Stability | completed | P0=0, P1=0, P2=2 | `issue-116-2r-stability-result.json`; truncation 경계와 unknown-field 정책 명시 요구 |
+| Security | completed | P0=0, P1=1, P2=2 | `issue-116-2r-security-result.json`; hostile resource 경계, Any URL exactness, 오류 redaction |
+| Performance | completed | P0=0, P1=1, P2=4 | `issue-116-2r-performance-result.json`; 여섯 fixture 매핑과 setup/Any/claims 재현성 |
+| Developer/API | completed | P0=0, P1=1 | `issue-116-2r-api-result.json`; 공통 trait bound 제거의 source compatibility |
+| User/Caller | completed | P0=0, P1=1, P2=3 | `issue-116-2r-user-result.json`; migration, setup example, Any error, depth contract |
+| Ops | inline fallback resolved | P0=0, P1=0, P2=3 | `docs/reviews/issue-116-spec-2r-ops-inline.md`; receipt sequence 40→41 |
+
+독립 lane의 모든 결과가 receipt에 연결되어 있다. Ops reviewer는 bounded probe
+후 응답하지 않아 lane failure와 interrupt를 기록했으며, workflow의 inline
+fallback으로 report를 검토·커밋하고 lane을 resolve했다. 이는 독립 reviewer가
+응답했다는 의미가 아니다.
+
+## 정규화된 findings
+
+| ID | 우선순위 | 증거 범위 | 필수 수리 | 재검토 |
+|---|---|---|---|---|
+| API-01 | P1 | spec §`공통 trait contract 확장`, §`기존 trait 사용자 migration`, §`거부한 대안` | `Serializer<T>`/`Deserializer<T>`/`BinarySerializer<T>`의 Serde super-bound를 제거하면 기존 generic caller가 trait-implied bound에 의존하던 source compatibility가 깨진다. 0.5.2 범위에서는 기존 trait를 유지하고 Protobuf 전용 adapter API/trait 경계를 추가하거나, source break와 semver·migration 정책을 명시적으로 승인해야 한다. 현재 “additive” 주장은 철회한다. | API + User + main integration |
+| SEC-01 | P1 | spec §`ProtobufSerializer<T>`, §`오류와 신뢰 경계`, §`failure mode` | 16 MiB는 parser 전 byte cap일 뿐 decoded allocation, CPU, field amplification, nesting depth의 hard bound가 아니다. API를 trusted/internal 또는 caller-managed bounded framing으로 명시하고 safe-default처럼 읽히는 표현을 제거한다. `prost` default recursion limit을 유지하고 `no-recursion-limit`을 켜지 않으며, adapter가 depth budget을 제공하지 않는다는 사실과 caller의 outer auth/size/time/depth budget 책임을 적는다. | Security + main integration, 이후 executor/verifier |
+| PERF-01 | P1 | spec §`#118 benchmark`, §`compatibility fixture`; issue #118 six fixture IDs | 한 개 `AccountProfile` fixture만으로 six-row comparison을 설명할 수 없다. 여섯 canonical fixture 각각에 message type, field presence, deterministic values, wire/checksum provenance를 고정하고, manual checked-in generated-style fixture인지 codegen인지 명시한다. 그렇지 않으면 benchmark claim을 AccountProfile 단일 fixture로 축소한다. | Performance + main integration, 이후 executor/verifier |
+| STAB-01 | P2 | spec 목표/acceptance 및 §`compatibility fixture` | “truncated”를 unfinished varint/length-delimited 구조적 불완전 입력으로 좁힌다. field-boundary prefix와 omitted optional/default field는 유효할 수 있음을 테스트로 고정한다. | Stability |
+| STAB-02 | P2 | spec §`호환성, schema 변경, 롤백` 및 fixture | prost 기본 unknown-field 동작(읽을 때 skip, re-encode 시 보존하지 않음)을 명시하고 fixture assertion과 rollout 결과를 고정한다. unknown preservation을 application policy라는 말만으로 남기지 않는다. | Stability |
+| SEC-02 | P2 | `prost_types::Any::to_msg`/`TypeUrl` source | `to_msg`가 scheme/authority가 아닌 fully-qualified name만 비교할 수 있음을 문서화하거나, decode 전에 `any.type_url == T::type_url()` exact allowlist를 적용한다. | Security |
+| SEC-03 | P2 | `prost::DecodeError` Display/Debug/source | raw `DecodeError`를 그대로 source chain에 노출하지 말고 static `MalformedInput` 또는 URL/입력값을 제거한 redacted adapter failure로 매핑한다. Display/Debug/source에 payload·URL이 없는 테스트를 추가한다. | Security |
+| PERF-02 | P2 | spec §`#118 benchmark`, Any API | `prost-any`의 inner/outer encode/decode와 URL allocation 비용은 기본 비교표에서 제외한다고 명시하거나 별도 diagnostic row로 기록한다. 일반 Protobuf와 Any를 같은 비용으로 해석하지 않는다. | Performance |
+| PERF-03 | P2 | spec §`encode/decode`, benchmark | adapter benchmark가 metadata envelope 검증·생성 비용을 포함한다는 의도를 명시한다. raw `Message::decode` comparator는 이번 issue 범위 밖으로 고정한다. | Performance |
+| PERF-04 | P2 | spec setup-cost 항목 | cold/warm의 clean target reset, `--release`, focused package, 3 cold+3 warm 관측과 median/raw aggregation, toolchain/platform/CPU, codegen/manual provenance를 명령과 함께 고정한다. | Performance + Ops |
+| PERF-05 | P2 | issue #118 largest fixture 및 allocation 항목 | 현재 matrix가 small/medium payload에 한정됨을 명시하고 16 MiB는 negative policy test로만 사용한다. allocation instrumentation 부재를 결과에 기록한다. | Performance |
+| USER-01 | P2 | spec §`feature와 dependency layout`, §`ProtobufAnySerializer<T>` | direct `prost` dependency와 `#[derive(prost::Message)]` 예제를 compile-ready로 추가하고, Any는 `enable_type_names()` 또는 manual `prost::Name` 경로를 보여준다. | User |
+| USER-02 | P2 | spec 오류 표와 Any decode | Any URL mismatch의 error category를 하나로 고정한다. 권장값은 payload-free `SerializationError::MalformedInput`과 static reason `protobuf Any type URL mismatch`다. “MalformedInput 또는 adapter failure” 양자택일 표현을 제거한다. | User + Security |
+| USER-03 | P2 | spec §`오류와 신뢰 경계` | `prost` default recursion behavior와 `no-recursion-limit` 비활성 상태, adapter에 configurable depth budget이 없다는 점, caller outer enforcement 책임을 명시한다. | User + Security |
+| OPS-01 | P2 | Ops inline §`#118 benchmark`, §`DoD` | Step 3 계획에 artifact owner, source commit, checksum read-back과 commit 여부를 exact task로 고정한다. | Ops |
+| OPS-02 | P2 | Ops inline §`호환성, schema 변경, 롤백` | writer 전환 → 검증된 reader 전환 → cache miss/rebuild → rollback trigger 순서를 운영 절차로 명시한다. | Ops |
+| OPS-03 | P2 | Ops inline §`DoD`, repository docs policy | README/README.ko.md/crate README/Rustdoc/WIP/CHANGELOG의 변경 여부를 파일 단위 task로 연결하고 `git diff --check`와 reader-facing parity를 검증한다. | Ops |
+
+## 승인 전 수리 방향
+
+현재 0.5.2 안정 릴리스 라인에서 가장 보수적인 선택은 기존 공통 trait의
+Serde 계약을 유지하는 것이다. 그러면 기존 generic caller의 source break를
+피하면서 Protobuf는 `prost::Message` 전용 adapter method 또는 별도
+message-specific trait 경계를 통해 제공할 수 있다. 이 선택은 기존
+`BinarySerializer<T>` blanket이 Protobuf까지 자동 확장되지 않는다는 점을
+문서화하고, `SerializedPayload`, metadata policy, error contract는 그대로
+공유하는 방식이다.
+
+대안은 공통 trait bound 완화를 실제 source break로 분류하고 major-version
+또는 별도 migration release로 미루는 것이다. 어느 쪽도 현재 승인된 문서의
+“additive contract 확장”과 같지 않으므로 사용자 선택 없이 spec을 수정하지
+않는다.
+
+## SPW self-check
+
+| SPW gate | 통합 상태 | evidence |
+|---|---|---|
+| SPW-01 문제·사용자·범위 | 완료 | 승인된 spec §`문제와 목표`, Issue #116 |
+| SPW-02 기준선·source ledger | 완료 | 승인된 spec §`저장소 기준선과 조사 근거`, live issue/registry/prost source |
+| SPW-03 선택지·trade-off·거부안 | 완료 | 승인된 spec §`후보 비교`, §`거부한 대안`; API-01이 기존 거부안 재검토를 요구 |
+| SPW-04 API·보안·호환성·실패 | 보류 | SEC-01/API-01 P1이 public contract와 trust boundary를 아직 확정하지 않음 |
+| SPW-05 테스트·benchmark·DoD | 보류 | PERF-01 P1과 benchmark setup/fixture provenance 수리 전에는 재현성 입증 불가 |
+
+## Receipt evidence
+
+- 모든 review lane은 sequence 12–45 범위에서 생성·startup·probe recovery·완료가
+  기록되었다.
+- Ops lane은 sequence 39 `agent_interrupted`, sequence 40 `lane_failed`,
+  sequence 41 `candidate_validated`/inline resolve로 recovery provenance를
+  남겼다. inline report digest는
+  `02319120565e8d68a8671b74577c68e1de8cbc7125ead9310743e3291b6b935b`다.
+- API/User lane은 sequence 44/45에서 각각 P1 compatibility verdict와 함께
+  완료되었다.
+- main-integration lane은 sequence 46 `lane_started`, sequence 47
+  `startup_ack` 후 현재 `running`이다.
+
+## 다음 gate
+
+사용자가 위 수리 방향 중 호환성 경계를 승인하면 main integration lane에서
+spec을 수정하고, 수정된 head로 API/User/Security/Performance/Stability의
+영향 lane을 재실행한다. 그 결과 P0=0/P1=0, SPW-04/05 완료, exact-head
+read-back을 확인한 뒤에만 `integrated-2r` check와 main lane completion을
+기록한다. 그 전까지 Step 3 계획, 구현, PR, merge, release 작업은 시작하지
+않는다.
