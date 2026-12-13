@@ -2,12 +2,12 @@
 
 검토일: 2026-12-13  
 검토 대상: `docs/superpowers/specs/2026-12-13-protobuf-serialization-adapter-design.md`  
-검토 기준 head: `037e6c926f8029a232858460aaf5d0926487e17a`
+검토 기준 head: `d01ce5df9f02dfc4629a1c41602a3b40c2fa8f83`
 원본 receipt run: `20261213T041209Z-f32a5137` (sequence 4 contract mismatch로
 quarantine 보존)
 
 복구 receipt run: `20261213T091603Z-82380f2b`
-복구 receipt 현재 checksum: `18a6069bd62195bc6d9a8052f60fb831f4ebcd6eac7ca0e7a5a11ddf9fe4bce5`
+복구 receipt pre-integration checksum: `18a6069bd62195bc6d9a8052f60fb831f4ebcd6eac7ca0e7a5a11ddf9fe4bce5`
 
 ## 초기 통합 verdict
 
