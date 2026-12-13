@@ -88,7 +88,7 @@ node /Users/debop/.codex/skills/bluetape-writer/scripts/audit-korean-terms.mjs R
 - changed Korean files terminology audit: PASS, findings=0
 - locale/API token parity와 stale Protobuf scope 검색: PASS; historical
   roadmap 문장은 현재 상태를 구분하도록 보정했다.
-- 남은 gap: workspace 전체 test/Clippy/Rustdoc은 Task 8에서 실행하고,
-  PR/CI/merge evidence는 아직 생성하지 않는다.
+- workspace 전체 test/Clippy/Rustdoc과 focused feature-off/graph read-back도
+  Task 8에서 PASS를 확인했다. PR/CI/merge evidence는 아직 생성하지 않는다.
 
 최종 writer verdict: **PASS — SPW-01~SPW-05 완료, P0=0, P1=0**

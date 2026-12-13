@@ -40,14 +40,21 @@
 
 ### 검증
 
-- Focused core/Any adapter와 root facade test, feature-off compile probe,
-  benchmark fixture mapping 및 selected-feature test를 실행했습니다.
+- `cargo fmt --all -- --check`, focused core/Any adapter와 root facade test,
+  focused/root Rustdoc doctest, `cargo check` no-feature graph와 feature-off
+  compile probe를 실행했습니다.
+- `cargo test --workspace --all-features --locked`,
+  `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`,
+  `cargo doc --workspace --all-features --no-deps --locked`,
+  `git diff --check`를 실행해 전체 workspace 증거를 새로 확인했습니다.
+- `cargo tree`로 no-feature graph에는 production `prost`가 없고, `protobuf`에는
+  `prost`, `protobuf-any`에는 `prost-types`가 추가되는 것을 확인했습니다.
+- Benchmark fixture mapping 및 selected-feature test를 실행했습니다.
 - Benchmark provenance는 source commit `c6c9f4c901a92089c473e692369f1f3e999191d7`,
   checked-in fixture/checksum manifest, exact feature command, cold/warm setup
   observation을 기록합니다. Local output은 비교 baseline이며 성능 우위나
   cross-language compatibility를 증명하지 않습니다.
-- 전체 workspace test, clippy, Rustdoc과 문서 terminology audit은 최종
-  implementation verification에서 다시 실행합니다.
+- 문서 terminology audit은 6개 Korean file에서 `findings=0`으로 통과했습니다.
 
 ## [v0.5.1] - 2026-12-12
 
