@@ -2,9 +2,79 @@
 
 이 프로젝트의 주요 변경 사항을 이 파일에 기록합니다.
 
-## 미공개
+## [v0.5.3] - 2026-12-14
 
-현재 미공개 변경 사항이 없습니다.
+이번 cumulative workspace release는 `0.5.0` binary/Postcard, `0.5.1` JSON,
+`0.5.2` Protobuf, `0.5.3` Avro serialization line을 함께 배포합니다.
+
+### 추가
+
+- Issue #117의 `bluetape-rs-serialization`에 opt-in `avro` feature를
+  추가하고, root facade에 `serialization-avro`를 연결했습니다.
+- `AvroSerializer<Writer, Reader>`는 caller가 제공한 writer/reader schema를
+  고정하고 Avro Object Container File header, schema compatibility,
+  `null`/`deflate` codec, payload-free typed error를 사용합니다. Schema
+  registry, dynamic type discovery, automatic fallback은 범위에 포함하지
+  않습니다.
+- 기존 six-fixture manifest를 재사용한 Avro benchmark CSV/Markdown/raw
+  artifact와 schema/setup cost 관측을 추가했습니다. `0.5.0` baseline과
+  cross-repository `0.5.5` 작업 범위는 변경하지 않았습니다.
+- Issue #116의 `bluetape-rs-serialization`에 opt-in `protobuf`와
+  `protobuf-any` feature를 추가하고, root facade에
+  `serialization-protobuf`와 `serialization-protobuf-any`를 연결했습니다.
+- `prost::Message` target을 compile-time에 고정하는 `ProtobufSerializer<T>`와
+  exact `prost::Name::type_url()`을 검사하는 `ProtobufAnySerializer<T>`를
+  추가했습니다. 두 adapter 모두 canonical metadata, metadata 선검증,
+  payload-free malformed-input error, 16 MiB pre-parser byte cap을 사용합니다.
+- checked-in six-fixture Protobuf mapping과 checksum을 사용하는
+  `serialization-benchmark` cross-format harness, CSV/Markdown/raw 결과와
+  provenance를 추가했습니다. `0.5.0` baseline fixture와 report는 변경하지
+  않았습니다.
+
+### 변경
+
+- 모든 publish 대상 crate와 `publish = false` benchmark package metadata를
+  workspace release version `0.5.3`으로 정렬했습니다.
+- 영문/한국어 root README, serialization crate README, root facade Rustdoc,
+  benchmark README와 `WIP.md`에 Avro feature mapping, schema evolution,
+  codec 범위, caller-owned namespace/rollback 정책을 동기화했습니다.
+- 영문/한국어 root README, serialization crate README, root facade Rustdoc,
+  crate module Rustdoc, `WIP.md`에 Protobuf feature mapping, usage example,
+  `protobuf-v1-*`/`protobuf-any-v1-*` namespace, rollout 순서, cache miss,
+  rollback, telemetry 제한을 동기화했습니다.
+- `google.protobuf.Any`는 일반 Protobuf와 wire shape가 다르므로 비교 가능한
+  benchmark 표에서 제외하고, gRPC/tonic, dynamic registry, Avro/Fory,
+  automatic fallback은 범위 밖으로 명시했습니다.
+
+### 버그 수정
+
+- Avro malformed/truncated payload와 schema mismatch에서 backend payload와
+  value가 오류 문구에 노출되지 않도록 했습니다.
+- Protobuf metadata/type URL 불일치와 malformed wire input에서 raw payload,
+  URL, adapter source가 오류 메시지에 노출되지 않도록 했습니다.
+
+### 제거
+
+- 이번 구현에서 기존 public API나 `0.5.0` benchmark baseline artifact를
+  제거하지 않았습니다.
+
+### 검증
+
+- `cargo fmt --all -- --check`, focused core/Any adapter와 root facade test,
+  focused/root Rustdoc doctest, `cargo check` no-feature graph와 feature-off
+  compile probe를 실행했습니다.
+- `cargo test --workspace --all-features --locked`,
+  `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`,
+  `cargo doc --workspace --all-features --no-deps --locked`,
+  `git diff --check`를 실행해 전체 workspace 증거를 새로 확인했습니다.
+- `cargo tree`로 no-feature graph에는 production `prost`가 없고, `protobuf`에는
+  `prost`, `protobuf-any`에는 `prost-types`가 추가되는 것을 확인했습니다.
+- Benchmark fixture mapping 및 selected-feature test를 실행했습니다.
+- Benchmark provenance는 source commit `c6c9f4c901a92089c473e692369f1f3e999191d7`,
+  checked-in fixture/checksum manifest, exact feature command, cold/warm setup
+  observation을 기록합니다. Local output은 비교 baseline이며 성능 우위나
+  cross-language compatibility를 증명하지 않습니다.
+- 문서 terminology audit은 6개 Korean file에서 `findings=0`으로 통과했습니다.
 
 ## [v0.5.1] - 2026-12-12
 
@@ -41,8 +111,8 @@
 - `node /Users/debop/.codex/skills/bluetape-writer/scripts/audit-korean-terms.mjs README.ko.md crates/serialization/README.ko.md WIP.md CHANGELOG.md benchmark/serialization-benchmark/README.ko.md docs/release/2026-12-12-v0.5.1-release-readiness.md`
 - `git diff --check`
 
-실제 `main` 승격, signed tag, GitHub Release와 crates.io publish는 이 준비
-기록 이후의 별도 release gate에서 수행합니다.
+`develop` release-prep PR, `main` 승격, signed tag, GitHub Release와 crates.io
+publish는 이 준비 기록 이후의 별도 release gate에서 수행합니다.
 
 ### [v0.5.0] 릴리스 준비 중
 

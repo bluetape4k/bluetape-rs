@@ -1,6 +1,6 @@
 [package]
 name = "bluetape-rs-serialization"
-version = "0.5.1"
+version = "0.5.3"
 edition.workspace = true
 rust-version.workspace = true
 description = "Rust-native serialization contracts for bluetape-rs."
@@ -18,13 +18,20 @@ path = "src/lib.rs"
 default = []
 json = ["dep:serde_json"]
 postcard = ["dep:postcard"]
+protobuf = ["dep:prost"]
+protobuf-any = ["protobuf", "dep:prost-types"]
+avro = ["dep:apache-avro"]
 test-support = []
 
 [dependencies]
 postcard = { workspace = true, optional = true, default-features = false, features = ["alloc"] }
+prost = { workspace = true, optional = true }
+prost-types = { workspace = true, optional = true }
+apache-avro = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
 serde.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+prost = { workspace = true, features = ["derive"] }
 serde = { workspace = true, features = ["derive"] }

@@ -14,14 +14,14 @@ integration tests matter.
 
 ## Current Status
 
-The current stable package scope is the cumulative `0.5.1` workspace release.
+The current stable package scope is the cumulative `0.5.3` workspace release.
 It aligns the root facade and all focused foundation, collections, async, codec,
 compression, and serialization crates under the same version. The release
-contains the cache-first binary serialization line from `0.5.0` and the opt-in
-typed JSON adapter from milestone `0.5.1`. Protobuf work is tracked separately
-for milestone `0.5.2`.
+contains the cumulative cache-first binary serialization line from `0.5.0`,
+typed JSON from `0.5.1`, typed Protobuf and `google.protobuf.Any` from `0.5.2`,
+and the schema-first Avro adapter from `0.5.3`.
 
-Completed foundation, `0.2.0`, `0.3.0`, `0.4.0`, and current `0.5.1` work stays
+Completed foundation, `0.2.0`, `0.3.0`, `0.4.0`, and current `0.5.3` work stays
 narrow:
 
 - define the workspace layout and release policy
@@ -40,17 +40,20 @@ narrow:
 - add the cache-first binary serialization contract, typed Postcard adapter,
   and framework-free test support in the `0.5.0` line
 - add an opt-in typed JSON adapter in the `0.5.1` line
+- add opt-in typed Protobuf and exact-type-URL `google.protobuf.Any` adapters in
+  the `0.5.2` line
+- add an opt-in schema-first Apache Avro adapter in the `0.5.3` line
 - keep all APIs Rust-native instead of copying Kotlin extension APIs or Go
   package shapes
 
-The `0.4.0` line is the preceding stable workspace. Its codec scope keeps the
+The `0.4.0` line is the preceding non-serialization stable workspace. Its codec scope keeps the
 explicit `bluetape-rs-codec` boundary for hex, Base64, Base58, Base62, URL-safe
 encoding, and UTF-8 text/byte boundary helpers. Its compression scope keeps
 algorithm dependencies behind explicit feature flags and records same-condition
 benchmark results before release publication. The `0.5.0` line adds the explicit
-cache-first Postcard binary adapter and `0.5.1` adds the opt-in typed JSON
-adapter. Protobuf, Avro, Fory, and cross-repository benchmarks remain later
-`0.5.x` work.
+cache-first Postcard binary adapter, `0.5.1` adds the opt-in typed JSON adapter,
+`0.5.2` adds typed Protobuf, and `0.5.3` adds schema-first Avro. Fory and
+cross-repository benchmarks remain later `0.5.x` work.
 
 ## Intended Package Families
 
@@ -63,7 +66,7 @@ adapter. Protobuf, Avro, Fory, and cross-repository benchmarks remain later
 | Async | `bluetape-rs-async` | Tokio-first bounded task execution, timeout/deadline, cancellation, and shutdown helpers. |
 | Encoding | `bluetape-rs-codec` | Base encoders, hex, URL-safe codecs, and small binary/text codec helpers. |
 | Compression | `bluetape-rs-compression` | Opt-in gzip, zlib, deflate, zstd, lz4, and snappy helpers with registry-style selection. |
-| Serialization | `bluetape-rs-serialization` | Rust-native SerDe contracts, opt-in typed Postcard binary and JSON adapters, and framework-free test assertions behind additive features; Protobuf and other formats remain later `0.5.x` work. |
+| Serialization | `bluetape-rs-serialization` | Rust-native serialization contracts, opt-in typed Postcard, JSON, Protobuf, Avro, and exact-type-URL `google.protobuf.Any` adapters, plus framework-free test assertions behind additive features. |
 | Testcontainers | `bluetape-rs-testcontainers` | PostgreSQL, Redis, MySQL, NATS, Kafka, and emulator fixture helpers behind explicit features. |
 | Leader | `bluetape-rs-leader` | Redis, SQL, etcd, and Kubernetes Lease leader election. |
 | SQL | `bluetape-rs-sql` | SQL AST, dialect rendering, bind collection, typed query construction. |
@@ -75,7 +78,7 @@ adapter. Protobuf, Avro, Fory, and cross-repository benchmarks remain later
 | Text | `bluetape-rs-text` | Aho-Corasick search, blockword masking, tokenizer wrappers, and language detection. |
 | Workshop | `bluetape-rs-workshop` | Runnable axum, Tokio, SQLx, Redis, AWS, graph, and text examples. |
 
-The `0.5.1` serialization line is cumulative, binary-first, and cache-oriented:
+The `0.5.3` serialization line is cumulative, binary-first, and cache-oriented:
 
 - `bluetape-rs-serialization` exposes the contract layer without a default
   adapter; enable its `postcard` feature for the Postcard binary adapter and
@@ -87,6 +90,15 @@ The `0.5.1` serialization line is cumulative, binary-first, and cache-oriented:
   release. There is no
   automatic format detection, dynamic type registry, fallback, or
   cross-language compatibility promise.
+- Protobuf is an opt-in `0.5.2` adapter. `serialization-protobuf` fixes the
+  `prost::Message` target at compile time; `serialization-protobuf-any` adds an
+  exact `prost::Name::type_url()` check. Neither adapter provides gRPC/tonic
+  transport, a dynamic registry, or automatic fallback.
+- Avro is an opt-in `0.5.3` schema-first adapter. `serialization-avro` fixes
+  the writer and reader schemas at construction, records the writer schema in
+  the Avro Object Container File header, and validates reader compatibility
+  before decoding. It does not provide a schema registry, dynamic type
+  discovery, or automatic fallback.
 
 Use `bluetape-rs-serialization` directly for crate-level docs, or enable
 `features = ["serialization-postcard"]` on `bluetape-rs` for the root facade.
@@ -95,7 +107,7 @@ Issue #109, and Issue #112 adds reusable serialization test support.
 
 The `json` feature on the focused crate and `serialization-json` on the root
 facade are opt-in; neither feature is enabled by default. The adapter is part
-of the `0.5.1` stable release scope.
+of the `0.5.3` stable release scope.
 
 ## Design Position
 
@@ -124,10 +136,10 @@ dependency surface.
 
 ```toml
 [dependencies]
-bluetape-rs = { version = "0.5.1", features = ["logging", "codec"] }
+bluetape-rs = { version = "0.5.3", features = ["logging", "codec"] }
 
 [dev-dependencies]
-bluetape-rs = { version = "0.5.1", features = ["test"] }
+bluetape-rs = { version = "0.5.3", features = ["test"] }
 ```
 
 ```rust
@@ -138,15 +150,15 @@ Focused crates use underscore import names:
 
 ```toml
 [dependencies]
-bluetape-rs-core = "0.5.1"
-bluetape-rs-logging = "0.5.1"
-bluetape-rs-collections = "0.5.1"
-bluetape-rs-async = "0.5.1"
-bluetape-rs-codec = "0.5.1"
-bluetape-rs-compression = { version = "0.5.1", default-features = false, features = ["gzip"] }
+bluetape-rs-core = "0.5.3"
+bluetape-rs-logging = "0.5.3"
+bluetape-rs-collections = "0.5.3"
+bluetape-rs-async = "0.5.3"
+bluetape-rs-codec = "0.5.3"
+bluetape-rs-compression = { version = "0.5.3", default-features = false, features = ["gzip"] }
 
 [dev-dependencies]
-bluetape-rs-test = "0.5.1"
+bluetape-rs-test = "0.5.3"
 ```
 
 ```rust
@@ -181,12 +193,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 For the opt-in JSON adapter tracked by Issue #110, enable
 `serialization-json` on the root facade:
 
-This dependency declaration targets version `0.5.1`; use it after that version
+This dependency declaration targets version `0.5.3`; use it after that version
 is published.
 
 ```toml
 [dependencies]
-bluetape-rs = { version = "0.5.1", default-features = false, features = ["serialization-json"] }
+bluetape-rs = { version = "0.5.3", default-features = false, features = ["serialization-json"] }
 ```
 
 ```rust
@@ -206,12 +218,77 @@ depth. Keep the parser's default recursion guard. Trust metadata does not provid
 payload authentication or integrity protection. Callers handling untrusted data
 own outer size/time budgets and transport integrity/authentication.
 
+For the opt-in typed Protobuf adapter in the `0.5.2` work line, enable the root
+facade feature and provide the `prost` derive dependency for application DTOs:
+
+```toml
+[dependencies]
+bluetape-rs = { version = "0.5.3", default-features = false, features = ["serialization-protobuf"] }
+prost = { version = "0.14.6", features = ["derive"] }
+```
+
+```rust
+use bluetape_rs::serialization::ProtobufSerializer;
+
+#[derive(Clone, PartialEq, prost::Message)]
+struct AccountProfile {
+    #[prost(uint64, tag = "1")]
+    id: u64,
+    #[prost(string, tag = "2")]
+    name: String,
+}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let adapter = ProtobufSerializer::<AccountProfile>::new_default()?;
+    let value = AccountProfile { id: 42, name: "cache-entry".to_owned() };
+    let payload = adapter.serialize_message(&value)?;
+    assert_eq!(adapter.deserialize_message(&payload)?, value);
+    Ok(())
+}
+```
+
+Use `serialization-protobuf-any` only when the cache contract needs a
+`google.protobuf.Any` envelope and the target implements `prost::Name`. The
+adapter accepts only the exact target type URL; the caller still owns a
+`protobuf-any-v1-<type-schema>` namespace, migration, rollback, eviction, and
+outer resource limits. The 16 MiB limit is a pre-parser payload-byte cap, not a
+bound on intermediate allocation, decoded size, CPU/time, or parser depth.
+Trust metadata is not payload authentication or integrity protection. Do not
+log raw Protobuf bytes, Any values, type URLs, or schema names.
+
+For the schema-first Avro adapter in the `0.5.3` work line, enable
+`serialization-avro` and provide the writer schema explicitly:
+
+```toml
+[dependencies]
+bluetape-rs = { version = "0.5.3", default-features = false, features = ["serialization-avro"] }
+```
+
+```rust
+use bluetape_rs::serialization::{AvroSchema, AvroSerializer, Deserializer, Serializer};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let schema = AvroSchema::parse_str(r#"{"type":"long"}"#)?;
+    let serializer = AvroSerializer::<i64>::new(schema)?;
+    let payload = serializer.serialize(&42)?;
+    assert_eq!(serializer.deserialize(&payload)?, 42);
+    Ok(())
+}
+```
+
+`AvroSerializer::with_schemas` binds independent writer and reader schemas and
+checks Apache Avro schema resolution before construction. The adapter stores the
+writer schema in an Avro Object Container File header, supports `null` and
+`deflate` codecs, and never performs registry lookup, dynamic type discovery, or
+format fallback. Use a caller-owned `avro-v1-<type-schema>` namespace; schema
+migration, rollback, eviction, and outer resource limits remain caller policy.
+
 For reusable framework-free serialization assertions in tests, enable both
 features on the root facade:
 
 ```toml
 [dev-dependencies]
-bluetape-rs = { version = "0.5", default-features = false, features = ["serialization-postcard", "serialization-test-support"] }
+bluetape-rs = { version = "0.5.3", default-features = false, features = ["serialization-postcard", "serialization-test-support"] }
 ```
 
 `serialization-test-support` does not enable Postcard or any other adapter by
@@ -254,7 +331,7 @@ For Tokio task and control helpers:
 
 ```toml
 [dependencies]
-bluetape-rs-async = "0.5.1"
+bluetape-rs-async = "0.5.3"
 ```
 
 ```rust
@@ -280,16 +357,18 @@ For codec helpers:
 
 ```toml
 [dependencies]
-bluetape-rs-codec = "0.5.1"
+bluetape-rs-codec = "0.5.3"
 ```
 
 `bluetape-rs-codec` is the `0.5.0` crate boundary for strict hex, Base64,
 Base58, Base62, URL-safe encoding, and UTF-8 text/byte boundary helpers.
 Compression starts in the `0.4.0` milestone. Serde-oriented serialization in
 `0.5.0` has the opt-in cache-first Postcard binary adapter; the JSON adapter is
-tracked separately for `0.5.1`. Protobuf, Avro, Fory, and cross-repository
-benchmark follow-ups remain later `0.5.x` work; Testcontainers, SQL/SQLx,
-resilience, and cache coordination remain later milestones.
+included in `0.5.3`, typed Protobuf is part of the cumulative release, and schema-first
+Avro is part of the cumulative release. Fory and cross-repository benchmark follow-ups
+remain later `0.5.x` work;
+Testcontainers, SQL/SQLx, resilience, and cache coordination remain later
+milestones.
 
 ```rust
 use bluetape_rs_codec::{decode_hex, encode_hex_lower, encode_hex_upper};
@@ -373,7 +452,7 @@ For compression helpers:
 
 ```toml
 [dependencies]
-bluetape-rs-compression = { version = "0.5.1", default-features = false, features = ["gzip"] }
+bluetape-rs-compression = { version = "0.5.3", default-features = false, features = ["gzip"] }
 ```
 
 `bluetape-rs-compression` provides gzip, zlib, deflate, zstd, lz4, and snappy

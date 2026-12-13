@@ -1,17 +1,15 @@
 # bluetape-rs-serialization
 
-Rust-native, cache-first serialization contracts with opt-in Postcard and JSON adapters for `bluetape-rs`.
+Rust-native, cache-first serialization contracts with opt-in Postcard, JSON,
+Protobuf, and schema-first Avro adapters for `bluetape-rs`.
 
 ## Usage
 
 Use the focused crate when a smaller dependency surface is preferred:
 
 ```toml
-# Until 0.5.1 is published:
-bluetape-rs-serialization = { git = "https://github.com/bluetape4k/bluetape-rs", package = "bluetape-rs-serialization", default-features = false, features = ["postcard"] }
-
-# After 0.5.1 is published:
-bluetape-rs-serialization = { version = "0.5.1", default-features = false, features = ["postcard"] }
+# v0.5.3:
+bluetape-rs-serialization = { version = "0.5.3", default-features = false, features = ["postcard"] }
 
 # Add this when your DTO uses Serde derive macros:
 serde = { version = "1.0", features = ["derive"] }
@@ -20,11 +18,8 @@ serde = { version = "1.0", features = ["derive"] }
 The root facade uses the separate `serialization-postcard` feature:
 
 ```toml
-# Until 0.5.1 is published:
-bluetape-rs = { git = "https://github.com/bluetape4k/bluetape-rs", features = ["serialization-postcard"] }
-
-# After 0.5.1 is published:
-bluetape-rs = { version = "0.5.1", features = ["serialization-postcard"] }
+# v0.5.3:
+bluetape-rs = { version = "0.5.3", features = ["serialization-postcard"] }
 ```
 
 The feature mapping keeps the crate boundary explicit:
@@ -33,22 +28,25 @@ The feature mapping keeps the crate boundary explicit:
 |---|---|---|---|
 | Serialization contracts and metadata | *(no feature)* | `serialization` | Types and policies only; no binary adapter. |
 | Postcard binary adapter | `postcard` | `serialization-postcard` | Explicit cache-first `postcard` format selection. |
-| JSON adapter | `json` | `serialization-json` | Explicit typed `json` format selection included in the `0.5.1` release. |
+| JSON adapter | `json` | `serialization-json` | Explicit typed `json` format selection included in the cumulative `0.5.3` release. |
+| Protobuf adapter | `protobuf` | `serialization-protobuf` | Explicit typed `prost::Message` target with canonical `protobuf` metadata. |
+| Protobuf Any adapter | `protobuf-any` | `serialization-protobuf-any` | Opt-in `google.protobuf.Any` envelope with exact `prost::Name::type_url()` matching. |
+| Avro adapter | `avro` | `serialization-avro` | Explicit writer/reader schema with Avro Object Container File payloads and schema resolution. |
 | Framework-free test assertions | `test-support` | `serialization-test-support` | Test helpers only; it does not select a format or implement cache policy. |
 
 The JSON features are opt-in and are not enabled by default. Issue #110's
-adapter is included in the `0.5.1` stable release scope.
-The dependency declarations below are usable after version `0.5.1` is
+adapter is included in the cumulative `0.5.3` stable release scope.
+The dependency declarations below are usable after version `0.5.3` is
 published.
 
 ```toml
 # Focused crate
 [dependencies]
-bluetape-rs-serialization = { version = "0.5.1", default-features = false, features = ["json"] }
+bluetape-rs-serialization = { version = "0.5.3", default-features = false, features = ["json"] }
 serde = { version = "1.0", features = ["derive"] }
 
 # Root facade
-bluetape-rs = { version = "0.5.1", default-features = false, features = ["serialization-json"] }
+bluetape-rs = { version = "0.5.3", default-features = false, features = ["serialization-json"] }
 ```
 
 For the `0.5.0` line, choose `postcard` explicitly when the payload is a
@@ -74,6 +72,99 @@ fn main() -> Result<(), bluetape_rs_serialization::SerializationError> {
     Ok(())
 }
 ```
+
+## Protobuf adapter
+
+Enable `protobuf` on the focused crate. Application DTOs derive
+`prost::Message`; the adapter itself does not require Serde derives.
+
+```toml
+[dependencies]
+bluetape-rs-serialization = { version = "0.5.3", default-features = false, features = ["protobuf"] }
+prost = { version = "0.14.6", features = ["derive"] }
+```
+
+```rust
+use bluetape_rs_serialization::ProtobufSerializer;
+
+#[derive(Clone, PartialEq, prost::Message)]
+struct AccountProfile {
+    #[prost(uint64, tag = "1")]
+    id: u64,
+    #[prost(string, tag = "2")]
+    name: String,
+}
+
+fn main() -> Result<(), bluetape_rs_serialization::SerializationError> {
+    let adapter = ProtobufSerializer::<AccountProfile>::new_default()?;
+    let value = AccountProfile { id: 42, name: "cache-entry".to_owned() };
+    let payload = adapter.serialize_message(&value)?;
+    assert_eq!(adapter.deserialize_message(&payload)?, value);
+    Ok(())
+}
+```
+
+The focused crate uses canonical format `protobuf`, content type
+`application/protobuf`, adapter ID `prost`, and envelope version `1`.
+`deserialize_message` validates metadata and payload size before calling the
+`prost` parser. A malformed wire payload becomes a payload-free typed error;
+raw bytes are never included in the error text.
+
+For a `google.protobuf.Any` envelope, enable `protobuf-any` (which also enables
+`protobuf`) and implement `prost::Name` on the target. The `ProtobufAnySerializer`
+uses adapter ID `prost-any` and accepts only the exact target
+`T::type_url()`. It does not perform registry lookup or dynamic dispatch.
+
+```toml
+[dependencies]
+bluetape-rs-serialization = { version = "0.5.3", default-features = false, features = ["protobuf-any"] }
+prost = { version = "0.14.6", features = ["derive"] }
+```
+
+The caller owns `protobuf-v1-<type-schema>` or
+`protobuf-any-v1-<type-schema>` namespace isolation, migration, rollback,
+eviction, and rebuilding from the source of truth. The default 16 MiB limit is
+only a pre-parser payload-byte cap: it does not bound intermediate allocation,
+decoded object size, CPU/time, or recursion depth. Trust metadata does not
+authenticate payloads or detect tampering. gRPC/tonic transport, a dynamic type
+registry, Fory adapter, compression, encryption, and automatic fallback
+remain outside this adapter.
+
+## Avro adapter
+
+Enable `avro` on the focused crate and provide the writer schema explicitly.
+The dependency is optional and does not enable an adapter by default:
+
+```toml
+[dependencies]
+bluetape-rs-serialization = { version = "0.5.3", default-features = false, features = ["avro"] }
+serde = { version = "1.0", features = ["derive"] }
+```
+
+```rust
+use bluetape_rs_serialization::{AvroSchema, AvroSerializer, Deserializer, Serializer};
+
+fn main() -> Result<(), bluetape_rs_serialization::SerializationError> {
+    let schema = AvroSchema::parse_str(r#"{"type":"long"}"#).map_err(|_| {
+        bluetape_rs_serialization::SerializationError::invalid_config(
+            "schema",
+            "invalid Avro schema",
+        )
+    })?;
+    let serializer = AvroSerializer::<i64>::new(schema)?;
+    let payload = serializer.serialize(&42)?;
+    assert_eq!(serializer.deserialize(&payload)?, 42);
+    Ok(())
+}
+```
+
+`AvroSerializer::with_schemas` binds independent writer and reader schemas and
+checks Apache Avro schema compatibility before returning the adapter. Payloads
+are Avro Object Container Files with an explicit writer-schema header. The
+adapter supports `AvroCodec::Null` and `AvroCodec::Deflate`; registry lookup,
+dynamic type discovery, format fallback, and automatic schema selection are
+outside the contract. Use a caller-owned `avro-v1-<type-schema>` namespace and
+own schema migration, rollback, eviction, and outer size/time/integrity policy.
 
 ## JSON adapter
 
@@ -188,18 +279,37 @@ The 16 MiB limit is checked after `postcard::to_allocvec` produces the final byt
 
 ## Cache failure and rollout policy
 
-Treat metadata mismatch, malformed bytes, and trailing bytes as a cache miss. The cache owner should evict the entry, rebuild it from the source of truth, and alert according to its operational policy. The adapter does not silently retry another format or version.
+Treat metadata mismatch, malformed bytes, Any type-URL mismatch, and oversized
+payloads as a cache miss. The cache owner should evict the entry, rebuild it
+from the source of truth, and alert according to its operational policy. The
+adapter does not silently retry another format or version.
+
+Roll out a new namespace in this order:
+
+1. Switch the new writer to `protobuf-v1-*` or `protobuf-any-v1-*`.
+2. Switch the verified reader to the same namespace.
+3. Observe the intentional cache miss and rebuild the typed payload.
+4. Execute the defined rollback trigger when metadata, type URL, or fixture
+   checksum evidence disagrees.
+
+The cache owner must record writer/reader owner, namespace, observation command,
+rollback trigger, and rebuild result. A simultaneous writer/reader rollout is
+never inferred from one side changing. Raw payload bytes, Any values, type URLs,
+and schema names must not be logged.
 
 `UnsafeLegacyCompatibility` remains migration-only vocabulary and is rejected by this adapter. `AllowListedTypes` is also rejected because Postcard never selects runtime types.
 
 ## Verification and scope
 
-The Postcard and JSON adapters have focused round-trip, malformed-input,
-exact-limit, metadata-ordering, feature-boundary, and payload-redaction tests.
-Issue #118 is reserved for benchmark design and measurement; this README makes
-no performance-superiority claim.
+The Postcard, JSON, Protobuf, and Avro adapters have focused round-trip,
+malformed-input, exact-limit, metadata-ordering, feature-boundary, and
+payload-redaction tests. The Protobuf benchmark harness reuses the checked-in
+six-fixture source and checksum manifest, records the selected feature command,
+and keeps the `0.5.0` baseline artifacts untouched. Its local CSV/Markdown/raw
+output is a reproducible comparison baseline, not a performance-superiority
+claim or a cross-language compatibility result. Protobuf Any is excluded from
+the comparable table because its envelope has a different wire shape.
 
-Protobuf, Avro, Apache Fory, and cross-repository benchmark results remain
-separate `0.5.x` work. JSON benchmark measurements are not included. Testcontainers,
-SQL/SQLx integration, resilience policies, and cache coordination remain later
-milestones.
+Apache Fory and cross-repository benchmark results remain separate `0.5.x`
+work. Testcontainers, SQL/SQLx integration, resilience policies, and cache
+coordination remain later milestones.
