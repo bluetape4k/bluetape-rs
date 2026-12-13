@@ -495,6 +495,11 @@ cargo tree -p serialization-benchmark --all-features
 artifact 경로를 사용하며, 각 cold/warm 관측의 raw wall time과 median을
 report에 함께 기록한다.
 
+Step 3 artifact manifest에는 담당 owner, 구현 source commit, 생성 명령,
+각 report/raw/checksum 파일 경로와 SHA-256을 기록한다. PR 전에는 canonical
+branch에서 source commit과 checksum을 다시 읽어 manifest·report·receipt의
+값이 일치하는지 확인하고, 해당 파일을 같은 변경 집합에 commit한다.
+
 이는 dependency 선택 비용을 추적하는 운영 지표이며 wire throughput의 대체
 값이 아니다.
 
