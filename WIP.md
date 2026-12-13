@@ -1,6 +1,6 @@
 # WIP
 
-기준일: 2026-12-12 KST
+기준일: 2026-12-13 KST
 범위: `0.5.1` cumulative stable release closeout와 `0.5.2` Protobuf adapter
 계획, 이후 `0.5.x` serialization/benchmark 계획.
 
@@ -57,6 +57,20 @@ workspace의 현재 stable release target입니다.
 - GitHub milestone `0.5.5`에서는 `bluetape-rs`, `bluetape-go`,
   `bluetape4k-projects`의 same-environment, same-scenario SerDe benchmark를
   추적하고, 이어서 측정된 성능 튜닝을 진행합니다.
+- Issue #116 구현 worktree에서는 `prost` 0.14.6 기반 `protobuf`와
+  `protobuf-any` feature, root facade의 `serialization-protobuf`와
+  `serialization-protobuf-any` feature를 추가했습니다. 기본 feature graph는
+  그대로 가볍게 유지하며, Protobuf 경로는 Serde derive 없이 typed
+  `prost::Message` target을 사용합니다.
+- Core adapter는 canonical `protobuf`/`application/protobuf`/`prost`/version
+  `1` metadata를 사용하고, Any adapter는 `prost-any`와 exact
+  `prost::Name::type_url()` 검사를 사용합니다. Metadata와 16 MiB pre-parser
+  byte cap을 먼저 확인한 뒤 parser를 호출하며 malformed input과 Any URL
+  mismatch는 payload-free error로 반환합니다.
+- Six-fixture benchmark harness는 checked-in Protobuf fixture와 checksum
+  manifest를 사용해 Postcard/JSON/Protobuf만 같은 표에서 비교합니다. Any는
+  별도 wire shape라 비교 표에서 제외하며, generated CSV/Markdown/raw 결과는
+  `0.5.0` baseline과 fixture manifest를 보존한 local baseline입니다.
 
 ## `0.1.0` 범위
 
@@ -100,9 +114,9 @@ workspace의 현재 stable release target입니다.
 ## 마일스톤 로드맵
 
 이 로드맵은 package contract를 Rust 네이티브로 유지하면서
-`bluetape-go`의 큰 구성을 따릅니다. GitHub milestone `0.5.0`은 활성
-serialization release-prep milestone이며, cache payload foundation을 JSON,
-Protobuf, Avro, Fory 및 cross-repo benchmark 후속 작업보다 먼저 마련합니다.
+`bluetape-go`의 큰 구성을 따릅니다. GitHub milestone `0.5.2`는 현재
+Protobuf 구현 workline이며, cache payload foundation을 Avro, Fory 및
+cross-repo benchmark 후속 작업보다 먼저 확장합니다.
 
 | Milestone | 주제 | 비고 |
 |---|---|---|
@@ -259,9 +273,10 @@ Protobuf, Avro, Fory 및 cross-repo benchmark 후속 작업보다 먼저 마련�
   canonical source/checksum, baseline, CSV/Markdown/raw report를 추가합니다.
   결과는 짧은 local 실행 기준선이며 성능 우위나 cross-language 호환성을
   주장하지 않습니다.
-- JSON, Protobuf, Avro, Fory production adapter, Testcontainers, SQL/SQLx,
-  resilience, cache coordination은 이후 `0.5.x` 또는 별도 milestone으로
-  연기합니다.
+- 당시 `0.5.0` release에서는 JSON, Protobuf, Avro, Fory production adapter,
+  Testcontainers, SQL/SQLx, resilience, cache coordination을 이후
+  `0.5.x` 또는 별도 milestone으로 연기했습니다. JSON은 `0.5.1`, Protobuf는
+  `0.5.2`에서 후속 구현했습니다.
 
 ### `0.5.1` - JSON Serialization
 
@@ -277,14 +292,33 @@ Protobuf, Avro, Fory 및 cross-repo benchmark 후속 작업보다 먼저 마련�
 
 ### `0.5.2` - Protobuf Serialization
 
-- `prost`를 중심으로 typed Protobuf serialization을 추가합니다.
-- 기본적으로 caller가 target type을 제공하도록 요구합니다. serialized
-  bytes가 임의의 Rust type을 선택해서는 안 됩니다.
-- dynamic type selection은 trust-boundary decision이므로 `Any`와 type URL
-  지원을 opt-in으로 취급합니다.
-- corrupted message, wrong target type, compatibility behavior를 위한
-  fixture를 추가합니다.
-- gRPC transport concern은 범위에서 제외합니다.
+- `prost` 0.14.6을 중심으로 typed Protobuf serialization을 구현했습니다.
+- `protobuf` feature는 caller가 제공한 `prost::Message` target을 요구하며,
+  serialized bytes가 임의의 Rust type을 선택하지 않습니다.
+- `protobuf-any`와 root facade의 `serialization-protobuf-any`는 opt-in이며,
+  `prost::Name::type_url()` exact match로 `google.protobuf.Any` target을
+  고정합니다. Dynamic registry나 URL 기반 dispatch는 구현하지 않습니다.
+- Corrupted message, wire-incompatible target, metadata 선검증, result-size
+  boundary, error redaction, feature-off graph를 focused test로 검증했습니다.
+- Six-fixture compatibility harness와 `0.5.2` CSV/Markdown/raw report를
+  추가했습니다. Report command, source commit, fixture/checksum manifest,
+  cold/warm setup cost를 기록했지만 성능 우위는 주장하지 않습니다.
+- gRPC/tonic transport, Avro/Fory, compression/encryption, automatic fallback,
+  dynamic registry는 범위에서 제외합니다.
+
+#### Protobuf cache rollout 계약
+
+1. 새 writer를 `protobuf-v1-*` 또는 `protobuf-any-v1-*` namespace로 전환합니다.
+2. 검증된 reader를 같은 namespace로 전환합니다.
+3. 의도적인 cache miss를 관찰하고 typed payload를 rebuild합니다.
+4. Metadata, type URL, fixture checksum 불일치가 발견되면 정해진 rollback
+   trigger를 실행합니다.
+
+Cache owner는 writer/reader owner, namespace, observation command, rollback
+trigger, rebuild result를 기록합니다. Writer와 reader가 동시에 rollout되었다고
+추론하지 않으며, raw payload bytes는 log에 남기지 않습니다. Namespace 격리,
+migration, rollback, eviction, outer size/time/integrity policy는 caller가
+소유합니다.
 
 ### `0.5.3` - Avro Serialization
 
@@ -460,9 +494,10 @@ Protobuf, Avro, Fory 및 cross-repo benchmark 후속 작업보다 먼저 마련�
 - `0.1.0`을 작게 유지하도록 codec, compression, serialization,
   Testcontainers, leader election을 별도 milestone으로 나눕니다.
 - serialization은 `0.5.x`로 나눕니다. `0.5.0`에서 cache-first binary
-  payload support로 시작하고, 이후 별도 milestone에서 JSON, Protobuf, Avro,
-  Fory validation을 추가한 다음 `0.5.5`에서 same-environment cross-repo
-  benchmark와 측정된 성능 튜닝을 진행합니다.
+  payload support로 시작하고, `0.5.1`에서 JSON, `0.5.2`에서 Protobuf
+  validation을 추가했습니다. Avro와 Fory validation은 별도 milestone으로
+  남기고, `0.5.5`에서 same-environment cross-repo benchmark와 측정된
+  성능 튜닝을 진행합니다.
 - repository/database ergonomics를 higher-level runtime policy보다 먼저
   검증해야 하므로 relational SQL을 resilience보다 먼저 구현합니다.
 - backend matrix가 더 크므로 relational SQL과 resilience 이후에 leader

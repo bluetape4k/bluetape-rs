@@ -17,7 +17,9 @@ native binary, 명시적 오류 처리, 재현 가능한 integration test가 중
 foundation, collections, async, codec, compression, serialization focused crate
 전체를 같은 version으로 정렬합니다. 이 release는 `0.5.0`의 cache-first binary
 serialization line과 `0.5.1` milestone의 opt-in typed JSON adapter를 함께
-포함합니다. Protobuf 작업은 `0.5.2` milestone에서 별도로 진행합니다.
+포함합니다. `0.5.2` milestone에서는 opt-in typed Protobuf adapter와
+`google.protobuf.Any` variant를 구현 중이며, 아직 stable 또는 published
+release는 아닙니다.
 
 완료된 foundation, `0.2.0`, `0.3.0`, `0.4.0` 및 현재 `0.5.1` 작업 범위는
 작게 유지합니다.
@@ -36,6 +38,8 @@ serialization line과 `0.5.1` milestone의 opt-in typed JSON adapter를 함께
 - `0.5.0` line에서 cache-first binary serialization contract, typed Postcard
   adapter, framework-free test support 추가
 - `0.5.1` line의 opt-in typed JSON adapter 추가
+- `0.5.2` line의 opt-in typed Protobuf와 exact-type-URL
+  `google.protobuf.Any` adapter 추가
 - Kotlin extension API나 Go package shape를 복사하지 않는 Rust-native API 유지
 
 `0.4.0` line은 이전 stable workspace입니다. Codec scope는 hex, Base64, Base58,
@@ -43,8 +47,9 @@ Base62, URL-safe encoding, UTF-8 text/byte boundary helper를 위한 명시적
 `bluetape-rs-codec` boundary를 유지합니다. Compression scope는 algorithm
 dependency를 명시적 feature flag 뒤에 두고 release publication 전에 동일 조건
 benchmark 결과를 기록합니다. `0.5.0`의 cache-first Postcard binary adapter와
-`0.5.1`의 JSON adapter를 이번 stable release에 포함합니다. Protobuf, Avro,
-Fory, cross-repository benchmark는 이후 `0.5.x` 작업입니다.
+`0.5.1`의 JSON adapter를 이번 stable release에 포함합니다. Typed Protobuf는
+`0.5.2` 작업이며 Avro, Fory, cross-repository benchmark는 이후 `0.5.x`
+작업입니다.
 
 ## 계획 패키지군
 
@@ -57,7 +62,7 @@ Fory, cross-repository benchmark는 이후 `0.5.x` 작업입니다.
 | Async | `bluetape-rs-async` | Tokio-first bounded task execution, timeout/deadline, cancellation, shutdown helper. |
 | Encoding | `bluetape-rs-codec` | Base encoder, hex, URL-safe codec, 작은 binary/text codec helper. |
 | Compression | `bluetape-rs-compression` | Opt-in gzip, zlib, deflate, zstd, lz4, snappy helper와 registry-style selection. |
-| Serialization | `bluetape-rs-serialization` | Cache-first payload를 위한 Rust-native SerDe contract, additive feature 뒤의 opt-in typed Postcard binary adapter와 JSON adapter, framework-free test assertion을 제공합니다. JSON은 `0.5.1` 범위이며 다른 format과 benchmark는 이후 `0.5.x` 작업입니다. |
+| Serialization | `bluetape-rs-serialization` | Rust-native serialization contract, additive feature 뒤의 opt-in typed Postcard, JSON, Protobuf, exact-type-URL `google.protobuf.Any` adapter와 framework-free test assertion을 제공합니다. |
 | Testcontainers | `bluetape-rs-testcontainers` | PostgreSQL, Redis, MySQL, NATS, Kafka, emulator fixture helper를 명시적 feature 뒤에 둡니다. |
 | Leader | `bluetape-rs-leader` | Redis, SQL, etcd, Kubernetes Lease 기반 leader election. |
 | SQL | `bluetape-rs-sql` | SQL AST, dialect rendering, bind collection, typed query construction. |
@@ -81,6 +86,11 @@ Fory, cross-repository benchmark는 이후 `0.5.x` 작업입니다.
   유지합니다. Automatic
   format detection, dynamic type registry, fallback, cross-language
   compatibility 주장은 제공하지 않습니다.
+- Protobuf는 opt-in `0.5.2` adapter입니다. `serialization-protobuf`는
+  `prost::Message` target을 compile-time에 고정하고,
+  `serialization-protobuf-any`는 exact `prost::Name::type_url()`을
+  확인합니다. 두 adapter 모두 gRPC/tonic transport, dynamic registry,
+  automatic fallback을 제공하지 않습니다.
 
 crate-level 문서는 `bluetape-rs-serialization`을 직접 사용하고, root facade가
 필요하면 `bluetape-rs`에서 `features = ["serialization-postcard"]`를 활성화하세요.
@@ -196,6 +206,44 @@ recursion guard를 유지하세요. Trust metadata는 payload 인증이나 무�
 제공하지 않습니다. Untrusted data를 처리하는 caller가 별도 입력 크기/시간 제한과
 transport 무결성/인증을 담당합니다.
 
+`0.5.2` 작업 line의 opt-in typed Protobuf adapter는 root facade feature와
+application DTO용 `prost` derive dependency를 함께 선언해 사용합니다.
+
+```toml
+[dependencies]
+bluetape-rs = { git = "https://github.com/bluetape4k/bluetape-rs", default-features = false, features = ["serialization-protobuf"] }
+prost = { version = "0.14.6", features = ["derive"] }
+```
+
+```rust
+use bluetape_rs::serialization::ProtobufSerializer;
+
+#[derive(Clone, PartialEq, prost::Message)]
+struct AccountProfile {
+    #[prost(uint64, tag = "1")]
+    id: u64,
+    #[prost(string, tag = "2")]
+    name: String,
+}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let adapter = ProtobufSerializer::<AccountProfile>::new_default()?;
+    let value = AccountProfile { id: 42, name: "cache-entry".to_owned() };
+    let payload = adapter.serialize_message(&value)?;
+    assert_eq!(adapter.deserialize_message(&payload)?, value);
+    Ok(())
+}
+```
+
+Cache contract에 `google.protobuf.Any` envelope가 필요하고 target이
+`prost::Name`을 구현한 경우에만 `serialization-protobuf-any`를 선택합니다.
+Adapter는 target의 exact type URL만 허용합니다. `protobuf-any-v1-<type-schema>`
+namespace, migration, rollback, eviction, outer resource limit은 caller가
+소유합니다. 16 MiB 제한은 parser 호출 전 payload byte cap이며 intermediate
+allocation, decoded size, CPU/시간, parser depth를 제한하지 않습니다. Trust
+metadata는 payload 인증이나 무결성을 제공하지 않습니다. Raw Protobuf bytes,
+Any value, type URL, schema name은 log에 남기지 않습니다.
+
 Test에서 framework-free serialization assertion을 재사용하려면 root facade의
 두 feature를 함께 활성화합니다.
 
@@ -277,9 +325,10 @@ bluetape-rs-codec = "0.5.1"
 UTF-8 text/byte boundary helper를 위한 `0.5.0` crate boundary입니다.
 Compression은 `0.4.0` milestone에서 시작했습니다. `0.5.0` serde-oriented
 serialization에는 opt-in cache-first Postcard binary adapter가 있고 JSON
-adapter는 별도 `0.5.1` 작업입니다. Protobuf, Avro, Fory, cross-repository
-benchmark는 이후 `0.5.x` 작업이며, Testcontainers, SQL/SQLx, resilience, cache
-coordination은 이후 milestone에서 다룹니다.
+adapter는 `0.5.1`에 포함되었습니다. Typed Protobuf는 `0.5.2` 작업이며,
+Avro, Fory, cross-repository benchmark는 이후 `0.5.x` 작업입니다.
+Testcontainers, SQL/SQLx, resilience, cache coordination은 이후 milestone에서
+다룹니다.
 
 ```rust
 use bluetape_rs_codec::{decode_hex, encode_hex_lower, encode_hex_upper};

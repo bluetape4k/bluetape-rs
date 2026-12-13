@@ -8,5 +8,13 @@ repository.workspace = true
 publish = false
 
 [dependencies]
-bluetape-rs-serialization = { workspace = true, features = ["postcard"] }
+bluetape-rs-serialization = { workspace = true }
+prost = { workspace = true, optional = true, features = ["derive"] }
 serde = { workspace = true, features = ["derive"] }
+
+[features]
+default = []
+postcard = ["bluetape-rs-serialization/postcard"]
+json = ["bluetape-rs-serialization/json"]
+protobuf = ["dep:prost", "bluetape-rs-serialization/protobuf"]
+protobuf-any = ["protobuf", "bluetape-rs-serialization/protobuf-any"]
