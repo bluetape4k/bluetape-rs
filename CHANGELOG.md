@@ -2,7 +2,10 @@
 
 이 프로젝트의 주요 변경 사항을 이 파일에 기록합니다.
 
-## 미공개
+## [v0.5.3] - 2026-12-14
+
+이번 cumulative workspace release는 `0.5.0` binary/Postcard, `0.5.1` JSON,
+`0.5.2` Protobuf, `0.5.3` Avro serialization line을 함께 배포합니다.
 
 ### 추가
 
@@ -30,6 +33,8 @@
 
 ### 변경
 
+- 모든 publish 대상 crate와 `publish = false` benchmark package metadata를
+  workspace release version `0.5.3`으로 정렬했습니다.
 - 영문/한국어 root README, serialization crate README, root facade Rustdoc,
   benchmark README와 `WIP.md`에 Avro feature mapping, schema evolution,
   codec 범위, caller-owned namespace/rollback 정책을 동기화했습니다.
@@ -106,8 +111,8 @@
 - `node /Users/debop/.codex/skills/bluetape-writer/scripts/audit-korean-terms.mjs README.ko.md crates/serialization/README.ko.md WIP.md CHANGELOG.md benchmark/serialization-benchmark/README.ko.md docs/release/2026-12-12-v0.5.1-release-readiness.md`
 - `git diff --check`
 
-실제 `main` 승격, signed tag, GitHub Release와 crates.io publish는 이 준비
-기록 이후의 별도 release gate에서 수행합니다.
+`develop` release-prep PR, `main` 승격, signed tag, GitHub Release와 crates.io
+publish는 이 준비 기록 이후의 별도 release gate에서 수행합니다.
 
 ### [v0.5.0] 릴리스 준비 중
 
