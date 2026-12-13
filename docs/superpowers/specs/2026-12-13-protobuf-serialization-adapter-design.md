@@ -1,7 +1,7 @@
 # typed Protobuf serialization adapter 설계
 
 날짜: 2026-12-13
-상태: Step 2-R P1 수리 반영, 영향 관점 재검토 대기
+상태: Step 2-R 영향 관점 재검토 완료, main integration read-back 대기
 범위: 이슈 #116, 마일스톤 `0.5.2`, `crates/serialization`, #118 benchmark 연계
 
 ## 결정 요약
@@ -610,11 +610,12 @@ retry, status, generated service lifecycle을 함께 묶으면 dependency와 운
 | SPW-01 문제·사용자·범위가 명확함 | 완료 | Issue #116 목표/비목표와 acceptance criteria |
 | SPW-02 저장소 기준선과 source ledger가 있음 | 완료 | 현재 trait/config/error와 live issue/registry/prost source |
 | SPW-03 선택지·trade-off·거부안이 있음 | 완료 | 후보 비교와 3개 이상의 rejected alternatives |
-| SPW-04 API·보안·호환성·실패 모드가 실행 가능함 | 수리 반영·재검토 대기 | 기존 trait 보존, adapter-specific API, bounded trust contract, exact Any error |
-| SPW-05 테스트·benchmark·DoD가 검증 가능함 | 수리 반영·재검토 대기 | six-fixture mapping, cold/warm commands, error redaction, #118 artifacts |
+| SPW-04 API·보안·호환성·실패 모드가 실행 가능함 | 영향 관점 검토 완료 | 기존 trait 보존, adapter-specific API, bounded trust contract, exact Any error |
+| SPW-05 테스트·benchmark·DoD가 검증 가능함 | 영향 관점 검토 완료 | six-fixture mapping, feature별 cold/warm commands, artifact/read-back, #118 tasks |
 
-이 문서는 수정된 영향 관점 2-R 결과와 exact-head read-back 전에는 최종 승인
-문서로 간주하지 않는다. 재검토에서는 기존 trait source compatibility,
-`prost` feature/derive dependency, Any exact URL/error mapping, bounded trust
-contract, six-fixture benchmark setup-cost 재현성을 우선 검증한다.
+이 문서는 수정된 영향 관점 2-R 결과를 반영했으며, main integration의
+exact-head read-back과 `integrated-2r` receipt check가 끝나야 최종 승인 문서로
+간주한다. 구현 단계에서는 기존 trait source compatibility, `prost`
+feature/derive dependency, Any exact URL/error mapping, bounded trust contract,
+six-fixture benchmark setup-cost 재현성을 그대로 검증한다.
 

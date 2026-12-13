@@ -2,12 +2,12 @@
 
 검토일: 2026-12-13  
 검토 대상: `docs/superpowers/specs/2026-12-13-protobuf-serialization-adapter-design.md`  
-검토 기준 head: `128f329fcb717105de7e72840c7edf1783256176`  
+검토 기준 head: `037e6c926f8029a232858460aaf5d0926487e17a`
 원본 receipt run: `20261213T041209Z-f32a5137` (sequence 4 contract mismatch로
 quarantine 보존)
 
 복구 receipt run: `20261213T091603Z-82380f2b`
-복구 receipt 현재 checksum: `b865cf037c2fe2553471b39e36a75a53051442b143c672b94aa95b5f1c8a0fe8`
+복구 receipt 현재 checksum: `18a6069bd62195bc6d9a8052f60fb831f4ebcd6eac7ca0e7a5a11ddf9fe4bce5`
 
 ## 초기 통합 verdict
 
@@ -40,23 +40,36 @@ fixture 계약을 바꾸므로 사용자 재승인을 요구했고, 사용자가
 | PERF-01 | #118 여섯 fixture의 message/value/presence 매핑과 checked-in derive provenance를 고정 | Performance |
 | STAB/SEC/USER/OPS P2 | 구조적 truncation, unknown-field drop, exact Any URL/static error, Rustdoc setup, cold/warm command, rollout/artifact task를 명시 | Stability, Security, User, Performance, Ops |
 
-현재 상태: **P1 수리 적용 / 영향 lane 재검토 대기**.
+현재 상태: **P1 수리 적용 / 영향 lane inline 재검토 완료 / main integration 완료 대기**.
 
 ## 관점별 결과
 
 | 관점 | receipt 상태 | 결과 | 근거 |
 |---|---|---|---|
-| Stability | completed | P0=0, P1=0, P2=2 | `issue-116-2r-stability-result.json`; truncation 경계와 unknown-field 정책 명시 요구 |
-| Security | completed | P0=0, P1=1, P2=2 | `issue-116-2r-security-result.json`; hostile resource 경계, Any URL exactness, 오류 redaction |
-| Performance | completed | P0=0, P1=1, P2=4 | `issue-116-2r-performance-result.json`; 여섯 fixture 매핑과 setup/Any/claims 재현성 |
-| Developer/API | completed | P0=0, P1=1 | `issue-116-2r-api-result.json`; 공통 trait bound 제거의 source compatibility |
-| User/Caller | completed | P0=0, P1=1, P2=3 | `issue-116-2r-user-result.json`; migration, setup example, Any error, depth contract |
-| Ops | inline fallback resolved | P0=0, P1=0, P2=3 | `docs/reviews/issue-116-spec-2r-ops-inline.md`; receipt sequence 40→41 |
+| Stability | rerun inline resolved | P0=0, P1=0, P2=0 | `issue-116-2r-stability-inline-result.json`; sequence 51→65 |
+| Security | rerun inline resolved | P0=0, P1=0, P2=0 | `issue-116-2r-security-inline-result.json`; sequence 50→60 |
+| Performance | rerun inline resolved | P0=0, P1=0, P2=0 | `issue-116-2r-performance-inline-result.json`; sequence 53→75 |
+| Developer/API | rerun inline resolved | P0=0, P1=0, P2=0 | `issue-116-2r-api-inline-result.json`; sequence 52→70 |
+| User/Caller | rerun inline resolved | P0=0, P1=0, P2=0 | `issue-116-2r-user-inline-result.json`; sequence 54→80 |
+| Ops | rerun inline completed | P0=0, P1=0, P2=0 | `issue-116-2r-ops-rerun-result.json`; sequence 81→83 |
 
-독립 lane의 모든 결과가 receipt에 연결되어 있다. Ops reviewer는 bounded probe
-후 응답하지 않아 lane failure와 interrupt를 기록했으며, workflow의 inline
-fallback으로 report를 검토·커밋하고 lane을 resolve했다. 이는 독립 reviewer가
-응답했다는 의미가 아니다.
+초기 run의 native lane evidence는 보존되어 있고, 승인된 수리 후 rerun에서는
+native code-mode host가 없어 API/Security/Performance/Stability/User lane을
+inline fallback으로 해소했다. 따라서 아래 rerun 결과는 exact-head 문서를
+직접 읽은 main-session 검토이며, 독립 reviewer의 rerun attestation으로
+과장하지 않는다. Ops는 workflow가 허용한 inline lane으로 직접 완료했다.
+
+## 수리 후 통합 verdict
+
+**PASS 대기 — P0=0, P1=0, P2=0, P3=0**
+
+승인된 수리와 추가 read-back 계약은 다섯 영향 관점과 Ops 관점의 rerun에서
+모두 반영된 것으로 확인되었다. 기존 공통 Serde trait bound는 보존되고,
+Protobuf 전용 method 경계, 16 MiB의 pre-parser 한정, prost recursion/resource
+계약, exact Any URL/static error, 여섯 fixture mapping, feature별 benchmark,
+rollout 및 artifact provenance가 exact head `037e6c926f8029a232858460aaf5d0926487e17a`에
+존재한다. 구현 단계의 cargo/test/benchmark 결과는 Step 3 이후 별도 검증
+게이트이며, 이 설계 review의 PASS를 구현 완료로 해석하지 않는다.
 
 ## 정규화된 findings
 
@@ -102,19 +115,20 @@ message-specific trait 경계를 통해 제공할 수 있다. 이 선택은 기�
 | SPW-01 문제·사용자·범위 | 완료 | 승인된 spec §`문제와 목표`, Issue #116 |
 | SPW-02 기준선·source ledger | 완료 | 승인된 spec §`저장소 기준선과 조사 근거`, live issue/registry/prost source |
 | SPW-03 선택지·trade-off·거부안 | 완료 | 승인된 spec §`후보 비교`, §`거부한 대안`; API-01이 기존 거부안 재검토를 요구 |
-| SPW-04 API·보안·호환성·실패 | 보류 | SEC-01/API-01 P1이 public contract와 trust boundary를 아직 확정하지 않음 |
-| SPW-05 테스트·benchmark·DoD | 보류 | PERF-01 P1과 benchmark setup/fixture provenance 수리 전에는 재현성 입증 불가 |
+| SPW-04 API·보안·호환성·실패 | 완료 | inline rerun sequence 59/60/64/65/69/70/79/80 및 exact-head spec |
+| SPW-05 테스트·benchmark·DoD | 완료 | inline rerun sequence 74/75/83, six-fixture mapping, feature별 cold/warm 명령, artifact/read-back task |
 
 ## Receipt evidence
 
-- 모든 review lane은 sequence 12–45 범위에서 생성·startup·probe recovery·완료가
-  기록되었다.
+- 원본 review lane과 복구 run의 이전 evidence는 immutable하게 보존되며,
+  승인된 수리 후 rerun lane은 sequence 37–83에 기록되었다.
 - Ops lane은 sequence 39 `agent_interrupted`, sequence 40 `lane_failed`,
   sequence 41 `candidate_validated`/inline resolve로 recovery provenance를
   남겼다. inline report digest는
   `02319120565e8d68a8671b74577c68e1de8cbc7125ead9310743e3291b6b935b`다.
-- API/User lane은 sequence 44/45에서 각각 P1 compatibility verdict와 함께
-  완료되었다.
+- rerun 실패 lane은 security 50, stability 51, API 52, performance 53,
+  user 55에서 native host 부재를 기록했고, 각 resolution child와
+  `lane-resolve`가 60/65/70/75/80에서 완료되었다.
 - main-integration lane은 sequence 46 `lane_started`, sequence 47
   `startup_ack` 후 원본 receipt가 손상되었다. 복구 receipt에서는 sequence
   35 `lane_started`, sequence 36 `startup_ack` 후 현재 `running`이다.
@@ -125,9 +139,7 @@ message-specific trait 경계를 통해 제공할 수 있다. 이 선택은 기�
 
 ## 다음 gate
 
-사용자가 위 수리 방향 중 호환성 경계를 승인하면 main integration lane에서
-spec을 수정하고, 수정된 head로 API/User/Security/Performance/Stability의
-영향 lane을 재실행한다. 그 결과 P0=0/P1=0, SPW-04/05 완료, exact-head
-read-back을 확인한 뒤에만 `integrated-2r` check와 main lane completion을
-기록한다. 그 전까지 Step 3 계획, 구현, PR, merge, release 작업은 시작하지
-않는다.
+main integration lane에서 이 최종 보고서와 exact-head read-back을 완료하고
+`integrated-2r` check를 기록한 뒤에만 Step 2-R을 닫는다. 그 후 다음 gate는
+Step 3 계획이며, 구현·PR·merge·release 작업은 각 후속 workflow gate와
+사용자 승인 없이는 시작하지 않는다.
