@@ -13,6 +13,10 @@
 //! - `serialization-json`: `serde_json`을 사용하는 typed JSON bytes adapter를
 //!   명시적으로 선택합니다. `JsonSerializer<T>`의 type은 caller가 compile-time에
 //!   고정하며 payload bytes가 Rust type을 선택하지 않습니다.
+//! - `serialization-protobuf`: `prost::Message` target을 compile-time에 고정하는
+//!   typed Protobuf adapter를 명시적으로 선택합니다. Serde derive는 요구하지
+//!   않으며, `google.protobuf.Any`는 별도의 `serialization-protobuf-any`
+//!   feature에서만 노출합니다.
 //! - `serialization-test-support`: framework-free test assertion만 추가하며
 //!   format이나 cache 정책을 선택하지 않습니다.
 //!

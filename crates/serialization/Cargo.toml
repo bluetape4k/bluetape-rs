@@ -18,13 +18,18 @@ path = "src/lib.rs"
 default = []
 json = ["dep:serde_json"]
 postcard = ["dep:postcard"]
+protobuf = ["dep:prost"]
+protobuf-any = ["protobuf", "dep:prost-types"]
 test-support = []
 
 [dependencies]
 postcard = { workspace = true, optional = true, default-features = false, features = ["alloc"] }
+prost = { workspace = true, optional = true }
+prost-types = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
 serde.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+prost = { workspace = true, features = ["derive"] }
 serde = { workspace = true, features = ["derive"] }

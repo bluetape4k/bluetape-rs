@@ -13,6 +13,8 @@ mod json;
 mod metadata;
 #[cfg(feature = "postcard")]
 mod postcard;
+#[cfg(feature = "protobuf")]
+mod protobuf;
 #[cfg(feature = "test-support")]
 pub mod test_support;
 mod traits;
@@ -34,6 +36,10 @@ pub use trust::SerializationTrustProfile;
 
 #[cfg(feature = "postcard")]
 pub use postcard::PostcardSerializer;
+#[cfg(feature = "protobuf")]
+pub use protobuf::ProtobufSerializer;
+#[cfg(feature = "protobuf-any")]
+pub use protobuf::ProtobufAnySerializer;
 
 #[cfg(test)]
 mod tests {
