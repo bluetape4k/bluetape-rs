@@ -8,11 +8,8 @@ Postcard, JSON, Protobuf, schema-first Avro adapter입니다.
 의존성 범위를 작게 유지하려면 focused crate를 직접 사용합니다.
 
 ```toml
-# 0.5.1 publish 전:
-bluetape-rs-serialization = { git = "https://github.com/bluetape4k/bluetape-rs", package = "bluetape-rs-serialization", default-features = false, features = ["postcard"] }
-
-# 0.5.1 publish 후:
-bluetape-rs-serialization = { version = "0.5.1", default-features = false, features = ["postcard"] }
+# v0.5.3:
+bluetape-rs-serialization = { version = "0.5.3", default-features = false, features = ["postcard"] }
 
 # DTO에서 Serde derive macro를 사용할 때 함께 선언:
 serde = { version = "1.0", features = ["derive"] }
@@ -21,11 +18,8 @@ serde = { version = "1.0", features = ["derive"] }
 Root facade에서는 별도의 `serialization-postcard` feature를 켭니다.
 
 ```toml
-# 0.5.1 publish 전:
-bluetape-rs = { git = "https://github.com/bluetape4k/bluetape-rs", features = ["serialization-postcard"] }
-
-# 0.5.1 publish 후:
-bluetape-rs = { version = "0.5.1", features = ["serialization-postcard"] }
+# v0.5.3:
+bluetape-rs = { version = "0.5.3", features = ["serialization-postcard"] }
 ```
 
 Feature mapping으로 crate boundary를 명시적으로 유지합니다.
@@ -34,24 +28,24 @@ Feature mapping으로 crate boundary를 명시적으로 유지합니다.
 |---|---|---|---|
 | Serialization contract와 metadata | *(feature 없음)* | `serialization` | Type과 policy만 제공하며 binary adapter는 선택하지 않습니다. |
 | Postcard binary adapter | `postcard` | `serialization-postcard` | Cache-first `postcard` format을 명시적으로 선택합니다. |
-| JSON adapter | `json` | `serialization-json` | Typed `json` format을 명시적으로 선택하며 `0.5.1` release에 포함합니다. |
+| JSON adapter | `json` | `serialization-json` | Typed `json` format을 명시적으로 선택하며 cumulative `0.5.3` release에 포함합니다. |
 | Protobuf adapter | `protobuf` | `serialization-protobuf` | Canonical `protobuf` metadata와 typed `prost::Message` target을 사용합니다. |
 | Protobuf Any adapter | `protobuf-any` | `serialization-protobuf-any` | Exact `prost::Name::type_url()`을 검사하는 opt-in `google.protobuf.Any` envelope입니다. |
 | Avro adapter | `avro` | `serialization-avro` | 명시적 writer/reader schema, Avro Object Container File payload, schema resolution을 사용합니다. |
 | Framework-free test assertion | `test-support` | `serialization-test-support` | Test helper만 제공하며 format이나 cache policy를 선택하지 않습니다. |
 
 JSON feature는 opt-in이며 기본으로 활성화되지 않습니다. Issue #110의
-`0.5.1` adapter는 이번 stable release 범위에 포함합니다.
-아래 dependency 선언은 `0.5.1` 버전이 publish된 뒤 사용할 수 있습니다.
+`0.5.1` adapter는 cumulative `0.5.3` stable release 범위에 포함합니다.
+아래 dependency 선언은 `0.5.3` 버전이 publish된 뒤 사용할 수 있습니다.
 
 ```toml
 # Focused crate
 [dependencies]
-bluetape-rs-serialization = { version = "0.5.1", default-features = false, features = ["json"] }
+bluetape-rs-serialization = { version = "0.5.3", default-features = false, features = ["json"] }
 serde = { version = "1.0", features = ["derive"] }
 
 # Root facade
-bluetape-rs = { version = "0.5.1", default-features = false, features = ["serialization-json"] }
+bluetape-rs = { version = "0.5.3", default-features = false, features = ["serialization-json"] }
 ```
 
 `0.5.0` line에서 cache-first binary payload를 사용할 때는 `postcard`를
@@ -85,7 +79,7 @@ Focused crate에서 `protobuf` feature를 켭니다. Application DTO는
 
 ```toml
 [dependencies]
-bluetape-rs-serialization = { version = "0.5.1", default-features = false, features = ["protobuf"] }
+bluetape-rs-serialization = { version = "0.5.3", default-features = false, features = ["protobuf"] }
 prost = { version = "0.14.6", features = ["derive"] }
 ```
 
@@ -123,7 +117,7 @@ dispatch는 수행하지 않습니다.
 
 ```toml
 [dependencies]
-bluetape-rs-serialization = { version = "0.5.1", default-features = false, features = ["protobuf-any"] }
+bluetape-rs-serialization = { version = "0.5.3", default-features = false, features = ["protobuf-any"] }
 prost = { version = "0.14.6", features = ["derive"] }
 ```
 
@@ -142,7 +136,7 @@ dependency와 adapter는 기본으로 활성화되지 않습니다.
 
 ```toml
 [dependencies]
-bluetape-rs-serialization = { git = "https://github.com/bluetape4k/bluetape-rs", package = "bluetape-rs-serialization", default-features = false, features = ["avro"] }
+bluetape-rs-serialization = { version = "0.5.3", default-features = false, features = ["avro"] }
 serde = { version = "1.0", features = ["derive"] }
 ```
 
