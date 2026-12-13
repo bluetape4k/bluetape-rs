@@ -106,6 +106,14 @@ generated fixture compile과 0.5.2 artifact checksum은 구현 이후의 별도
   `lane-complete`, `integrated-3r` check, component evidence, main verification
   및 completion receipt에서 최종 checksum을 추가로 기록한다.
 
+## Closeout receipt reread
+
+closeout receipt `20261213T115416Z-f28b1ba0`의 scoped main-integration lane은
+이 report와 여섯 inline report를 다시 읽었다. 이전 corrected receipt
+`20261213T113706Z-14970518`의 여섯 `lane-resolve` 결과와 native-host 실패
+provenance는 변경하지 않았고, 이번 closeout에서도 신규 P0/P1 finding은 없다.
+이 문단의 변경은 report owner scope 안에서 수행한 최종 closeout read-back이다.
+
 ## 다음 gate
 
 Step 3-R은 이 통합 report와 receipt completion evidence가 닫힌 뒤 PASS 상태로
