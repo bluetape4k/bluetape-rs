@@ -1,7 +1,7 @@
 # bluetape-rs-serialization
 
-Rust-native, cache-first serialization contracts with opt-in Postcard, JSON, and
-Protobuf adapters for `bluetape-rs`.
+Rust-native, cache-first serialization contracts with opt-in Postcard, JSON,
+Protobuf, and schema-first Avro adapters for `bluetape-rs`.
 
 ## Usage
 
@@ -37,6 +37,7 @@ The feature mapping keeps the crate boundary explicit:
 | JSON adapter | `json` | `serialization-json` | Explicit typed `json` format selection included in the `0.5.1` release. |
 | Protobuf adapter | `protobuf` | `serialization-protobuf` | Explicit typed `prost::Message` target with canonical `protobuf` metadata. |
 | Protobuf Any adapter | `protobuf-any` | `serialization-protobuf-any` | Opt-in `google.protobuf.Any` envelope with exact `prost::Name::type_url()` matching. |
+| Avro adapter | `avro` | `serialization-avro` | Explicit writer/reader schema with Avro Object Container File payloads and schema resolution. |
 | Framework-free test assertions | `test-support` | `serialization-test-support` | Test helpers only; it does not select a format or implement cache policy. |
 
 The JSON features are opt-in and are not enabled by default. Issue #110's
@@ -132,8 +133,44 @@ eviction, and rebuilding from the source of truth. The default 16 MiB limit is
 only a pre-parser payload-byte cap: it does not bound intermediate allocation,
 decoded object size, CPU/time, or recursion depth. Trust metadata does not
 authenticate payloads or detect tampering. gRPC/tonic transport, a dynamic type
-registry, Avro/Fory adapters, compression, encryption, and automatic fallback
+registry, Fory adapter, compression, encryption, and automatic fallback
 remain outside this adapter.
+
+## Avro adapter
+
+Enable `avro` on the focused crate and provide the writer schema explicitly.
+The dependency is optional and does not enable an adapter by default:
+
+```toml
+[dependencies]
+bluetape-rs-serialization = { git = "https://github.com/bluetape4k/bluetape-rs", package = "bluetape-rs-serialization", default-features = false, features = ["avro"] }
+serde = { version = "1.0", features = ["derive"] }
+```
+
+```rust
+use bluetape_rs_serialization::{AvroSchema, AvroSerializer, Deserializer, Serializer};
+
+fn main() -> Result<(), bluetape_rs_serialization::SerializationError> {
+    let schema = AvroSchema::parse_str(r#"{"type":"long"}"#).map_err(|_| {
+        bluetape_rs_serialization::SerializationError::invalid_config(
+            "schema",
+            "invalid Avro schema",
+        )
+    })?;
+    let serializer = AvroSerializer::<i64>::new(schema)?;
+    let payload = serializer.serialize(&42)?;
+    assert_eq!(serializer.deserialize(&payload)?, 42);
+    Ok(())
+}
+```
+
+`AvroSerializer::with_schemas` binds independent writer and reader schemas and
+checks Apache Avro schema compatibility before returning the adapter. Payloads
+are Avro Object Container Files with an explicit writer-schema header. The
+adapter supports `AvroCodec::Null` and `AvroCodec::Deflate`; registry lookup,
+dynamic type discovery, format fallback, and automatic schema selection are
+outside the contract. Use a caller-owned `avro-v1-<type-schema>` namespace and
+own schema migration, rollback, eviction, and outer size/time/integrity policy.
 
 ## JSON adapter
 
@@ -270,7 +307,7 @@ and schema names must not be logged.
 
 ## Verification and scope
 
-The Postcard, JSON, and Protobuf adapters have focused round-trip,
+The Postcard, JSON, Protobuf, and Avro adapters have focused round-trip,
 malformed-input, exact-limit, metadata-ordering, feature-boundary, and
 payload-redaction tests. The Protobuf benchmark harness reuses the checked-in
 six-fixture source and checksum manifest, records the selected feature command,
@@ -279,6 +316,6 @@ output is a reproducible comparison baseline, not a performance-superiority
 claim or a cross-language compatibility result. Protobuf Any is excluded from
 the comparable table because its envelope has a different wire shape.
 
-Avro, Apache Fory, and cross-repository benchmark results remain separate
-`0.5.x` work. Testcontainers, SQL/SQLx integration, resilience policies, and
-cache coordination remain later milestones.
+Apache Fory and cross-repository benchmark results remain separate `0.5.x`
+work. Testcontainers, SQL/SQLx integration, resilience policies, and cache
+coordination remain later milestones.

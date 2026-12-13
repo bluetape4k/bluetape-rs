@@ -11,18 +11,30 @@ use bluetape_rs_serialization::PostcardSerializer;
 #[cfg(feature = "protobuf")]
 use bluetape_rs_serialization::ProtobufSerializer;
 use bluetape_rs_serialization::SerializationError;
-#[cfg(any(feature = "json", feature = "postcard"))]
+#[cfg(feature = "avro")]
+use bluetape_rs_serialization::{AvroSchema, AvroSerializer};
+#[cfg(any(feature = "avro", feature = "json", feature = "postcard"))]
 use bluetape_rs_serialization::{Deserializer, Serializer};
-#[cfg(any(feature = "json", feature = "postcard"))]
+#[cfg(any(feature = "avro", feature = "json", feature = "postcard"))]
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::env;
 use std::fmt::Write as FmtWrite;
 use std::fs;
-#[cfg(any(feature = "json", feature = "postcard", feature = "protobuf"))]
+#[cfg(any(
+    feature = "avro",
+    feature = "json",
+    feature = "postcard",
+    feature = "protobuf"
+))]
 use std::hint::black_box;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-#[cfg(any(feature = "json", feature = "postcard", feature = "protobuf"))]
+#[cfg(any(
+    feature = "avro",
+    feature = "json",
+    feature = "postcard",
+    feature = "protobuf"
+))]
 use std::time::Instant;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -40,6 +52,10 @@ pub const FIXTURE_MANIFEST_VERSION: &str = "serialization-0.5.0-v1";
 const ALLOCATION_NOTE: &str = "allocations-not-instrumented";
 const TIMING_PROVENANCE: &str = "rust-instant-loop";
 const CANONICAL_FIXTURE_SOURCE: &str = "docs/benchmark/serialization-fixtures.tsv";
+#[cfg(feature = "avro")]
+const DEFAULT_BENCHMARK_VERSION: &str = "0.5.3";
+#[cfg(not(feature = "avro"))]
+const DEFAULT_BENCHMARK_VERSION: &str = "0.5.0";
 const CANONICAL_FIXTURES: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../docs/benchmark/serialization-fixtures.tsv"
@@ -64,9 +80,15 @@ pub struct Options {
 impl Options {
     /// 의존성 없는 작은 CLI 계약을 파싱합니다.
     pub fn parse() -> Result<Self, Box<dyn std::error::Error>> {
-        let mut output = PathBuf::from("docs/benchmark/serialization-0.5.0-rust.csv");
-        let mut report = PathBuf::from("docs/benchmark/serialization-0.5.0-rust.md");
-        let mut raw_output = PathBuf::from("docs/benchmark/raw/serialization-0.5.0-rust.txt");
+        let mut output = PathBuf::from(format!(
+            "docs/benchmark/serialization-{DEFAULT_BENCHMARK_VERSION}-rust.csv"
+        ));
+        let mut report = PathBuf::from(format!(
+            "docs/benchmark/serialization-{DEFAULT_BENCHMARK_VERSION}-rust.md"
+        ));
+        let mut raw_output = PathBuf::from(format!(
+            "docs/benchmark/raw/serialization-{DEFAULT_BENCHMARK_VERSION}-rust.txt"
+        ));
         let mut args = env::args().skip(1);
 
         while let Some(arg) = args.next() {
@@ -115,14 +137,14 @@ struct FixtureSpec {
     canonical_payload: &'static str,
 }
 
-#[cfg(any(feature = "json", feature = "postcard"))]
+#[cfg(any(feature = "avro", feature = "json", feature = "postcard"))]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct NestedChild {
     enabled: bool,
     tags: Vec<String>,
 }
 
-#[cfg(any(feature = "json", feature = "postcard"))]
+#[cfg(any(feature = "avro", feature = "json", feature = "postcard"))]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct SmallNestedDto {
     id: u64,
@@ -130,27 +152,27 @@ struct SmallNestedDto {
     child: NestedChild,
 }
 
-#[cfg(any(feature = "json", feature = "postcard"))]
+#[cfg(any(feature = "avro", feature = "json", feature = "postcard"))]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct CollectionItem {
     id: u32,
     value: String,
 }
 
-#[cfg(any(feature = "json", feature = "postcard"))]
+#[cfg(any(feature = "avro", feature = "json", feature = "postcard"))]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct CollectionPayload {
     items: Vec<CollectionItem>,
 }
 
-#[cfg(any(feature = "json", feature = "postcard"))]
+#[cfg(any(feature = "avro", feature = "json", feature = "postcard"))]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct UnicodePayload {
     title: String,
     paragraphs: Vec<String>,
 }
 
-#[cfg(any(feature = "json", feature = "postcard"))]
+#[cfg(any(feature = "avro", feature = "json", feature = "postcard"))]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct NumericPayload {
     signed: Vec<i64>,
@@ -158,7 +180,7 @@ struct NumericPayload {
     ratios: Vec<f64>,
 }
 
-#[cfg(any(feature = "json", feature = "postcard"))]
+#[cfg(any(feature = "avro", feature = "json", feature = "postcard"))]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct OptionalPayload {
     present: Option<String>,
@@ -167,7 +189,7 @@ struct OptionalPayload {
     nested: Option<NestedChild>,
 }
 
-#[cfg(any(feature = "json", feature = "postcard"))]
+#[cfg(any(feature = "avro", feature = "json", feature = "postcard"))]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct CacheRecord {
     key: String,
@@ -175,7 +197,7 @@ struct CacheRecord {
     version: u16,
 }
 
-#[cfg(any(feature = "json", feature = "postcard"))]
+#[cfg(any(feature = "avro", feature = "json", feature = "postcard"))]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct MediumCachePayload {
     namespace: String,
@@ -192,6 +214,8 @@ struct BenchmarkRow {
     direction: &'static str,
     encoded_bytes: usize,
     total_ns: u128,
+    schema_setup_ns: Option<u128>,
+    schema_bytes: Option<usize>,
 }
 
 impl BenchmarkRow {
@@ -290,7 +314,12 @@ fn fixture_specs() -> Vec<FixtureSpec> {
         .collect()
 }
 
-#[cfg(any(feature = "json", feature = "postcard", feature = "protobuf"))]
+#[cfg(any(
+    feature = "avro",
+    feature = "json",
+    feature = "postcard",
+    feature = "protobuf"
+))]
 fn payload_field<'a>(payload: &'a str, key: &str) -> &'a str {
     payload
         .split(';')
@@ -302,7 +331,12 @@ fn payload_field<'a>(payload: &'a str, key: &str) -> &'a str {
         .unwrap_or_else(|| panic!("canonical fixture field is missing: {key}"))
 }
 
-#[cfg(any(feature = "json", feature = "postcard", feature = "protobuf"))]
+#[cfg(any(
+    feature = "avro",
+    feature = "json",
+    feature = "postcard",
+    feature = "protobuf"
+))]
 fn parse_list<T>(value: &str) -> Vec<T>
 where
     T: std::str::FromStr,
@@ -337,6 +371,8 @@ fn collect_rows() -> Result<Vec<BenchmarkRow>, SerializationError> {
     rows.extend(collect_json_rows(&fixtures)?);
     #[cfg(feature = "protobuf")]
     rows.extend(collect_protobuf_rows(&fixtures)?);
+    #[cfg(feature = "avro")]
+    rows.extend(collect_avro_rows(&fixtures)?);
     if rows.is_empty() {
         return Err(SerializationError::invalid_config(
             "features",
@@ -444,7 +480,37 @@ fn collect_protobuf_rows(
     Ok(rows)
 }
 
-#[cfg(any(feature = "json", feature = "postcard"))]
+#[cfg(feature = "avro")]
+fn collect_avro_rows(fixtures: &[FixtureSpec]) -> Result<Vec<BenchmarkRow>, SerializationError> {
+    let mut rows = Vec::with_capacity(fixtures.len() * 2);
+    for fixture in fixtures.iter().copied() {
+        let measured = match fixture.id {
+            "small_nested_dto" => {
+                measure_avro_fixture(fixture, small_nested_dto(fixture.canonical_payload))?
+            }
+            "collection_list" => {
+                measure_avro_fixture(fixture, collection_list(fixture.canonical_payload))?
+            }
+            "unicode_text_heavy" => {
+                measure_avro_fixture(fixture, unicode_text_heavy(fixture.canonical_payload))?
+            }
+            "numeric_heavy" => {
+                measure_avro_fixture(fixture, numeric_heavy(fixture.canonical_payload))?
+            }
+            "optional_null_like" => {
+                measure_avro_fixture(fixture, optional_null_like(fixture.canonical_payload))?
+            }
+            "medium_cache_payload" => {
+                measure_avro_fixture(fixture, medium_cache_payload(fixture.canonical_payload))?
+            }
+            other => unreachable!("unknown canonical fixture: {other}"),
+        };
+        rows.extend(measured);
+    }
+    Ok(rows)
+}
+
+#[cfg(any(feature = "avro", feature = "json", feature = "postcard"))]
 fn measure_serde_fixture<T, S>(
     fixture: FixtureSpec,
     value: T,
@@ -485,6 +551,8 @@ where
             direction: "encode",
             encoded_bytes,
             total_ns: encode_ns,
+            schema_setup_ns: None,
+            schema_bytes: None,
         },
         BenchmarkRow {
             fixture,
@@ -493,8 +561,34 @@ where
             direction: "decode",
             encoded_bytes,
             total_ns: decode_ns,
+            schema_setup_ns: None,
+            schema_bytes: None,
         },
     ])
+}
+
+#[cfg(feature = "avro")]
+fn measure_avro_fixture<T>(
+    fixture: FixtureSpec,
+    value: T,
+) -> Result<[BenchmarkRow; 2], SerializationError>
+where
+    T: Serialize + DeserializeOwned + PartialEq + std::fmt::Debug,
+{
+    let schema_raw = avro_schema_for(fixture.id);
+    let setup_started = Instant::now();
+    let schema = AvroSchema::parse_str(schema_raw).map_err(|_| {
+        SerializationError::invalid_config("schema", "benchmark Avro schema is invalid")
+    })?;
+    let serializer = AvroSerializer::<T>::new(schema)?;
+    let schema_setup_ns = setup_started.elapsed().as_nanos();
+    let schema_bytes = schema_raw.len();
+    let mut rows = measure_serde_fixture(fixture, value, "avro", "apache_avro", serializer)?;
+    for row in &mut rows {
+        row.schema_setup_ns = Some(schema_setup_ns);
+        row.schema_bytes = Some(schema_bytes);
+    }
+    Ok(rows)
 }
 
 #[cfg(feature = "postcard")]
@@ -567,6 +661,8 @@ where
             direction: "encode",
             encoded_bytes,
             total_ns: encode_ns,
+            schema_setup_ns: None,
+            schema_bytes: None,
         },
         BenchmarkRow {
             fixture,
@@ -575,11 +671,18 @@ where
             direction: "decode",
             encoded_bytes,
             total_ns: decode_ns,
+            schema_setup_ns: None,
+            schema_bytes: None,
         },
     ])
 }
 
-#[cfg(any(feature = "json", feature = "postcard", feature = "protobuf"))]
+#[cfg(any(
+    feature = "avro",
+    feature = "json",
+    feature = "postcard",
+    feature = "protobuf"
+))]
 fn elapsed(iterations: u32, mut operation: impl FnMut() -> usize) -> u128 {
     let start = Instant::now();
     let mut sink = 0usize;
@@ -625,8 +728,8 @@ fn render_report(metadata: &RunMetadata, rows: &[BenchmarkRow]) -> String {
     let mut report = String::new();
     let cross_format = rows.iter().any(|row| row.format != "postcard");
     if cross_format {
-        report.push_str("# Serialization 0.5.2 Rust cross-format report\n\n");
-        report.push_str("이 보고서는 같은 six-fixture matrix를 Postcard, JSON, Protobuf adapter에 적용한 local short-window 관측값입니다. `protobuf-any`는 dynamic registry가 아니며 비교 table에서 제외합니다. 이 결과는 global default, production ranking, correctness·security·schema-evolution 검증을 대체하지 않습니다.\n\n");
+        report.push_str("# Serialization 0.5.3 Rust cross-format report\n\n");
+        report.push_str("이 보고서는 같은 six-fixture matrix를 Postcard, JSON, Protobuf, Avro adapter에 적용한 local short-window 관측값입니다. `protobuf-any`와 Avro codec 변형은 comparable table에서 별도 검증 대상으로 둡니다. 이 결과는 global default, production ranking, correctness·security·schema-evolution 검증을 대체하지 않습니다.\n\n");
     } else {
         report.push_str("# Serialization 0.5.0 Rust 기준선\n\n");
         report.push_str("이 보고서는 `bluetape-rs-serialization`의 Postcard adapter를 고정 fixture로 측정한 로컬 기준선입니다. 다른 형식이나 저장소와의 우열, global default 선택, correctness·security·schema-evolution 검증을 대체하지 않습니다.\n\n");
@@ -689,13 +792,31 @@ fn render_report(metadata: &RunMetadata, rows: &[BenchmarkRow]) -> String {
             row.throughput_mib_s(),
         );
     }
+    if rows.iter().any(|row| row.schema_setup_ns.is_some()) {
+        report.push_str("\n## Avro schema/setup 관측\n\n");
+        report.push_str("schema parse와 adapter construction은 encode/decode loop와 분리해 한 번 측정했습니다. 이 값은 process startup 전체 비용이나 allocation profiler가 아니며, fixture 간 상대적인 setup 관측값으로만 사용합니다.\n\n");
+        report.push_str(
+            "| fixture | schema bytes | schema/setup ns | codec |\n|---|---:|---:|---|\n",
+        );
+        for row in rows.iter().filter(|row| row.direction == "encode") {
+            if let (Some(schema_bytes), Some(schema_setup_ns)) =
+                (row.schema_bytes, row.schema_setup_ns)
+            {
+                let _ = writeln!(
+                    report,
+                    "| `{}` | {} | {} | `null` |",
+                    row.fixture.id, schema_bytes, schema_setup_ns
+                );
+            }
+        }
+    }
     if cross_format {
         report.push_str("\n## setup cost와 해석 범위\n\n");
-        report.push_str("- 비교 행은 metadata envelope 생성·검증을 포함하며 raw `prost::Message::encode_to_vec`만 측정하지 않습니다.\n- `protobuf-any`는 exact type URL을 요구하는 진단용 opt-in adapter이므로 comparable table에 포함하지 않습니다.\n- cold/warm build setup cost는 별도 bounded `CARGO_TARGET_DIR` 실행의 raw observation과 median을 이 artifact에 추가해 보존해야 합니다.\n- allocation/profiling은 계측하지 않았고, 짧은 local window의 관측값만 기록합니다.\n\n");
+        report.push_str("- 비교 행은 metadata envelope 생성·검증을 포함하며 raw backend encode만 측정하지 않습니다.\n- `protobuf-any`와 Avro의 `deflate` codec은 별도 contract/interaction test로 검증하고 comparable table의 `null` codec 행과 섞지 않습니다.\n- cold/warm build setup cost는 별도 bounded `CARGO_TARGET_DIR` 실행의 raw observation과 median을 이 artifact에 추가해 보존해야 합니다.\n- allocation/profiling은 계측하지 않았고, 짧은 local window의 관측값만 기록합니다.\n\n");
     } else {
         report.push_str("\n## 후속 cross-format report template\n\n");
         report.push_str("후속 `0.5.x` adapter는 같은 fixture ID와 CSV schema를 사용해 다음 행을 추가합니다. 측정하지 않은 형식은 `n/a`로 채우지 않고 별도 실행 결과로 기록합니다.\n\n");
-        report.push_str("| format | adapter | fixture ID | direction | encoded bytes | ns/op | throughput MiB/s | allocation/profiling note |\n|---|---|---|---|---:|---:|---:|---|\n| `postcard` | `postcard` | current manifest | encode/decode | measured | measured | measured | allocations not instrumented |\n| `json` | `serde_json` | same manifest | encode/decode | future 0.5.1 | future 0.5.1 | future 0.5.1 | adapter-specific |\n| `protobuf` | `prost` | same manifest | encode/decode | future 0.5.2 | future 0.5.2 | future 0.5.2 | adapter-specific |\n| `avro` | `apache-avro` | same manifest | encode/decode | future 0.5.3 | future 0.5.3 | future 0.5.3 | adapter-specific |\n| `fory` | `apache-fory` | same manifest | encode/decode | future 0.5.4 | future 0.5.4 | future 0.5.4 | adapter-specific |\n\n");
+        report.push_str("| format | adapter | fixture ID | direction | encoded bytes | ns/op | throughput MiB/s | allocation/profiling note |\n|---|---|---|---|---:|---:|---:|---|\n| `postcard` | `postcard` | current manifest | encode/decode | measured | measured | measured | allocations not instrumented |\n| `json` | `serde_json` | same manifest | encode/decode | future 0.5.1 | future 0.5.1 | future 0.5.1 | adapter-specific |\n| `protobuf` | `prost` | same manifest | encode/decode | future 0.5.2 | future 0.5.2 | future 0.5.2 | adapter-specific |\n| `avro` | `apache-avro` | same manifest | encode/decode | measured in 0.5.3 | measured in 0.5.3 | measured in 0.5.3 | schema/setup and codec recorded separately |\n| `fory` | `apache-fory` | same manifest | encode/decode | future 0.5.4 | future 0.5.4 | future 0.5.4 | adapter-specific |\n\n");
     }
     if cross_format {
         report.push_str("## 범위와 주의사항\n\n- 이 cross-format 결과는 `serialization-0.5.0-v1` fixture manifest를 공유하는 현재 adapter 관측값입니다.\n- local short-window 결과는 운영 환경 순위나 global serializer default의 근거가 아닙니다.\n- correctness, compatibility, trust boundary, schema evolution, allocation profiler, GC와 별도 검증을 대체하지 않습니다.\n- fixture, machine, toolchain, command가 달라지면 기존 결과를 덮어쓰지 말고 별도 raw/report artifact로 보존합니다.\n");
@@ -761,7 +882,8 @@ fn benchmark_command() -> String {
 }
 
 fn selected_feature_flags() -> String {
-    let mut features = Vec::new();
+    #[allow(unused_mut)]
+    let mut features: Vec<&str> = Vec::new();
     #[cfg(feature = "postcard")]
     features.push("postcard");
     #[cfg(feature = "json")]
@@ -770,6 +892,8 @@ fn selected_feature_flags() -> String {
     features.push("protobuf");
     #[cfg(feature = "protobuf-any")]
     features.push("protobuf-any");
+    #[cfg(feature = "avro")]
+    features.push("avro");
     if features.is_empty() {
         String::new()
     } else {
@@ -784,7 +908,7 @@ fn write_file(path: &Path, content: &str) -> Result<(), std::io::Error> {
     fs::write(path, content)
 }
 
-#[cfg(any(feature = "json", feature = "postcard"))]
+#[cfg(any(feature = "avro", feature = "json", feature = "postcard"))]
 fn small_nested_dto(payload: &str) -> SmallNestedDto {
     SmallNestedDto {
         id: payload_field(payload, "id")
@@ -800,7 +924,7 @@ fn small_nested_dto(payload: &str) -> SmallNestedDto {
     }
 }
 
-#[cfg(any(feature = "json", feature = "postcard"))]
+#[cfg(any(feature = "avro", feature = "json", feature = "postcard"))]
 fn collection_list(payload: &str) -> CollectionPayload {
     CollectionPayload {
         items: payload_field(payload, "items")
@@ -816,7 +940,7 @@ fn collection_list(payload: &str) -> CollectionPayload {
     }
 }
 
-#[cfg(any(feature = "json", feature = "postcard"))]
+#[cfg(any(feature = "avro", feature = "json", feature = "postcard"))]
 fn unicode_text_heavy(payload: &str) -> UnicodePayload {
     let paragraph = payload_field(payload, "paragraph");
     let paragraph_count: usize = payload_field(payload, "paragraph_count")
@@ -830,7 +954,7 @@ fn unicode_text_heavy(payload: &str) -> UnicodePayload {
     }
 }
 
-#[cfg(any(feature = "json", feature = "postcard"))]
+#[cfg(any(feature = "avro", feature = "json", feature = "postcard"))]
 fn numeric_heavy(payload: &str) -> NumericPayload {
     NumericPayload {
         signed: parse_list(payload_field(payload, "signed")),
@@ -839,7 +963,7 @@ fn numeric_heavy(payload: &str) -> NumericPayload {
     }
 }
 
-#[cfg(any(feature = "json", feature = "postcard"))]
+#[cfg(any(feature = "avro", feature = "json", feature = "postcard"))]
 fn optional_null_like(payload: &str) -> OptionalPayload {
     let nested_tags = payload_field(payload, "nested.tags");
     OptionalPayload {
@@ -862,7 +986,7 @@ fn optional_null_like(payload: &str) -> OptionalPayload {
     }
 }
 
-#[cfg(any(feature = "json", feature = "postcard"))]
+#[cfg(any(feature = "avro", feature = "json", feature = "postcard"))]
 fn medium_cache_payload(payload: &str) -> MediumCachePayload {
     let record_count: usize = payload_field(payload, "record_count")
         .parse()
@@ -886,7 +1010,37 @@ fn medium_cache_payload(payload: &str) -> MediumCachePayload {
     }
 }
 
-#[cfg(any(feature = "json", feature = "postcard", feature = "protobuf"))]
+#[cfg(feature = "avro")]
+fn avro_schema_for(fixture_id: &str) -> &'static str {
+    match fixture_id {
+        "small_nested_dto" => {
+            r#"{"type":"record","name":"SmallNestedDto","fields":[{"name":"id","type":"long"},{"name":"name","type":"string"},{"name":"child","type":{"type":"record","name":"NestedChild","fields":[{"name":"enabled","type":"boolean"},{"name":"tags","type":{"type":"array","items":"string"}}]}}]}"#
+        }
+        "collection_list" => {
+            r#"{"type":"record","name":"CollectionPayload","fields":[{"name":"items","type":{"type":"array","items":{"type":"record","name":"CollectionItem","fields":[{"name":"id","type":"long"},{"name":"value","type":"string"}]}}}]}"#
+        }
+        "unicode_text_heavy" => {
+            r#"{"type":"record","name":"UnicodePayload","fields":[{"name":"title","type":"string"},{"name":"paragraphs","type":{"type":"array","items":"string"}}]}"#
+        }
+        "numeric_heavy" => {
+            r#"{"type":"record","name":"NumericPayload","fields":[{"name":"signed","type":{"type":"array","items":"long"}},{"name":"unsigned","type":{"type":"array","items":"long"}},{"name":"ratios","type":{"type":"array","items":"double"}}]}"#
+        }
+        "optional_null_like" => {
+            r#"{"type":"record","name":"OptionalPayload","fields":[{"name":"present","type":["null","string"]},{"name":"absent","type":["null","long"]},{"name":"mixed","type":{"type":"array","items":["null","string"]}},{"name":"nested","type":["null",{"type":"record","name":"OptionalNestedChild","fields":[{"name":"enabled","type":"boolean"},{"name":"tags","type":{"type":"array","items":"string"}}]}]}]}"#
+        }
+        "medium_cache_payload" => {
+            r#"{"type":"record","name":"MediumCachePayload","fields":[{"name":"namespace","type":"string"},{"name":"cache_key","type":"string"},{"name":"tags","type":{"type":"array","items":"string"}},{"name":"records","type":{"type":"array","items":{"type":"record","name":"CacheRecord","fields":[{"name":"key","type":"string"},{"name":"value","type":"string"},{"name":"version","type":"long"}]}}}]}"#
+        }
+        other => panic!("unknown canonical fixture: {other}"),
+    }
+}
+
+#[cfg(any(
+    feature = "avro",
+    feature = "json",
+    feature = "postcard",
+    feature = "protobuf"
+))]
 fn expand_template(template: &str, index: usize) -> String {
     template.replace("{index:03}", &format!("{index:03}"))
 }
@@ -1084,6 +1238,8 @@ mod tests {
             direction: "encode",
             encoded_bytes: 32,
             total_ns: 4_000,
+            schema_setup_ns: None,
+            schema_bytes: None,
         };
         assert_eq!(
             row.csv_line(),

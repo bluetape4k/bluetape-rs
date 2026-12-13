@@ -1,7 +1,7 @@
 # bluetape-rs-serialization
 
 `bluetape-rs`를 위한 Rust-native cache-first serialization contract와 opt-in
-Postcard, JSON, Protobuf adapter입니다.
+Postcard, JSON, Protobuf, schema-first Avro adapter입니다.
 
 ## 사용법
 
@@ -37,6 +37,7 @@ Feature mapping으로 crate boundary를 명시적으로 유지합니다.
 | JSON adapter | `json` | `serialization-json` | Typed `json` format을 명시적으로 선택하며 `0.5.1` release에 포함합니다. |
 | Protobuf adapter | `protobuf` | `serialization-protobuf` | Canonical `protobuf` metadata와 typed `prost::Message` target을 사용합니다. |
 | Protobuf Any adapter | `protobuf-any` | `serialization-protobuf-any` | Exact `prost::Name::type_url()`을 검사하는 opt-in `google.protobuf.Any` envelope입니다. |
+| Avro adapter | `avro` | `serialization-avro` | 명시적 writer/reader schema, Avro Object Container File payload, schema resolution을 사용합니다. |
 | Framework-free test assertion | `test-support` | `serialization-test-support` | Test helper만 제공하며 format이나 cache policy를 선택하지 않습니다. |
 
 JSON feature는 opt-in이며 기본으로 활성화되지 않습니다. Issue #110의
@@ -131,8 +132,44 @@ prost = { version = "0.14.6", features = ["derive"] }
 caller가 소유합니다. 기본 16 MiB 제한은 parser 호출 전 payload byte cap일 뿐
 intermediate allocation, decoded object 크기, CPU/시간, recursion depth를
 제한하지 않습니다. Trust metadata는 payload 인증이나 변조 탐지를 제공하지
-않습니다. gRPC/tonic transport, dynamic type registry, Avro/Fory adapter,
+않습니다. gRPC/tonic transport, dynamic type registry, Fory adapter,
 compression, encryption, automatic fallback은 이 adapter 범위가 아닙니다.
+
+## Avro adapter
+
+Focused crate의 `avro` feature를 켜고 writer schema를 명시합니다. 이
+dependency와 adapter는 기본으로 활성화되지 않습니다.
+
+```toml
+[dependencies]
+bluetape-rs-serialization = { git = "https://github.com/bluetape4k/bluetape-rs", package = "bluetape-rs-serialization", default-features = false, features = ["avro"] }
+serde = { version = "1.0", features = ["derive"] }
+```
+
+```rust
+use bluetape_rs_serialization::{AvroSchema, AvroSerializer, Deserializer, Serializer};
+
+fn main() -> Result<(), bluetape_rs_serialization::SerializationError> {
+    let schema = AvroSchema::parse_str(r#"{"type":"long"}"#).map_err(|_| {
+        bluetape_rs_serialization::SerializationError::invalid_config(
+            "schema",
+            "invalid Avro schema",
+        )
+    })?;
+    let serializer = AvroSerializer::<i64>::new(schema)?;
+    let payload = serializer.serialize(&42)?;
+    assert_eq!(serializer.deserialize(&payload)?, 42);
+    Ok(())
+}
+```
+
+`AvroSerializer::with_schemas`는 독립적인 writer/reader schema를 고정하고
+반환 전에 Apache Avro schema compatibility를 확인합니다. Payload는 명시적
+writer-schema header가 있는 Avro Object Container File입니다. Adapter는
+`AvroCodec::Null`과 `AvroCodec::Deflate`를 지원하지만 registry lookup,
+dynamic type discovery, format fallback, 자동 schema 선택은 수행하지
+않습니다. `avro-v1-<type-schema>` namespace, schema migration, rollback,
+eviction, outer size/time/integrity policy는 caller가 소유합니다.
 
 ## JSON adapter
 
@@ -268,7 +305,7 @@ URL, schema name은 log에 남기지 않습니다.
 
 ## 검증과 범위
 
-Postcard, JSON, Protobuf adapter에는 round-trip, malformed input, exact limit,
+Postcard, JSON, Protobuf, Avro adapter에는 round-trip, malformed input, exact limit,
 metadata ordering, feature boundary, payload redaction을 위한 집중형 test가
 있습니다. Protobuf benchmark harness는 checked-in six-fixture source와
 checksum manifest를 재사용하고 선택한 feature command를 기록하며 `0.5.0`
@@ -277,6 +314,6 @@ baseline artifact를 변경하지 않습니다. Local CSV/Markdown/raw output은
 주장하지 않습니다. Protobuf Any는 다른 wire shape이므로 비교 표에서
 제외합니다.
 
-Avro, Apache Fory, cross-repository benchmark 결과는 별도 `0.5.x` 작업입니다.
+Apache Fory와 cross-repository benchmark 결과는 별도 `0.5.x` 작업입니다.
 Testcontainers, SQL/SQLx integration, resilience policy, cache coordination은
 이후 milestone에서 다룹니다.

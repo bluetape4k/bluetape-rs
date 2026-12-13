@@ -76,3 +76,22 @@ the Rust `Instant` loop.
 The report is a local short-window snapshot. It does not prove a production
 ranking, a global default, cross-language compatibility, or correctness,
 security, and schema-evolution behavior.
+
+## Run the 0.5.3 Avro observation
+
+The 0.5.3 run keeps the same six-fixture manifest and measures the schema-first
+Avro adapter with its default `null` codec. Schema parse and adapter construction
+cost are recorded separately from the encode/decode loop:
+
+```bash
+cargo run -p serialization-benchmark --release --locked \
+  --no-default-features --features avro -- \
+  --output docs/benchmark/serialization-0.5.3-rust.csv \
+  --report docs/benchmark/serialization-0.5.3-rust.md \
+  --raw-output docs/benchmark/raw/serialization-0.5.3-rust.txt
+```
+
+The report records Avro schema bytes and setup timing as observations only. The
+`deflate` codec is covered by adapter tests and is not mixed into the comparable
+`null`-codec table. The checked-in 0.5.3 artifacts are local baselines, not
+production rankings or cross-language compatibility evidence.

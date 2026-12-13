@@ -6,6 +6,16 @@
 
 ### 추가
 
+- Issue #117의 `bluetape-rs-serialization`에 opt-in `avro` feature를
+  추가하고, root facade에 `serialization-avro`를 연결했습니다.
+- `AvroSerializer<Writer, Reader>`는 caller가 제공한 writer/reader schema를
+  고정하고 Avro Object Container File header, schema compatibility,
+  `null`/`deflate` codec, payload-free typed error를 사용합니다. Schema
+  registry, dynamic type discovery, automatic fallback은 범위에 포함하지
+  않습니다.
+- 기존 six-fixture manifest를 재사용한 Avro benchmark CSV/Markdown/raw
+  artifact와 schema/setup cost 관측을 추가했습니다. `0.5.0` baseline과
+  cross-repository `0.5.5` 작업 범위는 변경하지 않았습니다.
 - Issue #116의 `bluetape-rs-serialization`에 opt-in `protobuf`와
   `protobuf-any` feature를 추가하고, root facade에
   `serialization-protobuf`와 `serialization-protobuf-any`를 연결했습니다.
@@ -21,6 +31,9 @@
 ### 변경
 
 - 영문/한국어 root README, serialization crate README, root facade Rustdoc,
+  benchmark README와 `WIP.md`에 Avro feature mapping, schema evolution,
+  codec 범위, caller-owned namespace/rollback 정책을 동기화했습니다.
+- 영문/한국어 root README, serialization crate README, root facade Rustdoc,
   crate module Rustdoc, `WIP.md`에 Protobuf feature mapping, usage example,
   `protobuf-v1-*`/`protobuf-any-v1-*` namespace, rollout 순서, cache miss,
   rollback, telemetry 제한을 동기화했습니다.
@@ -30,6 +43,8 @@
 
 ### 버그 수정
 
+- Avro malformed/truncated payload와 schema mismatch에서 backend payload와
+  value가 오류 문구에 노출되지 않도록 했습니다.
 - Protobuf metadata/type URL 불일치와 malformed wire input에서 raw payload,
   URL, adapter source가 오류 메시지에 노출되지 않도록 했습니다.
 

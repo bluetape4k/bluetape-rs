@@ -85,3 +85,22 @@ default, cross-language compatibility, correctness·security·schema-evolution
 cross-language compatibility, correctness·security·schema-evolution 검증을
 주장하지 않습니다. `encoded_bytes`는 serialized payload byte 수이며
 `encode`와 `decode`는 별도 행으로 기록합니다.
+
+## 0.5.3 Avro 관측 실행
+
+같은 six-fixture manifest에 schema-first Avro adapter를 적용합니다. 기본
+`null` codec의 encode/decode를 측정하고 schema parse와 adapter construction
+비용은 별도 setup 관측값으로 기록합니다.
+
+```bash
+cargo run -p serialization-benchmark --release --locked \
+  --no-default-features --features avro -- \
+  --output docs/benchmark/serialization-0.5.3-rust.csv \
+  --report docs/benchmark/serialization-0.5.3-rust.md \
+  --raw-output docs/benchmark/raw/serialization-0.5.3-rust.txt
+```
+
+Report의 Avro schema bytes와 setup timing은 관측값일 뿐입니다. `deflate`
+codec은 adapter interaction test에서 검증하며 `null` codec 비교 표와 섞지
+않습니다. Checked-in 0.5.3 artifact는 local baseline이며 production 순위나
+cross-language compatibility 근거가 아닙니다.

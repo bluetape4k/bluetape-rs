@@ -19,8 +19,9 @@ It aligns the root facade and all focused foundation, collections, async, codec,
 compression, and serialization crates under the same version. The release
 contains the cache-first binary serialization line from `0.5.0` and the opt-in
 typed JSON adapter from milestone `0.5.1`. Milestone `0.5.2` currently adds the
-opt-in typed Protobuf adapter and its `google.protobuf.Any` variant; that work is
-not a stable or published release yet.
+opt-in typed Protobuf adapter and its `google.protobuf.Any` variant; milestone
+`0.5.3` adds the schema-first Avro adapter and is not a stable or published
+release yet.
 
 Completed foundation, `0.2.0`, `0.3.0`, `0.4.0`, and current `0.5.1` work stays
 narrow:
@@ -43,6 +44,7 @@ narrow:
 - add an opt-in typed JSON adapter in the `0.5.1` line
 - add opt-in typed Protobuf and exact-type-URL `google.protobuf.Any` adapters in
   the `0.5.2` line
+- add an opt-in schema-first Apache Avro adapter in the `0.5.3` line
 - keep all APIs Rust-native instead of copying Kotlin extension APIs or Go
   package shapes
 
@@ -66,7 +68,7 @@ cross-repository benchmarks remain later `0.5.x` work.
 | Async | `bluetape-rs-async` | Tokio-first bounded task execution, timeout/deadline, cancellation, and shutdown helpers. |
 | Encoding | `bluetape-rs-codec` | Base encoders, hex, URL-safe codecs, and small binary/text codec helpers. |
 | Compression | `bluetape-rs-compression` | Opt-in gzip, zlib, deflate, zstd, lz4, and snappy helpers with registry-style selection. |
-| Serialization | `bluetape-rs-serialization` | Rust-native serialization contracts, opt-in typed Postcard, JSON, Protobuf, and exact-type-URL `google.protobuf.Any` adapters, plus framework-free test assertions behind additive features. |
+| Serialization | `bluetape-rs-serialization` | Rust-native serialization contracts, opt-in typed Postcard, JSON, Protobuf, Avro, and exact-type-URL `google.protobuf.Any` adapters, plus framework-free test assertions behind additive features. |
 | Testcontainers | `bluetape-rs-testcontainers` | PostgreSQL, Redis, MySQL, NATS, Kafka, and emulator fixture helpers behind explicit features. |
 | Leader | `bluetape-rs-leader` | Redis, SQL, etcd, and Kubernetes Lease leader election. |
 | SQL | `bluetape-rs-sql` | SQL AST, dialect rendering, bind collection, typed query construction. |
@@ -94,6 +96,11 @@ The `0.5.1` serialization line is cumulative, binary-first, and cache-oriented:
   `prost::Message` target at compile time; `serialization-protobuf-any` adds an
   exact `prost::Name::type_url()` check. Neither adapter provides gRPC/tonic
   transport, a dynamic registry, or automatic fallback.
+- Avro is an opt-in `0.5.3` schema-first adapter. `serialization-avro` fixes
+  the writer and reader schemas at construction, records the writer schema in
+  the Avro Object Container File header, and validates reader compatibility
+  before decoding. It does not provide a schema registry, dynamic type
+  discovery, or automatic fallback.
 
 Use `bluetape-rs-serialization` directly for crate-level docs, or enable
 `features = ["serialization-postcard"]` on `bluetape-rs` for the root facade.
@@ -251,6 +258,33 @@ bound on intermediate allocation, decoded size, CPU/time, or parser depth.
 Trust metadata is not payload authentication or integrity protection. Do not
 log raw Protobuf bytes, Any values, type URLs, or schema names.
 
+For the schema-first Avro adapter in the `0.5.3` work line, enable
+`serialization-avro` and provide the writer schema explicitly:
+
+```toml
+[dependencies]
+bluetape-rs = { git = "https://github.com/bluetape4k/bluetape-rs", default-features = false, features = ["serialization-avro"] }
+```
+
+```rust
+use bluetape_rs::serialization::{AvroSchema, AvroSerializer, Deserializer, Serializer};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let schema = AvroSchema::parse_str(r#"{"type":"long"}"#)?;
+    let serializer = AvroSerializer::<i64>::new(schema)?;
+    let payload = serializer.serialize(&42)?;
+    assert_eq!(serializer.deserialize(&payload)?, 42);
+    Ok(())
+}
+```
+
+`AvroSerializer::with_schemas` binds independent writer and reader schemas and
+checks Apache Avro schema resolution before construction. The adapter stores the
+writer schema in an Avro Object Container File header, supports `null` and
+`deflate` codecs, and never performs registry lookup, dynamic type discovery, or
+format fallback. Use a caller-owned `avro-v1-<type-schema>` namespace; schema
+migration, rollback, eviction, and outer resource limits remain caller policy.
+
 For reusable framework-free serialization assertions in tests, enable both
 features on the root facade:
 
@@ -332,8 +366,9 @@ bluetape-rs-codec = "0.5.1"
 Base58, Base62, URL-safe encoding, and UTF-8 text/byte boundary helpers.
 Compression starts in the `0.4.0` milestone. Serde-oriented serialization in
 `0.5.0` has the opt-in cache-first Postcard binary adapter; the JSON adapter is
-included in `0.5.1`, and typed Protobuf is the `0.5.2` work line. Avro, Fory,
-and cross-repository benchmark follow-ups remain later `0.5.x` work;
+included in `0.5.1`, typed Protobuf is the `0.5.2` work line, and schema-first
+Avro is the `0.5.3` work line. Fory and cross-repository benchmark follow-ups
+remain later `0.5.x` work;
 Testcontainers, SQL/SQLx, resilience, and cache coordination remain later
 milestones.
 

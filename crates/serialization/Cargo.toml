@@ -20,12 +20,14 @@ json = ["dep:serde_json"]
 postcard = ["dep:postcard"]
 protobuf = ["dep:prost"]
 protobuf-any = ["protobuf", "dep:prost-types"]
+avro = ["dep:apache-avro"]
 test-support = []
 
 [dependencies]
 postcard = { workspace = true, optional = true, default-features = false, features = ["alloc"] }
 prost = { workspace = true, optional = true }
 prost-types = { workspace = true, optional = true }
+apache-avro = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
 serde.workspace = true
 thiserror.workspace = true
