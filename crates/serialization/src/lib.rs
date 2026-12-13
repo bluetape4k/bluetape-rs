@@ -1,13 +1,17 @@
 //! `bluetape-rs`를 위한 Rust-native serialization contract와 opt-in adapter입니다.
 //!
 //! 이 crate는 metadata, error, configuration, trait contract를 정의합니다.
-//! 기본 feature는 없으며 `postcard`, `json`, `protobuf`, `protobuf-any`를
+//! 기본 feature는 없으며 `postcard`, `json`, `protobuf`, `protobuf-any`, `avro`를
 //! 호출자가 명시적으로 선택합니다. Global registry, 숨겨진 default adapter,
 //! automatic fallback, payload가 선택하는 Rust type은 제공하지 않습니다.
 //!
 //! Protobuf adapter는 `prost::Message` target을 compile-time에 고정하며 Serde
 //! derive를 요구하지 않습니다. `protobuf-any`는 `prost::Name::type_url()`의
 //! exact match를 추가합니다.
+//!
+//! Avro adapter는 caller가 제공한 writer/reader schema에 고정된 Avro Object
+//! Container File payload를 사용합니다. Schema registry나 dynamic type
+//! discovery는 제공하지 않습니다.
 //!
 //! ```rust
 //! # #[cfg(feature = "protobuf")]
@@ -23,6 +27,8 @@
 //! # fn main() {}
 //! ```
 
+#[cfg(feature = "avro")]
+mod avro;
 mod config;
 mod error;
 mod format;
@@ -38,6 +44,8 @@ pub mod test_support;
 mod traits;
 mod trust;
 
+#[cfg(feature = "avro")]
+pub use avro::{AvroCodec, AvroSchema, AvroSerializer};
 pub use config::{DEFAULT_MAX_PAYLOAD_SIZE, SerializationConfig};
 pub use error::{
     AdapterFailureSource, SerializationError, SerializationErrorKind, SerializationOperation,

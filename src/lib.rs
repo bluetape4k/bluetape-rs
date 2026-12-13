@@ -4,9 +4,9 @@
 //! 의존성 범위를 줄여야 하면 focused crate를 직접 사용하세요.
 //!
 //! `0.5.0` serialization foundation은 cache-first binary contract를
-//! 제공합니다. JSON과 Protobuf adapter는 각각 `serialization-json`과
-//! `serialization-protobuf` feature로 선택하며 기본 feature에는 포함하지
-//! 않습니다. Feature의 책임은 다음과 같습니다.
+//! 제공합니다. JSON, Protobuf, Avro adapter는 각각 `serialization-json`,
+//! `serialization-protobuf`, `serialization-avro` feature로 선택하며 기본
+//! feature에는 포함하지 않습니다. Feature의 책임은 다음과 같습니다.
 //!
 //! - `serialization`: serialization contract와 metadata type을 노출합니다.
 //! - `serialization-postcard`: `postcard` format을 명시적으로 선택하고
@@ -18,6 +18,10 @@
 //!   typed Protobuf adapter를 명시적으로 선택합니다. Serde derive는 요구하지
 //!   않으며, `google.protobuf.Any`는 별도의 `serialization-protobuf-any`
 //!   feature에서만 노출합니다.
+//! - `serialization-avro`: caller가 제공한 writer/reader schema에 고정하는
+//!   schema-first Apache Avro adapter를 명시적으로 선택합니다. Object Container
+//!   File header의 writer schema와 reader schema resolution을 사용하며,
+//!   dynamic registry나 fallback은 제공하지 않습니다.
 //! - `serialization-test-support`: framework-free test assertion만 추가하며
 //!   format이나 cache 정책을 선택하지 않습니다.
 //!
@@ -32,8 +36,9 @@
 //! namespace와 rollback을 소유합니다. Protobuf adapter도
 //! `protobuf-v1-<type-schema>` namespace와 같은 caller-owned 정책을 사용하며,
 //! `serialization-protobuf-any`는 exact type URL만 허용합니다. Automatic format
-//! detection, dynamic type registry, fallback, gRPC/tonic transport, Avro/Fory
-//! adapter, cross-language compatibility는 제공하지 않습니다.
+//! detection, dynamic type registry, fallback, gRPC/tonic transport, Fory adapter,
+//! cross-language compatibility는 제공하지 않습니다. Avro는 caller가 고정한
+//! schema가 있을 때만 선택할 수 있습니다.
 //!
 //! `serialization-postcard`를 켜면 다음처럼 binary format을 명시적으로
 //! 선택합니다.
@@ -44,6 +49,29 @@
 //! {
 //!     use bluetape_rs::serialization::PostcardSerializer;
 //!     let _serializer = PostcardSerializer::<u32>::new_default()?;
+//! }
+//! # Ok(())
+//! # }
+//! ```
+
+//! Avro schema-first adapter가 필요한 경우 root facade에서
+//! `features = ["serialization-avro"]`를 선택합니다. Writer schema와 reader
+//! schema는 caller가 명시하며, schema evolution은
+//! `AvroSerializer::with_schemas`로 고정합니다.
+//!
+//! ```toml
+//! bluetape-rs = { version = "0.5.3", default-features = false, features = ["serialization-avro"] }
+//! ```
+//!
+//! ```rust
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
+//! #[cfg(feature = "serialization-avro")]
+//! {
+//!     use bluetape_rs::serialization::{AvroSchema, AvroSerializer, Deserializer, Serializer};
+//!     let schema = AvroSchema::parse_str(r#"{"type":"long"}"#)?;
+//!     let serializer = AvroSerializer::<i64>::new(schema)?;
+//!     let payload = serializer.serialize(&42)?;
+//!     assert_eq!(serializer.deserialize(&payload)?, 42);
 //! }
 //! # Ok(())
 //! # }

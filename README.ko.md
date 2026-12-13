@@ -18,8 +18,9 @@ foundation, collections, async, codec, compression, serialization focused crate
 전체를 같은 version으로 정렬합니다. 이 release는 `0.5.0`의 cache-first binary
 serialization line과 `0.5.1` milestone의 opt-in typed JSON adapter를 함께
 포함합니다. `0.5.2` milestone에서는 opt-in typed Protobuf adapter와
-`google.protobuf.Any` variant를 구현 중이며, 아직 stable 또는 published
-release는 아닙니다.
+`google.protobuf.Any` variant를 구현 중이며, `0.5.3` milestone에서는
+schema-first Avro adapter를 추가하고 있습니다. 두 milestone 모두 아직 stable
+또는 published release가 아닙니다.
 
 완료된 foundation, `0.2.0`, `0.3.0`, `0.4.0` 및 현재 `0.5.1` 작업 범위는
 작게 유지합니다.
@@ -40,6 +41,7 @@ release는 아닙니다.
 - `0.5.1` line의 opt-in typed JSON adapter 추가
 - `0.5.2` line의 opt-in typed Protobuf와 exact-type-URL
   `google.protobuf.Any` adapter 추가
+- `0.5.3` line의 opt-in schema-first Apache Avro adapter 추가
 - Kotlin extension API나 Go package shape를 복사하지 않는 Rust-native API 유지
 
 `0.4.0` line은 이전 stable workspace입니다. Codec scope는 hex, Base64, Base58,
@@ -62,7 +64,7 @@ benchmark 결과를 기록합니다. `0.5.0`의 cache-first Postcard binary adap
 | Async | `bluetape-rs-async` | Tokio-first bounded task execution, timeout/deadline, cancellation, shutdown helper. |
 | Encoding | `bluetape-rs-codec` | Base encoder, hex, URL-safe codec, 작은 binary/text codec helper. |
 | Compression | `bluetape-rs-compression` | Opt-in gzip, zlib, deflate, zstd, lz4, snappy helper와 registry-style selection. |
-| Serialization | `bluetape-rs-serialization` | Rust-native serialization contract, additive feature 뒤의 opt-in typed Postcard, JSON, Protobuf, exact-type-URL `google.protobuf.Any` adapter와 framework-free test assertion을 제공합니다. |
+| Serialization | `bluetape-rs-serialization` | Rust-native serialization contract, additive feature 뒤의 opt-in typed Postcard, JSON, Protobuf, Avro, exact-type-URL `google.protobuf.Any` adapter와 framework-free test assertion을 제공합니다. |
 | Testcontainers | `bluetape-rs-testcontainers` | PostgreSQL, Redis, MySQL, NATS, Kafka, emulator fixture helper를 명시적 feature 뒤에 둡니다. |
 | Leader | `bluetape-rs-leader` | Redis, SQL, etcd, Kubernetes Lease 기반 leader election. |
 | SQL | `bluetape-rs-sql` | SQL AST, dialect rendering, bind collection, typed query construction. |
@@ -91,6 +93,11 @@ benchmark 결과를 기록합니다. `0.5.0`의 cache-first Postcard binary adap
   `serialization-protobuf-any`는 exact `prost::Name::type_url()`을
   확인합니다. 두 adapter 모두 gRPC/tonic transport, dynamic registry,
   automatic fallback을 제공하지 않습니다.
+- Avro는 opt-in `0.5.3` schema-first adapter입니다.
+  `serialization-avro`는 construction 시 writer/reader schema를 고정하고
+  Avro Object Container File header에 writer schema를 기록하며, decode 전에
+  reader compatibility를 검증합니다. Schema registry, dynamic type discovery,
+  automatic fallback은 제공하지 않습니다.
 
 crate-level 문서는 `bluetape-rs-serialization`을 직접 사용하고, root facade가
 필요하면 `bluetape-rs`에서 `features = ["serialization-postcard"]`를 활성화하세요.
@@ -98,7 +105,8 @@ Issue #111은 Issue #109의 contract 위에 feature-gated Postcard adapter를 �
 Issue #112는 재사용 가능한 serialization test support를 추가했습니다.
 JSON adapter는 Issue #110의 `0.5.1` 작업으로 이번 stable release에 포함합니다.
 Focused crate의 `json`과 root facade의 `serialization-json`은 opt-in feature이며
-기본으로 켜지지 않습니다.
+기본으로 켜지지 않습니다. Avro는 focused crate의 `avro`와 root facade의
+`serialization-avro`를 선택해야 하며 기본으로 켜지지 않습니다.
 
 ## 설계 포지션
 
@@ -244,6 +252,34 @@ allocation, decoded size, CPU/시간, parser depth를 제한하지 않습니다.
 metadata는 payload 인증이나 무결성을 제공하지 않습니다. Raw Protobuf bytes,
 Any value, type URL, schema name은 log에 남기지 않습니다.
 
+`0.5.3` 작업 line의 schema-first Avro adapter는
+`serialization-avro`를 활성화하고 writer schema를 명시해 사용합니다.
+
+```toml
+[dependencies]
+bluetape-rs = { git = "https://github.com/bluetape4k/bluetape-rs", default-features = false, features = ["serialization-avro"] }
+```
+
+```rust
+use bluetape_rs::serialization::{AvroSchema, AvroSerializer, Deserializer, Serializer};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let schema = AvroSchema::parse_str(r#"{"type":"long"}"#)?;
+    let serializer = AvroSerializer::<i64>::new(schema)?;
+    let payload = serializer.serialize(&42)?;
+    assert_eq!(serializer.deserialize(&payload)?, 42);
+    Ok(())
+}
+```
+
+`AvroSerializer::with_schemas`는 독립적인 writer/reader schema를 고정하고
+construction 전에 Apache Avro schema resolution을 확인합니다. Adapter는
+Avro Object Container File header에 writer schema를 저장하고 `null`,
+`deflate` codec을 지원하지만 registry lookup, dynamic type discovery,
+format fallback은 수행하지 않습니다. `avro-v1-<type-schema>` namespace,
+schema migration, rollback, eviction, outer resource limit은 caller가
+소유합니다.
+
 Test에서 framework-free serialization assertion을 재사용하려면 root facade의
 두 feature를 함께 활성화합니다.
 
@@ -326,7 +362,8 @@ UTF-8 text/byte boundary helper를 위한 `0.5.0` crate boundary입니다.
 Compression은 `0.4.0` milestone에서 시작했습니다. `0.5.0` serde-oriented
 serialization에는 opt-in cache-first Postcard binary adapter가 있고 JSON
 adapter는 `0.5.1`에 포함되었습니다. Typed Protobuf는 `0.5.2` 작업이며,
-Avro, Fory, cross-repository benchmark는 이후 `0.5.x` 작업입니다.
+schema-first Avro는 `0.5.3` 작업입니다. Fory와 cross-repository benchmark는
+이후 `0.5.x` 작업입니다.
 Testcontainers, SQL/SQLx, resilience, cache coordination은 이후 milestone에서
 다룹니다.
 

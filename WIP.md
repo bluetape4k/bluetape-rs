@@ -1,8 +1,8 @@
 # WIP
 
-기준일: 2026-12-13 KST
-범위: `0.5.1` cumulative stable release closeout와 `0.5.2` Protobuf adapter
-계획, 이후 `0.5.x` serialization/benchmark 계획.
+기준일: 2026-12-14 KST
+범위: `0.5.1` cumulative stable release closeout, `0.5.2` Protobuf adapter,
+`0.5.3` Avro adapter release 계획과 이후 `0.5.x` benchmark 계획.
 
 ## 현재 대상 릴리스
 
@@ -20,8 +20,8 @@ workspace의 현재 stable release target입니다.
   codec helper, compression helper, serialization contract용 집중형 crate로
   구성됩니다.
 - 현재 stable train은 `0.5.1`입니다. binary와 JSON release evidence를
-  `0.5.1` 문서와 GitHub milestone에서 추적하고, 다음 구현은 `0.5.2`에서
-  시작합니다.
+  `0.5.1` 문서와 GitHub milestone에서 추적했으며, 다음 cumulative promotion은
+  `0.5.3`으로 진행합니다.
 - feasibility research는
   `docs/research/2026-06-08-backend-library-feasibility.md`에 있습니다.
 - `0.5.0` 구현·문서 child issue는 `0.5.1` cumulative release에 포함되어
@@ -71,6 +71,14 @@ workspace의 현재 stable release target입니다.
   manifest를 사용해 Postcard/JSON/Protobuf만 같은 표에서 비교합니다. Any는
   별도 wire shape라 비교 표에서 제외하며, generated CSV/Markdown/raw 결과는
   `0.5.0` baseline과 fixture manifest를 보존한 local baseline입니다.
+- Issue #117은 `apache-avro` 0.21.0 기반 schema-first adapter로 구현했습니다.
+  `serialization-avro`와 `serialization-avro` root facade feature는 명시된
+  writer/reader schema, OCF writer schema header, `null`/`deflate` codec,
+  compatibility·malformed-input·payload-redaction test를 제공합니다.
+- Avro benchmark는 기존 six-fixture manifest를 재사용하고 schema/setup 관측을
+  encode/decode loop와 분리한 `serialization-0.5.3-rust.{csv,md}` 및 raw
+  artifact로 보존합니다. Cross-repository 비교와 측정된 성능 튜닝은 `0.5.5`
+  범위로 남깁니다.
 
 ## `0.1.0` 범위
 
@@ -328,6 +336,11 @@ migration, rollback, eviction, outer size/time/integrity policy는 caller가
 - 선택한 Rust Avro backend가 직접 지원하는 경우 Avro codec/compression
   interaction을 다룹니다.
 - schema registry 지원은 범위에서 제외합니다.
+
+구현 상태: Issue #117 코드, focused/root test, Rustdoc, benchmark artifact와
+README/WIP 문서 parity를 완료했습니다. PR 병합, cumulative version 정렬,
+signed tag, crates.io publish 및 milestone closeout은 release gate에서
+검증합니다.
 
 ### `0.5.4` - Fory Cross-Language 평가
 

@@ -1,0 +1,13 @@
+ecosystem,format,adapter,fixture_id,fixture_kind,fixture_size,direction,encoded_bytes,iterations,total_ns,ns_op,throughput_mib_s,allocation_note,timing_provenance
+bluetape-rs,avro,apache_avro,small_nested_dto,nested_dto,small,encode,376,500,905167,1810.3,198.07,allocations-not-instrumented,rust-instant-loop
+bluetape-rs,avro,apache_avro,small_nested_dto,nested_dto,small,decode,376,500,4856834,9713.7,36.92,allocations-not-instrumented,rust-instant-loop
+bluetape-rs,avro,apache_avro,collection_list,collection,small,encode,435,500,1228375,2456.8,168.86,allocations-not-instrumented,rust-instant-loop
+bluetape-rs,avro,apache_avro,collection_list,collection,small,decode,435,500,5544209,11088.4,37.41,allocations-not-instrumented,rust-instant-loop
+bluetape-rs,avro,apache_avro,unicode_text_heavy,unicode_text,medium,encode,1603,80,155167,1939.6,788.18,allocations-not-instrumented,rust-instant-loop
+bluetape-rs,avro,apache_avro,unicode_text_heavy,unicode_text,medium,decode,1603,80,534709,6683.9,228.72,allocations-not-instrumented,rust-instant-loop
+bluetape-rs,avro,apache_avro,numeric_heavy,numeric,medium,encode,390,80,161000,2012.5,184.81,allocations-not-instrumented,rust-instant-loop
+bluetape-rs,avro,apache_avro,numeric_heavy,numeric,medium,decode,390,80,535791,6697.4,55.53,allocations-not-instrumented,rust-instant-loop
+bluetape-rs,avro,apache_avro,optional_null_like,optional,small,encode,497,500,1128708,2257.4,209.96,allocations-not-instrumented,rust-instant-loop
+bluetape-rs,avro,apache_avro,optional_null_like,optional,small,decode,497,500,6228333,12456.7,38.05,allocations-not-instrumented,rust-instant-loop
+bluetape-rs,avro,apache_avro,medium_cache_payload,cache_payload,medium,encode,6017,80,875041,10938.0,524.62,allocations-not-instrumented,rust-instant-loop
+bluetape-rs,avro,apache_avro,medium_cache_payload,cache_payload,medium,decode,6017,80,3807958,47599.5,120.55,allocations-not-instrumented,rust-instant-loop
