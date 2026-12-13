@@ -752,10 +752,28 @@ fn benchmark_command() -> String {
         .map(|arg| shell_quote(&arg))
         .collect::<Vec<_>>()
         .join(" ");
+    let feature_flags = selected_feature_flags();
     if args.is_empty() {
-        "cargo run -p serialization-benchmark --release --locked --".to_owned()
+        format!("cargo run -p serialization-benchmark --release --locked{feature_flags} --")
     } else {
-        format!("cargo run -p serialization-benchmark --release --locked -- {args}")
+        format!("cargo run -p serialization-benchmark --release --locked{feature_flags} -- {args}")
+    }
+}
+
+fn selected_feature_flags() -> String {
+    let mut features = Vec::new();
+    #[cfg(feature = "postcard")]
+    features.push("postcard");
+    #[cfg(feature = "json")]
+    features.push("json");
+    #[cfg(feature = "protobuf")]
+    features.push("protobuf");
+    #[cfg(feature = "protobuf-any")]
+    features.push("protobuf-any");
+    if features.is_empty() {
+        String::new()
+    } else {
+        format!(" --no-default-features --features {}", features.join(","))
     }
 }
 
