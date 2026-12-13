@@ -3,8 +3,10 @@
 검토일: 2026-12-13  
 검토 대상: `docs/superpowers/specs/2026-12-13-protobuf-serialization-adapter-design.md`  
 검토 기준 head: `128f329fcb717105de7e72840c7edf1783256176`  
-Receipt run: `20261213T041209Z-f32a5137`  
-현재 receipt checksum: `ab68d232e9f1b39eb8561a8bd4db0370d63a6f5f78dafe00c47b3173c3fdc62e`
+원본 receipt run: `20261213T041209Z-f32a5137` (sequence 4 contract mismatch로
+quarantine 보존)  
+복구 receipt run: `20261213T091603Z-82380f2b`  
+복구 receipt 현재 checksum: `b865cf037c2fe2553471b39e36a75a53051442b143c672b94aa95b5f1c8a0fe8`
 
 ## 통합 verdict
 
@@ -99,7 +101,12 @@ message-specific trait 경계를 통해 제공할 수 있다. 이 선택은 기�
 - API/User lane은 sequence 44/45에서 각각 P1 compatibility verdict와 함께
   완료되었다.
 - main-integration lane은 sequence 46 `lane_started`, sequence 47
-  `startup_ack` 후 현재 `running`이다.
+  `startup_ack` 후 원본 receipt가 손상되었다. 복구 receipt에서는 sequence
+  35 `lane_started`, sequence 36 `startup_ack` 후 현재 `running`이다.
+- 원본 receipt는 sequence 4의 `event contract mismatch`로 진단되었고,
+  `quarantine/20261213T041209Z-f32a5137-3bf9b219b852c32a526639827548e683a28ed2ab9e6a3c4719634bd234564579.receipt.jsonl`
+  에 hash `3bf9b219b852c32a526639827548e683a28ed2ab9e6a3c4719634bd234564579`로
+  보존되었다. 복구 run은 이 provenance를 가진 별도 receipt다.
 
 ## 다음 gate
 
