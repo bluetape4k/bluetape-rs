@@ -36,10 +36,10 @@ pub use trust::SerializationTrustProfile;
 
 #[cfg(feature = "postcard")]
 pub use postcard::PostcardSerializer;
-#[cfg(feature = "protobuf")]
-pub use protobuf::ProtobufSerializer;
 #[cfg(feature = "protobuf-any")]
 pub use protobuf::ProtobufAnySerializer;
+#[cfg(feature = "protobuf")]
+pub use protobuf::ProtobufSerializer;
 
 #[cfg(test)]
 mod tests {
