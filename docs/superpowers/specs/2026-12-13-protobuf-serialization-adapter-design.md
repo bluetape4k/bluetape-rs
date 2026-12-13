@@ -186,7 +186,25 @@ impl<T: prost::Message + Default> ProtobufSerializer<T> {
 ```
 
 `ProtobufAnySerializer<T>`도 같은 method 이름을 사용하되 `T: prost::Name`을
-추가로 요구한다. 이 issue에서는 공통 trait에 새 super-bound를 도입하거나
+추가로 요구한다.
+
+```rust
+impl<T: prost::Message + prost::Name> ProtobufAnySerializer<T> {
+    pub fn serialize_message(
+        &self,
+        value: &T,
+    ) -> Result<SerializedPayload, SerializationError>;
+}
+
+impl<T: prost::Message + prost::Name + Default> ProtobufAnySerializer<T> {
+    pub fn deserialize_message(
+        &self,
+        payload: &SerializedPayload,
+    ) -> Result<T, SerializationError>;
+}
+```
+
+이 issue에서는 공통 trait에 새 super-bound를 도입하거나
 `BinarySerializer<T>` blanket을 Protobuf까지 확장하지 않는다. 향후
 format-neutral message trait가 필요하면 별도 semver 설계로 다룬다.
 
@@ -341,6 +359,12 @@ namespace를 함께 사용한다.
 - rollout은 새 writer를 별도 namespace에 쓰고 reader가 검증된 old/new
   namespace를 명시적으로 읽는 방식으로 한다. 실패 시 cache miss/rebuild 또는
   caller-owned rollback을 선택하며 payload bytes를 log에 남기지 않는다.
+- Step 3 rollout runbook은 다음 순서를 그대로 기록하고 각 단계의 read-back을
+  남긴다: (1) 새 writer를 새 namespace로 전환, (2) 검증된 reader를 해당
+  namespace로 전환, (3) cache miss를 의도적으로 관찰하고 typed payload를
+  rebuild, (4) metadata/type URL/fixture checksum 불일치가 발견되면 정해진
+  rollback trigger를 실행한다. writer와 reader가 동시에 전환된 것으로
+  추정하지 않으며, 각 단계의 owner와 관찰 명령을 기록한다.
 - gRPC/tonic transport는 이 adapter의 API에 포함하지 않는다. gRPC generated
   message를 같은 `prost::Message` target으로 사용할 수는 있지만 channel,
   service, status, retry lifecycle은 별도 crate/issue 경계다.
@@ -437,11 +461,13 @@ setup-cost 표는 production latency와 분리해 다음을 기록한다.
 
 재현 명령은 다음 계약을 따른다. cold 관측은 각 반복마다 새로운 bounded
 `CARGO_TARGET_DIR=target/issue-116-bench-cold-N`을 사용하고, warm 관측은
-동일 target directory에서 같은 명령을 두 번째 실행한다.
+동일 target directory에서 같은 명령을 두 번째 실행한다. `postcard`, `json`,
+`protobuf`, `protobuf-any` feature 조합은 각각 별도 관측 집합으로 실행하며,
+지원하지 않는 조합은 report에 `not-supported`로 기록한다.
 
 ```text
-CARGO_TARGET_DIR=target/issue-116-bench-cold-1 cargo build -p serialization-benchmark --release --locked
-CARGO_TARGET_DIR=target/issue-116-bench-warm cargo build -p serialization-benchmark --release --locked
+CARGO_TARGET_DIR=target/issue-116-bench-cold-1 cargo build -p serialization-benchmark --release --locked --features protobuf
+CARGO_TARGET_DIR=target/issue-116-bench-warm cargo build -p serialization-benchmark --release --locked --features protobuf
 cargo tree -p serialization-benchmark --all-features
 ```
 
@@ -497,6 +523,13 @@ report에 함께 기록한다.
   일치한다.
 - [ ] 0.5.0 benchmark baseline을 보존하고 0.5.2 binary/JSON/Protobuf 비교와
   setup cost를 재현 가능한 artifact로 남긴다.
+- [ ] Step 3 rollout runbook이 writer 전환 → 검증된 reader 전환 → cache
+  miss/rebuild → rollback trigger 순서, owner, 관찰 명령, artifact source
+  commit/checksum read-back을 포함한다.
+- [ ] 구현 PR은 README/README.ko.md, crate README 또는 Rustdoc, `WIP.md`,
+  `CHANGELOG.md`의 변경 여부를 파일 단위로 판정하고, 필요한 파일만 한국어
+  public contract에 맞춰 갱신한 뒤 `git diff --check`와 locale parity를
+  검증한다.
 - [ ] gRPC service/client, Avro/Fory, dynamic registry가 diff와 문서 범위를
   벗어나지 않는다.
 
@@ -509,11 +542,11 @@ report에 함께 기록한다.
    구현한다.
 3. representative six-fixture compatibility mapping, negative/security tests,
    compile-ready Rustdoc example이 추가된다.
-5. README, crate docs, `WIP.md`, CHANGELOG가 한국어 public contract를
+4. README, crate docs, `WIP.md`, CHANGELOG가 한국어 public contract를
    반영하고 gRPC/non-goals를 분리한다.
-6. #118 benchmark artifact와 setup-cost evidence가 0.5.0 baseline을 보존한 채
+5. #118 benchmark artifact와 setup-cost evidence가 0.5.0 baseline을 보존한 채
    생성된다.
-7. Step 6-R/7-R, `P0=0 P1=0`, exact-head CI와 PR DoD evidence가 workflow
+6. Step 6-R/7-R, `P0=0 P1=0`, exact-head CI와 PR DoD evidence가 workflow
    receipt에 기록된다.
 
 ## 거부한 대안
