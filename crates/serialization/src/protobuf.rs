@@ -47,11 +47,15 @@ use crate::{
     SerializationFormat, SerializationOperation, SerializationTrustProfile, SerializedPayload,
 };
 use prost::Message;
+#[cfg(feature = "protobuf-any")]
+use prost::Name;
 use std::marker::PhantomData;
 
 const FORMAT_ID: &str = "protobuf";
 const CONTENT_TYPE: &str = "application/protobuf";
 const ADAPTER_ID: &str = "prost";
+#[cfg(feature = "protobuf-any")]
+const ANY_ADAPTER_ID: &str = "prost-any";
 const ENVELOPE_VERSION: u16 = 1;
 
 /// Compile-time target이 고정된 Protobuf serializer와 deserializer입니다.
@@ -195,4 +199,141 @@ fn canonical_content_type() -> Result<ContentType, SerializationError> {
 
 fn canonical_adapter_id() -> AdapterId {
     AdapterId::new(ADAPTER_ID).expect("canonical protobuf adapter id must be valid")
+}
+
+#[cfg(feature = "protobuf-any")]
+/// `google.protobuf.Any` envelope를 사용하는 typed Protobuf adapter입니다.
+///
+/// `T: prost::Name`의 exact type URL만 허용하며 runtime registry나 URL 기반
+/// dynamic dispatch를 수행하지 않습니다. Type URL namespace와 versioning은
+/// caller가 소유해야 합니다.
+#[derive(Debug, Clone)]
+pub struct ProtobufAnySerializer<T> {
+    config: SerializationConfig,
+    marker: PhantomData<fn() -> T>,
+}
+
+#[cfg(feature = "protobuf-any")]
+impl<T> ProtobufAnySerializer<T> {
+    /// Canonical Protobuf Any adapter 설정으로 생성합니다.
+    pub fn new_default() -> Result<Self, SerializationError> {
+        Self::new(Self::default_config()?)
+    }
+
+    /// Canonical Protobuf Any 설정을 반환합니다.
+    pub fn default_config() -> Result<SerializationConfig, SerializationError> {
+        Ok(
+            SerializationConfig::new(canonical_format(), canonical_any_adapter_id())?
+                .with_content_type(canonical_content_type()?),
+        )
+    }
+
+    /// 명시한 설정에서 Protobuf Any adapter를 생성합니다.
+    ///
+    /// Format `protobuf`, content type `application/protobuf`, adapter ID
+    /// `prost-any`, envelope version `1`과 `TrustedInternal` 또는
+    /// `StaticallyTyped` trust profile만 허용합니다.
+    pub fn new(config: SerializationConfig) -> Result<Self, SerializationError> {
+        if config.format().as_str() != FORMAT_ID {
+            return Err(SerializationError::invalid_config(
+                "format",
+                "Protobuf Any adapter requires format protobuf",
+            ));
+        }
+        if config.content_type().as_str() != CONTENT_TYPE {
+            return Err(SerializationError::invalid_config(
+                "content_type",
+                "Protobuf Any adapter requires content type application/protobuf",
+            ));
+        }
+        if config.adapter_id().as_str() != ANY_ADAPTER_ID {
+            return Err(SerializationError::invalid_config(
+                "adapter_id",
+                "Protobuf Any adapter requires adapter id prost-any",
+            ));
+        }
+        if config.version().get() != ENVELOPE_VERSION {
+            return Err(SerializationError::invalid_config(
+                "version",
+                "Protobuf Any adapter supports envelope version 1",
+            ));
+        }
+        if !matches!(
+            config.trust_profile(),
+            SerializationTrustProfile::TrustedInternal | SerializationTrustProfile::StaticallyTyped
+        ) {
+            return Err(SerializationError::invalid_config(
+                "trust_profile",
+                "Protobuf Any adapter requires trusted_internal or statically_typed",
+            ));
+        }
+        Ok(Self {
+            config,
+            marker: PhantomData,
+        })
+    }
+
+    /// Payload metadata에 사용하는 immutable configuration을 반환합니다.
+    #[must_use]
+    pub fn config(&self) -> &SerializationConfig {
+        &self.config
+    }
+}
+
+#[cfg(feature = "protobuf-any")]
+impl<T: Message + Name> ProtobufAnySerializer<T> {
+    /// `T`를 exact type URL을 가진 `google.protobuf.Any` payload로 인코딩합니다.
+    pub fn serialize_message(&self, value: &T) -> Result<SerializedPayload, SerializationError> {
+        let any = prost_types::Any::from_msg(value).map_err(|error| {
+            SerializationError::redacted_adapter_failure(
+                self.config.adapter_id().clone(),
+                SerializationOperation::Serialize,
+                error,
+            )
+        })?;
+        let bytes = any.encode_to_vec();
+        let metadata = self.config.metadata_for_size(bytes.len())?;
+        SerializedPayload::new(bytes, metadata)
+    }
+}
+
+#[cfg(feature = "protobuf-any")]
+impl<T: Message + Name + Default> ProtobufAnySerializer<T> {
+    /// Metadata와 exact type URL을 먼저 검증한 뒤 Any value를 `T`로 디코딩합니다.
+    pub fn deserialize_message(
+        &self,
+        payload: &SerializedPayload,
+    ) -> Result<T, SerializationError> {
+        self.expected_metadata().validate(payload.metadata())?;
+        let any = prost_types::Any::decode(payload.bytes()).map_err(|_| {
+            SerializationError::malformed_input(
+                SerializationOperation::Deserialize,
+                self.config.adapter_id().clone(),
+                "protobuf Any wire input is malformed",
+            )
+        })?;
+        if any.type_url != T::type_url() {
+            return Err(SerializationError::malformed_input(
+                SerializationOperation::Deserialize,
+                self.config.adapter_id().clone(),
+                "protobuf Any type URL mismatch",
+            ));
+        }
+        any.to_msg::<T>().map_err(|_| {
+            SerializationError::malformed_input(
+                SerializationOperation::Deserialize,
+                self.config.adapter_id().clone(),
+                "protobuf Any value is malformed",
+            )
+        })
+    }
+
+    fn expected_metadata(&self) -> PayloadMetadataPolicy {
+        self.config.metadata_policy()
+    }
+}
+
+#[cfg(feature = "protobuf-any")]
+fn canonical_any_adapter_id() -> AdapterId {
+    AdapterId::new(ANY_ADAPTER_ID).expect("canonical protobuf Any adapter id must be valid")
 }
