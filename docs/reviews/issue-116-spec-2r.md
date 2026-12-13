@@ -8,6 +8,7 @@ quarantine 보존)
 
 복구 receipt run: `20261213T091603Z-82380f2b`
 복구 receipt pre-integration checksum: `18a6069bd62195bc6d9a8052f60fb831f4ebcd6eac7ca0e7a5a11ddf9fe4bce5`
+복구 receipt 최종 checksum: `8db9fb0f6e4effe70c671df3c0274e82439d870b3df64206f4e8791c13d178a8`
 
 ## 초기 통합 verdict
 
@@ -40,7 +41,7 @@ fixture 계약을 바꾸므로 사용자 재승인을 요구했고, 사용자가
 | PERF-01 | #118 여섯 fixture의 message/value/presence 매핑과 checked-in derive provenance를 고정 | Performance |
 | STAB/SEC/USER/OPS P2 | 구조적 truncation, unknown-field drop, exact Any URL/static error, Rustdoc setup, cold/warm command, rollout/artifact task를 명시 | Stability, Security, User, Performance, Ops |
 
-현재 상태: **P1 수리 적용 / 영향 lane inline 재검토 완료 / main integration 완료 대기**.
+현재 상태: **Step 2-R PASS / 영향 lane inline 재검토 완료 / main integration 및 receipt closeout 완료**.
 
 ## 관점별 결과
 
@@ -59,9 +60,9 @@ inline fallback으로 해소했다. 따라서 아래 rerun 결과는 exact-head 
 직접 읽은 main-session 검토이며, 독립 reviewer의 rerun attestation으로
 과장하지 않는다. Ops는 workflow가 허용한 inline lane으로 직접 완료했다.
 
-## 수리 후 통합 verdict
+## 최종 통합 verdict
 
-**PASS 대기 — P0=0, P1=0, P2=0, P3=0**
+**PASS — P0=0, P1=0, P2=0, P3=0**
 
 승인된 수리와 추가 read-back 계약은 다섯 영향 관점과 Ops 관점의 rerun에서
 모두 반영된 것으로 확인되었다. 기존 공통 Serde trait bound는 보존되고,
@@ -129,9 +130,10 @@ message-specific trait 경계를 통해 제공할 수 있다. 이 선택은 기�
 - rerun 실패 lane은 security 50, stability 51, API 52, performance 53,
   user 55에서 native host 부재를 기록했고, 각 resolution child와
   `lane-resolve`가 60/65/70/75/80에서 완료되었다.
-- main-integration lane은 sequence 46 `lane_started`, sequence 47
-  `startup_ack` 후 원본 receipt가 손상되었다. 복구 receipt에서는 sequence
-  35 `lane_started`, sequence 36 `startup_ack` 후 현재 `running`이다.
+- main-integration lane은 복구 receipt sequence 84에서 완료되었고,
+  `integrated-2r` check는 85, component evidence는 86, main verification과
+  run completion은 87에서 기록되었다. 최종 receipt checksum은
+  `8db9fb0f6e4effe70c671df3c0274e82439d870b3df64206f4e8791c13d178a8`이다.
 - 원본 receipt는 sequence 4의 `event contract mismatch`로 진단되었고,
   `quarantine/20261213T041209Z-f32a5137-3bf9b219b852c32a526639827548e683a28ed2ab9e6a3c4719634bd234564579.receipt.jsonl`
   에 hash `3bf9b219b852c32a526639827548e683a28ed2ab9e6a3c4719634bd234564579`로
@@ -139,7 +141,7 @@ message-specific trait 경계를 통해 제공할 수 있다. 이 선택은 기�
 
 ## 다음 gate
 
-main integration lane에서 이 최종 보고서와 exact-head read-back을 완료하고
-`integrated-2r` check를 기록한 뒤에만 Step 2-R을 닫는다. 그 후 다음 gate는
-Step 3 계획이며, 구현·PR·merge·release 작업은 각 후속 workflow gate와
-사용자 승인 없이는 시작하지 않는다.
+Step 2-R은 exact-head read-back, `integrated-2r` check, component evidence와
+main verification까지 완료되어 닫혔다. 다음 gate는 Step 3 계획이며,
+구현·PR·merge·release 작업은 각 후속 workflow gate와 사용자 승인 없이는
+시작하지 않는다.
