@@ -18,8 +18,9 @@ The current stable package scope is the cumulative `0.5.1` workspace release.
 It aligns the root facade and all focused foundation, collections, async, codec,
 compression, and serialization crates under the same version. The release
 contains the cache-first binary serialization line from `0.5.0` and the opt-in
-typed JSON adapter from milestone `0.5.1`. Protobuf work is tracked separately
-for milestone `0.5.2`.
+typed JSON adapter from milestone `0.5.1`. Milestone `0.5.2` currently adds the
+opt-in typed Protobuf adapter and its `google.protobuf.Any` variant; that work is
+not a stable or published release yet.
 
 Completed foundation, `0.2.0`, `0.3.0`, `0.4.0`, and current `0.5.1` work stays
 narrow:
@@ -40,6 +41,8 @@ narrow:
 - add the cache-first binary serialization contract, typed Postcard adapter,
   and framework-free test support in the `0.5.0` line
 - add an opt-in typed JSON adapter in the `0.5.1` line
+- add opt-in typed Protobuf and exact-type-URL `google.protobuf.Any` adapters in
+  the `0.5.2` line
 - keep all APIs Rust-native instead of copying Kotlin extension APIs or Go
   package shapes
 
@@ -49,8 +52,8 @@ encoding, and UTF-8 text/byte boundary helpers. Its compression scope keeps
 algorithm dependencies behind explicit feature flags and records same-condition
 benchmark results before release publication. The `0.5.0` line adds the explicit
 cache-first Postcard binary adapter and `0.5.1` adds the opt-in typed JSON
-adapter. Protobuf, Avro, Fory, and cross-repository benchmarks remain later
-`0.5.x` work.
+adapter. Typed Protobuf is the `0.5.2` work line; Avro, Fory, and
+cross-repository benchmarks remain later `0.5.x` work.
 
 ## Intended Package Families
 
@@ -63,7 +66,7 @@ adapter. Protobuf, Avro, Fory, and cross-repository benchmarks remain later
 | Async | `bluetape-rs-async` | Tokio-first bounded task execution, timeout/deadline, cancellation, and shutdown helpers. |
 | Encoding | `bluetape-rs-codec` | Base encoders, hex, URL-safe codecs, and small binary/text codec helpers. |
 | Compression | `bluetape-rs-compression` | Opt-in gzip, zlib, deflate, zstd, lz4, and snappy helpers with registry-style selection. |
-| Serialization | `bluetape-rs-serialization` | Rust-native SerDe contracts, opt-in typed Postcard binary and JSON adapters, and framework-free test assertions behind additive features; Protobuf and other formats remain later `0.5.x` work. |
+| Serialization | `bluetape-rs-serialization` | Rust-native serialization contracts, opt-in typed Postcard, JSON, Protobuf, and exact-type-URL `google.protobuf.Any` adapters, plus framework-free test assertions behind additive features. |
 | Testcontainers | `bluetape-rs-testcontainers` | PostgreSQL, Redis, MySQL, NATS, Kafka, and emulator fixture helpers behind explicit features. |
 | Leader | `bluetape-rs-leader` | Redis, SQL, etcd, and Kubernetes Lease leader election. |
 | SQL | `bluetape-rs-sql` | SQL AST, dialect rendering, bind collection, typed query construction. |
@@ -87,6 +90,10 @@ The `0.5.1` serialization line is cumulative, binary-first, and cache-oriented:
   release. There is no
   automatic format detection, dynamic type registry, fallback, or
   cross-language compatibility promise.
+- Protobuf is an opt-in `0.5.2` adapter. `serialization-protobuf` fixes the
+  `prost::Message` target at compile time; `serialization-protobuf-any` adds an
+  exact `prost::Name::type_url()` check. Neither adapter provides gRPC/tonic
+  transport, a dynamic registry, or automatic fallback.
 
 Use `bluetape-rs-serialization` directly for crate-level docs, or enable
 `features = ["serialization-postcard"]` on `bluetape-rs` for the root facade.
@@ -206,6 +213,44 @@ depth. Keep the parser's default recursion guard. Trust metadata does not provid
 payload authentication or integrity protection. Callers handling untrusted data
 own outer size/time budgets and transport integrity/authentication.
 
+For the opt-in typed Protobuf adapter in the `0.5.2` work line, enable the root
+facade feature and provide the `prost` derive dependency for application DTOs:
+
+```toml
+[dependencies]
+bluetape-rs = { git = "https://github.com/bluetape4k/bluetape-rs", default-features = false, features = ["serialization-protobuf"] }
+prost = { version = "0.14.6", features = ["derive"] }
+```
+
+```rust
+use bluetape_rs::serialization::ProtobufSerializer;
+
+#[derive(Clone, PartialEq, prost::Message)]
+struct AccountProfile {
+    #[prost(uint64, tag = "1")]
+    id: u64,
+    #[prost(string, tag = "2")]
+    name: String,
+}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let adapter = ProtobufSerializer::<AccountProfile>::new_default()?;
+    let value = AccountProfile { id: 42, name: "cache-entry".to_owned() };
+    let payload = adapter.serialize_message(&value)?;
+    assert_eq!(adapter.deserialize_message(&payload)?, value);
+    Ok(())
+}
+```
+
+Use `serialization-protobuf-any` only when the cache contract needs a
+`google.protobuf.Any` envelope and the target implements `prost::Name`. The
+adapter accepts only the exact target type URL; the caller still owns a
+`protobuf-any-v1-<type-schema>` namespace, migration, rollback, eviction, and
+outer resource limits. The 16 MiB limit is a pre-parser payload-byte cap, not a
+bound on intermediate allocation, decoded size, CPU/time, or parser depth.
+Trust metadata is not payload authentication or integrity protection. Do not
+log raw Protobuf bytes, Any values, type URLs, or schema names.
+
 For reusable framework-free serialization assertions in tests, enable both
 features on the root facade:
 
@@ -287,9 +332,10 @@ bluetape-rs-codec = "0.5.1"
 Base58, Base62, URL-safe encoding, and UTF-8 text/byte boundary helpers.
 Compression starts in the `0.4.0` milestone. Serde-oriented serialization in
 `0.5.0` has the opt-in cache-first Postcard binary adapter; the JSON adapter is
-tracked separately for `0.5.1`. Protobuf, Avro, Fory, and cross-repository
-benchmark follow-ups remain later `0.5.x` work; Testcontainers, SQL/SQLx,
-resilience, and cache coordination remain later milestones.
+included in `0.5.1`, and typed Protobuf is the `0.5.2` work line. Avro, Fory,
+and cross-repository benchmark follow-ups remain later `0.5.x` work;
+Testcontainers, SQL/SQLx, resilience, and cache coordination remain later
+milestones.
 
 ```rust
 use bluetape_rs_codec::{decode_hex, encode_hex_lower, encode_hex_upper};

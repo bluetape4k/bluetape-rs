@@ -4,7 +4,50 @@
 
 ## 미공개
 
-현재 미공개 변경 사항이 없습니다.
+### 추가
+
+- Issue #116의 `bluetape-rs-serialization`에 opt-in `protobuf`와
+  `protobuf-any` feature를 추가하고, root facade에
+  `serialization-protobuf`와 `serialization-protobuf-any`를 연결했습니다.
+- `prost::Message` target을 compile-time에 고정하는 `ProtobufSerializer<T>`와
+  exact `prost::Name::type_url()`을 검사하는 `ProtobufAnySerializer<T>`를
+  추가했습니다. 두 adapter 모두 canonical metadata, metadata 선검증,
+  payload-free malformed-input error, 16 MiB pre-parser byte cap을 사용합니다.
+- checked-in six-fixture Protobuf mapping과 checksum을 사용하는
+  `serialization-benchmark` cross-format harness, CSV/Markdown/raw 결과와
+  provenance를 추가했습니다. `0.5.0` baseline fixture와 report는 변경하지
+  않았습니다.
+
+### 변경
+
+- 영문/한국어 root README, serialization crate README, root facade Rustdoc,
+  crate module Rustdoc, `WIP.md`에 Protobuf feature mapping, usage example,
+  `protobuf-v1-*`/`protobuf-any-v1-*` namespace, rollout 순서, cache miss,
+  rollback, telemetry 제한을 동기화했습니다.
+- `google.protobuf.Any`는 일반 Protobuf와 wire shape가 다르므로 비교 가능한
+  benchmark 표에서 제외하고, gRPC/tonic, dynamic registry, Avro/Fory,
+  automatic fallback은 범위 밖으로 명시했습니다.
+
+### 버그 수정
+
+- Protobuf metadata/type URL 불일치와 malformed wire input에서 raw payload,
+  URL, adapter source가 오류 메시지에 노출되지 않도록 했습니다.
+
+### 제거
+
+- 이번 구현에서 기존 public API나 `0.5.0` benchmark baseline artifact를
+  제거하지 않았습니다.
+
+### 검증
+
+- Focused core/Any adapter와 root facade test, feature-off compile probe,
+  benchmark fixture mapping 및 selected-feature test를 실행했습니다.
+- Benchmark provenance는 source commit `c6c9f4c901a92089c473e692369f1f3e999191d7`,
+  checked-in fixture/checksum manifest, exact feature command, cold/warm setup
+  observation을 기록합니다. Local output은 비교 baseline이며 성능 우위나
+  cross-language compatibility를 증명하지 않습니다.
+- 전체 workspace test, clippy, Rustdoc과 문서 terminology audit은 최종
+  implementation verification에서 다시 실행합니다.
 
 ## [v0.5.1] - 2026-12-12
 
