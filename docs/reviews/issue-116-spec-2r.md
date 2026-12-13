@@ -2,7 +2,7 @@
 
 검토일: 2026-12-13  
 검토 대상: `docs/superpowers/specs/2026-12-13-protobuf-serialization-adapter-design.md`  
-검토 기준 head: `d01ce5df9f02dfc4629a1c41602a3b40c2fa8f83`
+검토 기준 spec head: `d01ce5df9f02dfc4629a1c41602a3b40c2fa8f83`
 원본 receipt run: `20261213T041209Z-f32a5137` (sequence 4 contract mismatch로
 quarantine 보존)
 
