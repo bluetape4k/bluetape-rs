@@ -4,8 +4,9 @@
 검토 대상: `docs/superpowers/specs/2026-12-13-protobuf-serialization-adapter-design.md`  
 검토 기준 head: `128f329fcb717105de7e72840c7edf1783256176`  
 원본 receipt run: `20261213T041209Z-f32a5137` (sequence 4 contract mismatch로
-quarantine 보존)  
-복구 receipt run: `20261213T091603Z-82380f2b`  
+quarantine 보존)
+
+복구 receipt run: `20261213T091603Z-82380f2b`
 복구 receipt 현재 checksum: `b865cf037c2fe2553471b39e36a75a53051442b143c672b94aa95b5f1c8a0fe8`
 
 ## 통합 verdict
