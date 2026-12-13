@@ -158,6 +158,24 @@ pub struct AccountProfile {
 }
 ```
 
+Rustdoc의 최소 호출 예시는 다음처럼 adapter-specific method를 직접 사용한다.
+
+```rust
+use bluetape_rs_serialization::{ProtobufSerializer, SerializationError};
+
+# fn main() -> Result<(), SerializationError> {
+let adapter = ProtobufSerializer::<AccountProfile>::new_default()?;
+let payload = adapter.serialize_message(&AccountProfile {
+    id: 42,
+    name: "cache-entry".to_owned(),
+})?;
+let decoded = adapter.deserialize_message(&payload)?;
+assert_eq!(decoded.id, 42);
+assert_eq!(decoded.name, "cache-entry");
+# Ok(())
+# }
+```
+
 Any caller는 generated code에서 `prost-build::Config::enable_type_names()`을
 활성화하거나, 위 message에 대해 정확한 `prost::Name` 구현을 직접 제공해야
 한다. 이 setup은 Rustdoc compile test에 그대로 사용한다.
@@ -231,7 +249,9 @@ canonical 설정은 다음과 같다.
 
 공개 constructor와 method 계약:
 
-- `new_default()`는 위 canonical config를 생성한다.
+- `new_default() -> Result<Self, SerializationError>`는 위 canonical config를
+  생성한다. `new(config) -> Result<Self, SerializationError>`는 허용된 format,
+  content type, adapter ID, version, trust profile을 검증한다.
 - `new(config)`는 format, content type, adapter ID, version `1`,
   `TrustedInternal` 또는 `StaticallyTyped`만 허용한다. `AllowListedTypes`는
   payload가 type을 고르지 않는 기본 adapter와 의미가 다르므로 허용하지
