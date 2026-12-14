@@ -51,7 +51,7 @@ identifier, URL, version, compiler token은 원문을 보존한다.
 | 공급망 manifest | `benchmark/fory-evaluation/provenance/{expected-sources.json,expected-sources.sha256}` | IDL compiler·언어 package의 expected SHA-256/signature/source revision |
 | 언어 runner | `benchmark/fory-evaluation/runners/{go,kotlin,java,python}/` | lockfile/toolchain command, payload file exchange, generated model smoke |
 | baseline timing | `benchmark/serialization-benchmark/src/{lib.rs,main.rs}` | Postcard에도 `setup-runs/warmup/samples/timing-protocol` 동일 측정 계약을 제공 |
-| 결과 | generation-root 상대 `benchmark/fory-0.5.4-{rust,xlang,idl,cross-language}.{csv,md,manifest.json}`, `benchmark/raw/fory-0.5.4-*.{txt,ndjson}`, `benchmark/{fixture-manifest-checksums.json,SUCCESS}`, root `MANIFEST.json` | pointer가 노출하는 raw/CSV/report/분리 manifest와 source checksum |
+| 결과 | generation-root 상대 `benchmark/fory-0.5.4-{rust,xlang,idl,cross-language}.{csv,md,manifest.json}`, `benchmark/raw/fory-0.5.4-{rust,xlang,idl,cross-language}.txt`, `benchmark/raw/{rust-samples,cross-language-samples}.ndjson`, `benchmark/{fixture-manifest-checksums.json,SUCCESS}`, root `MANIFEST.json` | pointer가 노출하는 raw/CSV/report/분리 manifest와 source checksum |
 | 연구 report | `docs/research/2026-12-14-fory-cross-language-evaluation.md` | 선택/defer, maintenance risk, blocker, 재현 command |
 | reader docs | `benchmark/fory-evaluation/README{,.ko}.md`, `README{,.ko}.md`, `WIP.md` | 실행법, 비목표, artifact 해석, milestone 상태 |
 
@@ -313,7 +313,8 @@ cargo doc -p fory-evaluation --no-deps --locked
       검증하며, close enforcement나 sentinel
       test를 증명할 수 없는 platform/mode는 `BLOCKED_FD_INHERIT_UNPROVEN`으로
       materialize한다. 이 증거가 없으면 해당 mode를 `BLOCKED`로
-      materialize한다. 환경은 allowlist `PATH,LANG,LC_ALL,TMPDIR`만 전달하고
+      materialize한다. POSIX 환경은 allowlist `PATH,LANG,LC_ALL,TMPDIR`만,
+      Windows 환경은 `PATH,LANG,LC_ALL,TMPDIR,TEMP,TMP`만 전달하며 그 밖의
       모든 secret, inherited fd, network capability를 제거한다. no-network
       UTF-8 runtime 고정은 inherited environment가 아니라 direct argv/tool
       option으로만 전달한다(Python `-X utf8`, JVM/Kotlin
@@ -604,8 +605,9 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
       사용하며, canonical sort key는 full schema의 검증 가능한 subset
       `(row_key,pair_id,execution_order,setup_run_index,sample_index,phase,attempt_id)`로
       고정한다. sort key에 없는 `pair_scope`, `iterations`, `elapsed_ns`,
-      `status`도 schema·range·status 규칙을 독립적으로 검증하고 duplicate full
-      record는 거부한다. `pair_id=null`인 non-paired row도
+      `status`도 schema·range·status 규칙을 독립적으로 검증하고 duplicate
+      sort key·`attempt_id`·full record를 모두 거부한다. `pair_id=null`인
+      non-paired row도
       `execution_order=N/A`를 명시적으로 기록한다.
 - [ ] 기존 `docs/benchmark/serialization-0.5.0-rust.csv`를 보존하고,
       동일 `cargo run --release`/locale/CPU/platform/fixture iteration/sample
@@ -753,10 +755,17 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
       `{source_key:string,kind:enum,mode:enum,runner:string,id:string,
       status:PASS|FAIL|BLOCKED,expected_result:string,observed_result:string,
       blocker_code:string|null,stdout_sha256:string,stderr_sha256:string}`로
-      고정하고 unknown field·중복 key·null digest를 거부한다. `source_key`는
-      `evidence-v1|<kind>|<mode>|<runner>|<id>` grammar와 exact-equal이며,
+      고정하고 `kind` enum에는 `evolution|malformed|reference|precedence|security|
+      generation-deadline`만 허용한다. unknown field·중복 key·null digest를
+      거부한다. `source_key`는
+      `evidence-v1|<kind>|<mode>|<runner>|<percent-encoded-id>` grammar와
+      exact-equal이며, `id`는 RFC 6901 escape 후 UTF-8 unreserved 외 byte를
+      uppercase `%HH`로 percent-encode해 delimiter `|`와 충돌하지 않게 한다.
       containing row와 canonical key/status/expected outcome을 exact-equal로
-      포함한다. `source_ref` resolve 결과는 이 object와 exact-equal이어야 하고
+      포함한다. source의 `stdout_sha256`/`stderr_sha256`는 lowercase 64-hex이고
+      containing evidence row의 같은 두 digest, `status`, `blocker_code`,
+      `reproduction_command`와 exact-equal이어야 한다. `source_ref` resolve 결과는
+      이 object와 exact-equal이어야 하고
       `sources` object도 rows와 함께 canonical hash allowlist에 포함한다.
       `evidence_ref`는 RFC 6901 JSON-pointer URI fragment로
       `benchmark/evidence.json#/rows/<percent-encoded-token>`를 사용한다. source
@@ -778,11 +787,13 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
       containing manifest row의 동일 필드를 exact-equal 비교하고, status별
       nullable 규칙을 적용한다. 같은 row의 status/code/command만 바꾼 mutation도
       outer hash를 다시 계산한 뒤 `EvidenceReferenceMismatch`로 거부되는지
-      확인한다.
+      확인한다. source typed result의 stdout/stderr digest 또는 status/code/
+      command만 바꾼 mutation도 outer hash를 다시 계산한 뒤 containing row와의
+      exact equality 검증에서 `EvidenceSourceMismatch`로 거부되는지 확인한다.
       `evidence.json`의 rows key는 metric row와 non-metric gate row의 합집합이다.
       metric key는 기존 canonical `row_key`를 그대로 사용하고, non-metric key는
-      `evidence-v1|<kind>|<mode>|<runner>|<id>`를 같은 UTF-8 percent-encoding
-      규칙으로 직렬화한다. authoritative applicability expansion은
+      `evidence-v1|<kind>|<mode>|<runner>|<percent-encoded-id>`를 같은 UTF-8
+      percent-encoding 규칙으로 직렬화한다. authoritative applicability expansion은
       checked-in TSV와 다음 고정 집합의 Cartesian product로만 허용한다:
       `malformed-vectors.tsv`의 32개 vector 중 `all` 23개는
       `{NativeRust,XlangObject,ForyIdl}×runner=none`으로 69개,
@@ -1033,7 +1044,10 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
       MINGW*|MSYS*|CYGWIN*) printf 'platform=Windows\n' ;;
       *) printf 'platform=unsupported\n' ;;
     esac
-    printf 'allowlisted_env=PATH,LANG,LC_ALL,TMPDIR\n'
+    case "$(uname -s)" in
+      MINGW*|MSYS*|CYGWIN*) printf 'allowlisted_env=PATH,LANG,LC_ALL,TMPDIR,TEMP,TMP\n' ;;
+      *) printf 'allowlisted_env=PATH,LANG,LC_ALL,TMPDIR\n' ;;
+    esac
     printf 'PATH_SHA256=%s\n' "$(printf '%s' "${PATH:-}" | shasum -a 256 | awk '{print $1}')"
     printf 'LANG=%s\nLC_ALL=%s\nTMPDIR_POLICY=private-run-dir\n' "${LANG:-}" "${LC_ALL:-}"
   } > "$RUN_DIR/provenance-environment.txt"
@@ -1049,10 +1063,12 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
     --ledger "$REPO_ROOT/benchmark/fory-evaluation/provenance/expected-runner-digests.json" \
     --target "$TARGET_TRIPLE" --print-linker)"
   TARGET_ENV_KEY="$(printf '%s' "$TARGET_TRIPLE" | tr '[:lower:]-' '[:upper:]_')"
-  export "CARGO_TARGET_${TARGET_ENV_KEY}_LINKER=$LINKER_PATH"
   if test "$LINKER_PATH" = default-rustc-linker; then
+    unset "CARGO_TARGET_${TARGET_ENV_KEY}_LINKER"
     LINKER_SHA256=default-rustc-linker
   else
+    test -x "$LINKER_PATH"
+    export "CARGO_TARGET_${TARGET_ENV_KEY}_LINKER=$LINKER_PATH"
     LINKER_SHA256="$(shasum -a 256 "$LINKER_PATH" | awk '{print $1}')"
   fi
   printf 'target_triple=%s\nSOURCE_DATE_EPOCH=%s\nlinker_sha256=%s\n' \
@@ -1121,8 +1137,9 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
   stream도 SHA-256한다) digest, kill timestamp와 `evidence.sources`의
   typed result를 먼저 create한 뒤, 그 result를 가리키는 `source_ref`/
   `evidence_ref`를 기록하고 terminal 상태로 전이한다. 이 source는
-  `kind=generation-deadline`, `mode=<mode>`, `runner=<runner>`, `id=<row_key>`와
-  `source_key=evidence-v1|generation-deadline|<mode>|<runner>|<row_key>`,
+  `kind=generation-deadline`, `mode=<mode>`, `runner=<runner>`,
+  `id=<percent-encoded-row_key>`와
+  `source_key=evidence-v1|generation-deadline|<mode>|<runner>|<percent-encoded-row_key>`,
   `status=BLOCKED`, `expected_result=BLOCKED_GENERATION_DEADLINE`,
   `observed_result=<exit-status-or-signal>`, `blocker_code=BLOCKED_GENERATION_DEADLINE`,
   두 stream digest를 exact하게 가진다.
@@ -1291,29 +1308,36 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
       generation directory는 Linux
       `renameat2(RENAME_NOREPLACE)+fsync(dirfd)`, macOS
       `renameatx_np(RENAME_EXCL)+fsync(dirfd)`, Windows는 같은 volume임을
-      handle로 확인한 **populated staging directory 자체**를 owner-only pinned
-      parent의 아직 존재하지 않는 final path로
-      `MoveFileExW(source_staging_dir, final_generation_dir,
-      MOVEFILE_WRITE_THROUGH)`로 no-replace 이동한 뒤 parent handle
-      `FlushFileBuffers`로 고정한다. destination이 이미 있거나 source/destination
-      handle·volume·durability receipt를 증명하지 못하면 empty-directory 생성이나
-      copy fallback을 사용하지 않고 `BLOCKED_POINTER_PUBLISH_UNPROVEN`으로
-      남긴다.
-      pointer file 교체는 Linux/macOS의 같은 pinned dirfd `renameat`와 parent
-      `fsync`, Windows `ReplaceFileW` 또는
-      `MoveFileExW(MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)`와
-      parent handle `FlushFileBuffers`를 사용한다. 각 primitive/API와 receipt는
+      handle로 확인한 **populated staging directory 자체**를 source directory
+      handle로 열고 `SetFileInformationByHandle(FileRenameInfoEx,
+      FILE_RENAME_FLAG_FAIL_IF_EXISTS|FILE_RENAME_FLAG_POSIX_SEMANTICS)`로
+      owner-only pinned parent의 아직 존재하지 않는 final path로 이동한 뒤
+      parent handle `FlushFileBuffers`로 고정한다. 이동 후 source/destination
+      run-id·canonical digest를 exact read-back하며, destination이 이미 있거나
+      source/destination handle·volume·durability receipt를 증명하지 못하면
+      empty-directory 생성이나 copy fallback을 사용하지 않고
+      `BLOCKED_POINTER_PUBLISH_UNPROVEN`으로 남긴다. pointer file 교체는
+      Linux/macOS의 같은 pinned dirfd `renameat`와 parent `fsync`, Windows
+      temp handle을 `SetFileInformationByHandle(FileRenameInfoEx,
+      FILE_RENAME_FLAG_REPLACE_IF_EXISTS|FILE_RENAME_FLAG_POSIX_SEMANTICS)`로
+      owner-only pointer path에 교체하고 parent handle `FlushFileBuffers`를
+      수행한다. 각 primitive/API와 receipt는
       platform support matrix에 exact하게 기록하고, directory no-replace,
       pointer replace 또는 durability proof가 없는 platform은
       `BLOCKED_POINTER_PUBLISH_UNPROVEN`으로 남긴다. pointer parent directory는
       `O_DIRECTORY|O_NOFOLLOW`/동등한 pinned handle로 먼저 열고, 임시 pointer
-      이름은 그 dirfd에서 `openat(O_CREAT|O_EXCL|O_NOFOLLOW,0600)`/동등한
-      exclusive no-follow로 생성한다. 임시 파일을 경로로 다시 열지 않고
+      이름은 POSIX에서 그 dirfd의 `openat(O_CREAT|O_EXCL|O_NOFOLLOW,0600)`로,
+      Windows에서 pinned parent handle의 `CreateFileW(CREATE_NEW,
+      FILE_FLAG_WRITE_THROUGH|FILE_FLAG_OPEN_REPARSE_POINT)`와
+      `FileAttributeTagInfo` reparse-point 거부로 생성한다. 이 exact API/flag
+      proof가 없는 platform은 `BLOCKED_POINTER_PUBLISH_UNPROVEN`으로 남긴다.
+      임시 파일을 경로로 다시 열지 않고
       `fstat`로 regular file·mode 0600을 확인한 뒤 write/fsync하고, owner-only
       (0700) pointer directory와 interprocess writer lock
       (`flock`/Windows mutex/equivalent)를 rename 완료까지 유지한다. lock
       acquisition 및 adversarial unlink/rebind/symlink race probe를 통과한
-      경우에만 같은 pinned dirfd의 `renameat`/동등한 atomic replace로
+      경우에만 POSIX의 같은 pinned dirfd `renameat` 또는 Windows의 검증된
+      source handle `SetFileInformationByHandle(FileRenameInfoEx)` atomic replace로
       교체한다. lock/owner proof 또는 race probe가 없으면
       `BLOCKED_POINTER_PUBLISH_UNPROVEN`이며 기존 pointer를 보존한다. pointer content는 정확히
       한 개의 terminal `LF`를 포함한 한 줄만 허용한다. rename 직후 pointer
