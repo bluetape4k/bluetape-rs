@@ -764,8 +764,11 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
       containing row와 canonical key/status/expected outcome을 exact-equal로
       포함한다. source의 `stdout_sha256`/`stderr_sha256`는 lowercase 64-hex이고
       containing evidence row의 같은 두 digest, `status`, `blocker_code`,
-      `reproduction_command`와 exact-equal이어야 한다. `source_ref` resolve 결과는
-      이 object와 exact-equal이어야 하고
+      `reproduction_command`와 exact-equal이어야 한다. verifier는 `id`를
+      percent-decode하고 RFC 6901 token을 복원한 뒤 containing row/evidence key의
+      원문 UTF-8 bytes와 exact-equal인지 비교한다. encoded `|`, `%`, `~`, `/`를
+      서로 바꾼 mutation은 `EvidenceSourceMismatch`로 거부한다. `source_ref`
+      resolve 결과는 이 object와 exact-equal이어야 하고
       `sources` object도 rows와 함께 canonical hash allowlist에 포함한다.
       `evidence_ref`는 RFC 6901 JSON-pointer URI fragment로
       `benchmark/evidence.json#/rows/<percent-encoded-token>`를 사용한다. source
@@ -1327,10 +1330,14 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
       `BLOCKED_POINTER_PUBLISH_UNPROVEN`으로 남긴다. pointer parent directory는
       `O_DIRECTORY|O_NOFOLLOW`/동등한 pinned handle로 먼저 열고, 임시 pointer
       이름은 POSIX에서 그 dirfd의 `openat(O_CREAT|O_EXCL|O_NOFOLLOW,0600)`로,
-      Windows에서 pinned parent handle의 `CreateFileW(CREATE_NEW,
-      FILE_FLAG_WRITE_THROUGH|FILE_FLAG_OPEN_REPARSE_POINT)`와
-      `FileAttributeTagInfo` reparse-point 거부로 생성한다. 이 exact API/flag
-      proof가 없는 platform은 `BLOCKED_POINTER_PUBLISH_UNPROVEN`으로 남긴다.
+      Windows에서 `NtCreateFile`의 `OBJECT_ATTRIBUTES.RootDirectory=parent_handle`,
+      `CreateDisposition=FILE_CREATE`,
+      `CreateOptions=FILE_NON_DIRECTORY_FILE|FILE_OPEN_REPARSE_POINT`와
+      `FileAttributeTagInfo` reparse-point 거부로 생성한다. `NtCreateFile`은
+      parent path를 다시 해석하지 않고 pinned handle 아래에서만 이름을
+      생성하며, `STATUS_OBJECT_NAME_COLLISION`은 no-replace 실패로 기록한다.
+      이 exact root-handle/API/flag proof가 없는 platform은
+      `BLOCKED_POINTER_PUBLISH_UNPROVEN`으로 남긴다.
       임시 파일을 경로로 다시 열지 않고
       `fstat`로 regular file·mode 0600을 확인한 뒤 write/fsync하고, owner-only
       (0700) pointer directory와 interprocess writer lock
