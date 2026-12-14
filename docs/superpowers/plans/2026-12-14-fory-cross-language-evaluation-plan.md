@@ -47,7 +47,7 @@ identifier, URL, version, compiler token은 원문을 보존한다.
 | workspace/package | `Cargo.toml`, `Cargo.lock`, `benchmark/fory-evaluation/Cargo.toml` | benchmark member, exact `fory 1.7.8`, `publish = false` |
 | Rust runner | `benchmark/fory-evaluation/src/{lib.rs,main.rs,error.rs,fixtures.rs,modes.rs,runner.rs,provenance.rs,output.rs}` | typed fixture, three mode, error boundary, measurement, artifact rendering |
 | Rust tests | `benchmark/fory-evaluation/tests/{modes,negative,matrix,provenance}.rs` | round-trip, trust, evolution, provenance, no-panic contract |
-| IDL/계약 | `benchmark/fory-evaluation/schema/{fory-fixtures.fdl,registry.toml,evolution-v1-v2.tsv,malformed-vectors.tsv,reference-vectors.tsv}` | checked-in subset source, logical-name/namespace allowlist, evolution·malformed·reference vector 계약 |
+| IDL/계약 | `benchmark/fory-evaluation/schema/{fory-fixtures.fdl,registry.toml,evolution-v1-v2.tsv,malformed-vectors.tsv,reference-vectors.tsv,security-probes.tsv}` | checked-in subset source, logical-name/namespace allowlist, evolution·malformed·reference·sandbox probe 계약 |
 | 공급망 manifest | `benchmark/fory-evaluation/provenance/{expected-sources.json,expected-sources.sha256}` | IDL compiler·언어 package의 expected SHA-256/signature/source revision |
 | 언어 runner | `benchmark/fory-evaluation/runners/{go,kotlin,java,python}/` | lockfile/toolchain command, payload file exchange, generated model smoke |
 | baseline timing | `benchmark/serialization-benchmark/src/{lib.rs,main.rs}` | Postcard에도 `setup-runs/warmup/samples/timing-protocol` 동일 측정 계약을 제공 |
@@ -94,6 +94,7 @@ identifier, URL, version, compiler token은 원문을 보존한다.
       `max_decoded_bytes=64 MiB`, `max_schema_bytes=1 MiB`,
       `max_depth=64`, `max_references=100_000`, `max_records=10_000`,
       `max_runner_output_bytes=32 MiB`, `max_temp_bytes=256 MiB`,
+      `max_runner_memory_bytes=512 MiB`,
       `max_runner_wall_time=30 s` per child invocation/row attempt,
       `max_generation_wall_time=1800 s` for the complete harness run.
       `SerializationConfig::max_payload_size()`의
@@ -247,7 +248,8 @@ cargo doc -p fory-evaluation --no-deps --locked
 - [ ] generated source는 고정된 `target/fory-runs/<run-id>/<language>` 아래
       mode 0700, 파일 0600, symlink/no-follow 거부, streaming input/output cap,
       30초 wall timeout, process-group kill/reap(직계·descendant 모두),
-      32 MiB output·256 MiB temp budget으로 생성하고 commit하지 않는다.
+      32 MiB output·256 MiB temp·512 MiB resident memory budget으로 생성하고
+      commit하지 않는다.
       runner manifest에는 검증된 toolchain directory의
       `executable_abs_path`, 실행 파일 `executable_sha256`, `shell=false`,
       `inherited_fds=[]`를 고정한다. `Command`의 direct argv만 사용하고
@@ -267,7 +269,15 @@ cargo doc -p fory-evaluation --no-deps --locked
       materialize한다. 이 증거가 없으면 해당 mode를 `BLOCKED`로
       materialize한다. 환경은 allowlist `PATH,LANG,LC_ALL,TMPDIR`만 전달하고
       모든 secret, inherited fd, network capability를 제거한다. no-network
-      sandbox와 CPU/memory cap을 플랫폼에서 강제할 수 없으면
+      sandbox capability manifest에는 `network_policy=deny-all`,
+      `network_namespace_or_seatbelt_id`, `memory_limit_bytes=536870912`,
+      `memory_enforcement_probe`, `network_denial_probe`와 verifier command를
+      기록한다. runner는 sandbox 안에서 `security-probes.tsv`의
+      `network-egress`(TEST-NET endpoint connect)와 `memory-limit-plus-one`
+      (512 MiB를 넘는 deterministic allocation) probe를 실행해 각각
+      `NetworkDenied`/`MemoryLimit` typed result를 read-back한다. OS sandbox,
+      namespace/seatbelt, cgroup/job-object 또는 동등한 observable proof와
+      두 negative probe를 플랫폼에서 강제·검증할 수 없으면
       `XlangObject=300`, `ForyIdl=300`의 expected rows를 각각
       `BLOCKED`로 materialize한다. NativeRust는 child runner를 쓰지 않지만
       동일한 실행 파일·FD·budget 증거가 필요한 row는 `NativeRust=16`으로
@@ -359,6 +369,13 @@ key·source/generated hash를 assertion한다. partial matrix 성공을 전체 �
 | `output-flood` | runner | child attempts `max_runner_output_bytes+1` | `output` | `ResourceLimit` | `output` | REJECT |
 | `timeout-child` | runner | deterministic child exceeds fake wall clock | `wall_time` | `Timeout` | `wall_time` | REJECT |
 
+`security-probes.tsv`는 malformed 32개 cardinality와 분리된 runner capability
+oracle이다. `network-egress`는 sandbox 내부의 reserved TEST-NET endpoint에
+한 번 connect를 시도하고 `NetworkDenied/network_denied`를 기대한다.
+`memory-limit-plus-one`은 `max_runner_memory_bytes+1`의 deterministic allocation을
+시도하고 `MemoryLimit/memory_bytes`를 기대한다. probe가 성공하거나 관측 가능한
+deny/limit 증거가 없으면 해당 mode 전체를 `BLOCKED`로 materialize한다.
+
 `precedence-probe`는 malformed bytes를 억지로 서로 겹치게 만드는 실행이
 아니라 test-only `FailurePlan` synthetic gate를 사용하는 별도 deterministic
 검증이다. 각 run은 canonical valid envelope에 후보 stage와 그 뒤의
@@ -390,7 +407,7 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
   throughput_mib_s,throughput_basis,sample_count,median_ns,p95_ns,min_ns,max_ns,
   setup_ns,setup_median_ns,setup_p95_ns,startup_ns,protocol_overhead_ns,
   execution_order,allocation_note,timing_provenance,row_status,blocker_code,
-  reproduction_command,evidence_ref
+  reproduction_command,evidence_ref,evidence_sha256
   ```
 
 - [ ] `payload_kind`는 `raw_fory|metadata_envelope|combined` 중 하나이며,
@@ -589,6 +606,22 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
       benchmark artifact 생성 실패·row mismatch·security UNKNOWN이면 partial
       artifact를 성공 결과로 commit하지 않고 `QUARANTINED` 또는 `BLOCKED`
       상태만 남긴다.
+- [ ] `benchmark/evidence.json`은 정확히
+      `{"schema_version":"evidence-v1","rows":{"<row_key>":<evidence_object>}}`
+      형태의 object이며, `rows` key는 canonical `row_key` 원문을 사용해
+      ASCII 정렬한다. `evidence_object` 필드는
+      `{status,blocker_code,reproduction_command,exit_code,stdout_sha256,
+      stderr_sha256,source_ref}`로 고정하고 raw stdout/stderr·secret은 넣지
+      않는다. `evidence_ref`는 RFC 6901 JSON-pointer fragment로
+      `benchmark/evidence.json#/rows/<escaped-row-key>`를 사용하며 escape는
+      `~→~0`, `/→~1` 순서로 적용한다. `evidence_sha256`는 pointer가 가리키는
+      object를 canonical-json-v1 규칙(ASCII key sort, UTF-8, no whitespace,
+      no trailing LF)으로 직렬화한 bytes의 SHA-256 lowercase 64 hex다. verifier는
+      outer canonical hash 비교 전에 pointer resolve·object schema·digest를
+      독립적으로 검사한다. golden mutation test는 (a) ref만 변경, (b) object
+      field만 변경, (c) digest만 변경한 세 fixture에서 outer manifest/canonical
+      hash를 다시 계산한 뒤에도 `EvidenceReferenceMismatch`로 각각 거부되는지
+      확인한다.
 - [ ] `SUCCESS`는 staging에서 먼저 `create_new`로 고정 bytes `SUCCESS\n`를
       만들고, 그 bytes를 canonical hash input에 포함한다. hash·row·redaction·
       supply-chain gate 후 staging의 marker bytes를 다시 비교한 다음 directory
@@ -849,6 +882,10 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
       포함됐는지도 확인한다. verifier는 각 BLOCKED row의
       `evidence_ref`/`evidence_sha256`를 다시 해석하고, ref·evidence object·digest
       단독 mutation을 모두 거부한다.
+      `security-probes.tsv`의 network-denial·memory-limit 결과와 sandbox
+      capability manifest도 read-back하며, deny/limit 증거가 `UNKNOWN`이거나
+      `max_runner_memory_bytes` enforcement가 증명되지 않으면 관련 mode를
+      PASS로 승격하지 않고 `BLOCKED`로 유지한다.
       trust/evolution/
       security evidence가 `UNKNOWN`이면 명령은 실패하고 final publish를
       금지한다.
