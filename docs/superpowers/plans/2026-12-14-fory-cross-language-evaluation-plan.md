@@ -353,12 +353,21 @@ key·source/generated hash를 assertion한다. partial matrix 성공을 전체 �
 | `output-flood` | runner | child attempts `max_runner_output_bytes+1` | `output` | `ResourceLimit` | `output` | REJECT |
 | `timeout-child` | runner | deterministic child exceeds fake wall clock | `wall_time` | `Timeout` | `wall_time` | REJECT |
 
-`precedence-probe`는 표의 `precedence_stage` 전체 목록에서 stage를 하나씩
-선택해 그 stage와 모든 후행 stage만 초과시키고 앞선 stage는 budget 이내로
-만든다. 기대 code는 `input_bytes`, `schema_bytes`, `decoded_bytes`, `depth`,
-`references`, `records`, `output`, `temp`, `wall_time`, `symlink`,
-`registration`, `wrong_mode`, `wrong_type`, `empty_input`, `random_bytes`,
-`truncated` 순서의 첫 code다. `depth`는 root=0인 container edge count,
+`precedence-probe`는 malformed bytes를 억지로 서로 겹치게 만드는 실행이
+아니라 test-only `FailurePlan` synthetic gate를 사용하는 별도 deterministic
+검증이다. 각 run은 canonical valid envelope에 후보 stage와 그 뒤의
+*applicable* stage fault만 주입하고, 앞선 stage fault는 끈다. 예를 들어
+`empty_input`, `random_bytes`, `truncated`는 실제 payload에서 서로 배타적인
+분류이므로 이 세 stage를 동시에 구성하지 않고, parser classification gate에
+synthetic fault를 주입해 stage→first-failure-code mapping만 검증한다. budget,
+path, registration, type gate는 독립 boolean fault로 구성하며 매 run의
+`FailurePlan`과 기대 stage/code를 receipt에 남긴다. 따라서 모든 stage가
+구현 가능한 입력이라고 가장하지 않으면서도 `input_bytes`, `schema_bytes`,
+`decoded_bytes`, `depth`, `references`, `records`, `output`, `temp`,
+`wall_time`, `symlink`, `registration`, `wrong_mode`, `wrong_type`,
+`empty_input`, `random_bytes`, `truncated` 순서의 첫 code를 결정적으로
+assert한다. 실제 malformed vector의 물리적 입력·typed error 검증은 위 32개
+oracle이 별도로 담당한다. `depth`는 root=0인 container edge count,
 `references`는 unique reference ID count(첫 root ID 포함), `records`는 typed
 record가 output에 emit되기 직전의 logical record count, `output`/`temp`는
 write 직전 누적 byte count, `wall_time`의 one tick은 1 ms로 고정한다. fake
@@ -789,13 +798,15 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
       `renameat2(NOREPLACE)` 또는 동등한 platform no-replace 연산으로
       directory를 한 번만 publish한다. reader pointer는 mode 0600 임시 파일에
       write한 뒤 file `fsync`, atomic rename, parent directory `fsync` 순서로
-      교체하며, 각 실패 시 기존 pointer를 보존한다. pointer content는 정규식
-      `^\.fory-generations/[A-Za-z0-9._-]+$` 한 줄만 허용하고 `/`, `..`, NUL,
-      절대 경로와 whitespace를 거부한다. reader는 pointer file과 generation
-      path의 모든 component를 `O_NOFOLLOW|O_DIRECTORY`/동등한 no-follow로
-      열어 symlink 교체를 거부하고, generation을 `O_NOFOLLOW`/동등한 no-follow로
-      열어 `SUCCESS` 및
-      canonical hash를 다시 검증한다. 개별 CSV/Markdown 파일을 target에
+      교체하며, 각 실패 시 기존 pointer를 보존한다. pointer content는 정확히
+      한 개의 terminal `LF`를 포함한 한 줄만 허용한다. reader는 pointer의 부모 및 generation
+      path의 directory component를 `O_NOFOLLOW|O_DIRECTORY`/동등한 no-follow로
+      열어 symlink 교체를 거부한다. pointer 자체는 `O_NOFOLLOW`만 사용해
+      regular file·mode 0600인지 확인하고, bytes에서 정확히 하나의 terminal
+      `LF`를 제거한 뒤 나머지 한 줄에 정규식
+      `^\.fory-generations/[A-Za-z0-9._-]+$`를 적용한다. `<run-id>` component가
+      `.` 또는 `..`이면 거부한다. generation을 `O_NOFOLLOW`/동등한 no-follow로
+      열어 `SUCCESS` 및 canonical hash를 다시 검증한다. 개별 CSV/Markdown 파일을 target에
       순차 rename하지 않으며, 기존 generation/0.5.0 baseline은 no-overwrite로
       보존한다. 중단 시 이전 generation과 새 staging은 혼합되지 않는다.
       실패 시 `QUARANTINED`/`BLOCKED` receipt와 digest만 보존하고 기존
