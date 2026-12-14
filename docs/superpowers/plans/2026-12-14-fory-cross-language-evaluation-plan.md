@@ -753,7 +753,8 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
       command, source_ref와 관측된 stream digest가 non-null이어야 한다.
       `sources`의 typed result schema는
       `{source_key:string,kind:enum,mode:enum,runner:string,id:string,
-      status:PASS|FAIL|BLOCKED,expected_result:string,observed_result:string,
+      reproduction_command:string,status:PASS|FAIL|BLOCKED,
+      expected_result:string,observed_result:string,
       blocker_code:string|null,stdout_sha256:string,stderr_sha256:string}`로
       고정하고 `kind` enum에는 `evolution|malformed|reference|precedence|security|
       generation-deadline`만 허용한다. unknown field·중복 key·null digest를
@@ -1094,7 +1095,8 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
     --ledger "$REPO_ROOT/benchmark/fory-evaluation/provenance/expected-runner-digests.json" \
     --binary "$POSTCARD_BIN" --binary "$FORY_BIN"
   BASELINE_BEFORE="$(shasum -a 256 docs/benchmark/serialization-0.5.0-rust.csv)"
-  "$POSTCARD_BIN" \
+  python3 benchmark/fory-evaluation/scripts/exec_verified_handle.py \
+    --binary "$POSTCARD_BIN" --expected-sha256 "$POSTCARD_SHA" -- \
     --setup-runs 3 --warmup 10 --samples 30 --timing-protocol canonical-v1 \
     --output "$RUN_DIR/baseline/serialization-0.5.0-rust.csv" \
     --report "$RUN_DIR/baseline/serialization-0.5.0-rust.md" \
@@ -1103,7 +1105,9 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
   test "$POSTCARD_SHA" = "$(shasum -a 256 "$POSTCARD_BIN")"
   test "$FORY_SHA" = "$(shasum -a 256 "$FORY_BIN")"
   cargo fmt --all --check
-  "$FORY_BIN" --run-id "$RUN_ID" --stage "$RUN_DIR" \
+  python3 benchmark/fory-evaluation/scripts/exec_verified_handle.py \
+    --binary "$FORY_BIN" --expected-sha256 "$FORY_SHA" -- \
+    --run-id "$RUN_ID" --stage "$RUN_DIR" \
     --max-generation-wall-time-ms 1800000
   cargo test -p fory-evaluation --locked
   cargo test -p fory-evaluation --locked --test matrix -- --exact expected_matrix_cardinality
@@ -1313,7 +1317,8 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
       `renameatx_np(RENAME_EXCL)+fsync(dirfd)`, Windows는 같은 volume임을
       handle로 확인한 **populated staging directory 자체**를 source directory
       handle로 열고 `SetFileInformationByHandle(FileRenameInfoEx,
-      FILE_RENAME_FLAG_FAIL_IF_EXISTS|FILE_RENAME_FLAG_POSIX_SEMANTICS)`로
+      FILE_RENAME_FLAG_POSIX_SEMANTICS)`로 이동한다. Windows no-replace 계약은
+      `FILE_RENAME_FLAG_REPLACE_IF_EXISTS`를 설정하지 않는 것으로 고정하고,
       owner-only pinned parent의 아직 존재하지 않는 final path로 이동한 뒤
       parent handle `FlushFileBuffers`로 고정한다. 이동 후 source/destination
       run-id·canonical digest를 exact read-back하며, destination이 이미 있거나
