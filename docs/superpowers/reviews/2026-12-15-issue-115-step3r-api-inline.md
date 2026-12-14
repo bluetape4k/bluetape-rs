@@ -1,6 +1,6 @@
 # Issue #115 Step 3-R API·계약 관점 inline fallback review
 
-- 기준 exact HEAD: `877eca65835c8058434c71ed55a495faad48eb53`
+- 기준 exact HEAD: workflow receipt의 `reviewed_head`가 최종 checkout에 결속함
 - 대상: `docs/superpowers/plans/2026-12-14-fory-cross-language-evaluation-plan.md`
 - provenance: native API reviewer를 사용할 수 없어 수행한 `inline fallback review`
 
