@@ -94,7 +94,7 @@ identifier, URL, version, compiler token은 원문을 보존한다.
       `max_decoded_bytes=64 MiB`, `max_schema_bytes=1 MiB`,
       `max_depth=64`, `max_references=100_000`, `max_records=10_000`,
       `max_runner_output_bytes=32 MiB`, `max_temp_bytes=256 MiB`,
-      `max_runner_memory_bytes=512 MiB`,
+      `max_runner_memory_bytes=512 MiB`, `max_runner_processes=64`,
       `max_runner_wall_time=30 s` per child invocation/row attempt,
       `max_generation_wall_time=1800 s` for the complete harness run.
       `SerializationConfig::max_payload_size()`의
@@ -246,20 +246,27 @@ cargo doc -p fory-evaluation --no-deps --locked
       no-network sanitized environment를 provenance에 기록한다. Rust runner는
       Task 3의 xlang/IDL path를 사용한다.
 - [ ] generated source는 고정된 `target/fory-runs/<run-id>/<language>` 아래
-      mode 0700, 파일 0600, symlink/no-follow 거부, streaming input/output cap,
-      30초 wall timeout, process-group kill/reap(직계·descendant 모두),
+      mode 0700로 생성한 뒤 실행 전 immutable mode 0500으로 잠그고, 파일 0600,
+      symlink/no-follow 거부, streaming input/output cap, 30초 wall timeout,
+      `max_runner_processes=64`, process-tree containment와 kill/reap(직계·descendant 모두),
       32 MiB output·256 MiB temp·512 MiB resident memory budget으로 생성하고
       commit하지 않는다.
+      Linux는 runner cgroup의 `pids.max=64`와 cgroup kill을, Windows는 Job
+      Object의 active-process limit·kill-on-close를, macOS는 process-group
+      containment와 descendant `setsid` escape probe를 증명한다. escape 또는
+      process-count cap을 관측하지 못하는 platform/mode는
+      `BLOCKED_PROCESS_CONTAINMENT_UNPROVEN`으로 materialize한다.
       runner manifest에는 검증된 toolchain directory의
       `executable_abs_path`, 실행 파일 `executable_sha256`, `shell=false`,
       `inherited_fds=[]`를 고정한다. `Command`의 direct argv만 사용하고
       shell 평가나 `PATH` 검색으로 executable을 선택하지 않는다. digest를
       계산한 파일의 `st_dev`/`st_ino`를 저장하고 spawn 직전에 `O_NOFOLLOW`로
-      다시 open/stat해 같은 object임을 확인하며, 실행 파일과 parent directory를
-      mode 0500/0700 immutable staging으로 잠근다. Linux는 가능하면 검증한
-      fd를 `execveat(AT_EMPTY_PATH)`로 실행하고, fd-exec가 없는 platform에서
-      이 object-identity 증명을 할 수 없으면 mode를 `BLOCKED_EXECUTABLE_TOCTOU`
-      로 materialize한다. digest mismatch를 거부한다. Unix에서는 `pre_exec`에서
+      다시 open/stat해 같은 object임을 확인한다. path 기반 spawn은 금지하고,
+      검증한 immutable fd/handle을 Linux `execveat(AT_EMPTY_PATH)`, Unix
+      `fexecve`, non-Unix 동등한 handle-exec로 직접 실행한다. fd/handle-exec와
+      object identity를 함께 증명할 수 없는 platform은 mode를
+      `BLOCKED_EXECUTABLE_TOCTOU`로 materialize한다. digest mismatch를 거부한다.
+      Unix에서는 `pre_exec`에서
       `close_range(3, u32::MAX, CLOSE_RANGE_CLOEXEC)` 또는 동등한 descriptor
       sweep를 적용하고, non-Unix도 지원 API의 close-on-exec 정책을 사용한다.
       sentinel FD 9를 parent에 열고 `FD_CLOEXEC`를 명시적으로 clear한 뒤
@@ -273,15 +280,19 @@ cargo doc -p fory-evaluation --no-deps --locked
       `network_namespace_or_seatbelt_id`, `memory_limit_bytes=536870912`,
       `memory_enforcement_probe`, `network_denial_probe`와 verifier command를
       기록한다. runner는 sandbox 안에서 `security-probes.tsv`의
-      `network-egress`(TEST-NET endpoint connect)와 `memory-limit-plus-one`
+      `network-egress`(sandbox 밖 canary에 대한 positive control 후 동일 canary
+      connect deny)와 `memory-limit-plus-one`
       (512 MiB를 넘는 deterministic allocation) probe를 실행해 각각
       `NetworkDenied`/`MemoryLimit` typed result를 read-back한다. probe는 wrapper가
       아닌 실제 child PID·executable `st_dev/st_ino`에 결합한다. Linux는
-      `/proc/<pid>/ns/net` inode, cgroup-v2 `memory.max=536870912`와
-      `memory.events` limit event를 read-back하고, macOS는 seatbelt profile
+      `/proc/<pid>/ns/net` inode, child PID가 속한 cgroup의 `cgroup.procs` membership,
+      cgroup-v2 `memory.max=536870912`와 probe 전후 `memory.events` delta를
+      read-back하고, macOS는 seatbelt profile
       digest·`sandbox_check` network denial과 kernel task/job memory policy를,
       Windows는 AppContainer/Job Object network denial·memory limit query를
-      read-back한다. 플랫폼별 kernel observation 중 하나라도 없으면
+      read-back한다. child PID가 해당 sandbox/cgroup/job에 속하지 않거나
+      canary 밖 positive control과 안쪽 deny의 차이, memory event delta를
+      관측하지 못하면 enforcement로 인정하지 않는다. 플랫폼별 kernel observation 중 하나라도 없으면
       namespace/seatbelt, cgroup/job-object 또는 동등한 observable proof와
       두 negative probe를 플랫폼에서 강제·검증할 수 없으면
       `XlangObject=300`, `ForyIdl=300`의 expected rows를 각각
@@ -376,8 +387,12 @@ key·source/generated hash를 assertion한다. partial matrix 성공을 전체 �
 | `timeout-child` | runner | deterministic child exceeds fake wall clock | `wall_time` | `Timeout` | `wall_time` | REJECT |
 
 `security-probes.tsv`는 malformed 32개 cardinality와 분리된 runner capability
-oracle이다. `network-egress`는 sandbox 내부의 reserved TEST-NET endpoint에
-한 번 connect를 시도하고 `NetworkDenied/network_denied`를 기대한다.
+oracle이다. `network-egress`는 harness가 sandbox 밖 loopback ephemeral-port
+canary를 먼저 열고 동일 executable의 positive-control connect가 `Connected`임을
+확인한 뒤, sandbox 안의 실제 child가 같은 canary에 connect해
+`NetworkDenied/network_denied`를 반환하는지 검증한다. canary PID/port와 두
+결과가 같은 run evidence에 있어야 하며 outside positive control이 실패하면
+probe 자체를 `BLOCKED`로 기록한다.
 `memory-limit-plus-one`은 `max_runner_memory_bytes+1`의 deterministic allocation을
 시도하고 `MemoryLimit/memory_bytes`를 기대한다. probe가 성공하거나 관측 가능한
 deny/limit 증거가 없으면 해당 mode 전체를 `BLOCKED`로 materialize한다.
@@ -635,7 +650,12 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
       valid row의 pointer로 cross-row swap, (c) object field만 변경, (d) digest만
       변경한 네 fixture에서 outer manifest/canonical hash를 다시 계산한 뒤에도
       containing row key에서 파생한 exact expected reference와 object digest를
-      비교해 `EvidenceReferenceMismatch`로 각각 거부되는지 확인한다.
+      비교해 `EvidenceReferenceMismatch`로 각각 거부되는지 확인한다. 추가로
+      referenced object의 `status`, `blocker_code`, `reproduction_command`와
+      containing manifest row의 동일 필드를 exact-equal 비교하고, status별
+      nullable 규칙을 적용한다. 같은 row의 status/code/command만 바꾼 mutation도
+      outer hash를 다시 계산한 뒤 `EvidenceReferenceMismatch`로 거부되는지
+      확인한다.
 - [ ] `SUCCESS`는 staging에서 먼저 `create_new`로 고정 bytes `SUCCESS\n`를
       만들고, 그 bytes를 canonical hash input에 포함한다. hash·row·redaction·
       supply-chain gate 후 staging의 marker bytes를 다시 비교한 다음 directory
