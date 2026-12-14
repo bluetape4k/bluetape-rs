@@ -601,8 +601,12 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
       execution_order:enum,setup_run_index:u8,attempt_id:string,
       sample_index:u32,phase:enum,iterations:u32,elapsed_ns:u64,status:enum}`로
       staging에 보존한다. 이 schema와 canonical sort key는 동일한 필드 집합을
-      사용하며, `pair_id=null`인 non-paired row도 `execution_order=N/A`를
-      명시적으로 기록한다.
+      사용하며, canonical sort key는 full schema의 검증 가능한 subset
+      `(row_key,pair_id,execution_order,setup_run_index,sample_index,phase,attempt_id)`로
+      고정한다. sort key에 없는 `pair_scope`, `iterations`, `elapsed_ns`,
+      `status`도 schema·range·status 규칙을 독립적으로 검증하고 duplicate full
+      record는 거부한다. `pair_id=null`인 non-paired row도
+      `execution_order=N/A`를 명시적으로 기록한다.
 - [ ] 기존 `docs/benchmark/serialization-0.5.0-rust.csv`를 보존하고,
       동일 `cargo run --release`/locale/CPU/platform/fixture iteration/sample
       protocol의 fresh Postcard rerun을 `target/fory-runs/<run-id>/baseline`
@@ -787,8 +791,9 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
       전개해 malformed evidence를 정확히 159개로 만든다. `all`/`runner`가
       아닌 mode/runner 조합은 `N/A`로만 기록하고 evidence key를 생성하지
       않는다.
-      evolution은 `{XlangObject,ForyIdl}×runner=none`의 fixture×change×direction
-      48행, reference는 세 mode×runner=none의 12행, precedence는 세 mode×
+      evolution은 각 compatible mode의 `{fixture×change×direction}=48행`,
+      두 mode 합계 96행으로 고정하고, reference는 세 mode×runner=none의
+      12행, precedence는 세 mode×
       runner=none의 17 stage, security는
       `{NativeRust,rust}∪({XlangObject,ForyIdl}×{rust,go,kotlin,java,python})`
       각각에 5 probe를 전개한다. 따라서 non-metric inventory는
@@ -1033,16 +1038,29 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
     printf 'LANG=%s\nLC_ALL=%s\nTMPDIR_POLICY=private-run-dir\n' "${LANG:-}" "${LC_ALL:-}"
   } > "$RUN_DIR/provenance-environment.txt"
   TARGET_TRIPLE="$(rustc -vV | awk '/^host:/{print $2}')"
-  SOURCE_DATE_EPOCH="$(git show -s --format=%ct "$SOURCE_COMMIT")"
+  export SOURCE_DATE_EPOCH="$(git show -s --format=%ct "$SOURCE_COMMIT")"
   export CARGO_BUILD_TARGET="$TARGET_TRIPLE"
   export CARGO_INCREMENTAL=0
   export CARGO_PROFILE_RELEASE_DEBUG=0
   export CARGO_PROFILE_RELEASE_INCREMENTAL=false
   export RUSTFLAGS='-C debuginfo=0'
   test -f "$REPO_ROOT/benchmark/fory-evaluation/provenance/expected-runner-digests.json"
+  LINKER_PATH="$(python3 benchmark/fory-evaluation/scripts/verify_build_tuple.py \
+    --ledger "$REPO_ROOT/benchmark/fory-evaluation/provenance/expected-runner-digests.json" \
+    --target "$TARGET_TRIPLE" --print-linker)"
+  TARGET_ENV_KEY="$(printf '%s' "$TARGET_TRIPLE" | tr '[:lower:]-' '[:upper:]_')"
+  export "CARGO_TARGET_${TARGET_ENV_KEY}_LINKER=$LINKER_PATH"
+  if test "$LINKER_PATH" = default-rustc-linker; then
+    LINKER_SHA256=default-rustc-linker
+  else
+    LINKER_SHA256="$(shasum -a 256 "$LINKER_PATH" | awk '{print $1}')"
+  fi
+  printf 'target_triple=%s\nSOURCE_DATE_EPOCH=%s\nlinker_sha256=%s\n' \
+    "$TARGET_TRIPLE" "$SOURCE_DATE_EPOCH" "$LINKER_SHA256" \
+    >> "$RUN_DIR/provenance-environment.txt"
   python3 benchmark/fory-evaluation/scripts/verify_build_tuple.py \
     --ledger "$REPO_ROOT/benchmark/fory-evaluation/provenance/expected-runner-digests.json" \
-    --rustc rustc --cargo cargo --target "$TARGET_TRIPLE" \
+    --rustc rustc --cargo cargo --target "$TARGET_TRIPLE" --linker "$LINKER_PATH" \
     --source-date-epoch "$SOURCE_DATE_EPOCH" --rustflags "$RUSTFLAGS"
   cargo build -p serialization-benchmark --release --locked --offline --target "$TARGET_TRIPLE" --no-default-features --features postcard
   cargo build -p fory-evaluation --release --locked --offline --target "$TARGET_TRIPLE"
@@ -1083,10 +1101,13 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
   checked-in `benchmark/fory-evaluation/scripts/run_windows.ps1`가 수행한다.
   정확한 호출은 `pwsh -NoProfile -File
   benchmark/fory-evaluation/scripts/run_windows.ps1 --run-id "$RUN_ID" --stage
-  "$RUN_DIR" --target "$TARGET_TRIPLE"`이며, private directory handle,
-  redacted provenance, `verify_build_tuple.py`, offline locked build, digest
-  ledger, Job Object/AppContainer와 publication receipt를 동일한 schema로
-  생성한다. helper·PowerShell·API proof가 없으면 전체 generation을
+  "$RUN_DIR" --target-from-ledger`이며, helper가
+  `expected-runner-digests.json`에서 target triple·linker·`SOURCE_DATE_EPOCH`를
+  읽어 검증하고 `TMPDIR`, `TEMP`, `TMP`를 run-private tmp directory로
+  모두 설정한다. private directory handle, redacted provenance,
+  `verify_build_tuple.py`, offline locked build, digest ledger,
+  Job Object/AppContainer와 publication receipt를 동일한 schema로 생성한다.
+  helper·PowerShell·API proof가 없으면 전체 generation을
   `BLOCKED_PLATFORM_UNSUPPORTED`로 materialize하고 POSIX pathname fallback을
   사용하지 않는다.
 
@@ -1098,8 +1119,13 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
   `BLOCKED_GENERATION_DEADLINE`으로 exact materialize한다. in-flight key는
   parent가 관측한 exit signal/status, partial-or-empty(stdout/stderr는 빈
   stream도 SHA-256한다) digest, kill timestamp와 `evidence.sources`의
-  `kind=generation-deadline` typed result를 먼저 create한 뒤, 그 result를
-  가리키는 `source_ref`/`evidence_ref`를 기록하고 terminal 상태로 전이한다.
+  typed result를 먼저 create한 뒤, 그 result를 가리키는 `source_ref`/
+  `evidence_ref`를 기록하고 terminal 상태로 전이한다. 이 source는
+  `kind=generation-deadline`, `mode=<mode>`, `runner=<runner>`, `id=<row_key>`와
+  `source_key=evidence-v1|generation-deadline|<mode>|<runner>|<row_key>`,
+  `status=BLOCKED`, `expected_result=BLOCKED_GENERATION_DEADLINE`,
+  `observed_result=<exit-status-or-signal>`, `blocker_code=BLOCKED_GENERATION_DEADLINE`,
+  두 stream digest를 exact하게 가진다.
   pre-kill raw sample line은 최종 `raw-samples.ndjson` projection에서 제거하고
   그 digest와 종료 정보만 sanitized receipt에 남긴다. 따라서 deadline 이후
   RUNNING key나 PASS metric이 남지 않고, 누락 row를 성공으로 축약하지 않는다.
@@ -1117,13 +1143,15 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
   `BLOCKED_PLATFORM_UNSUPPORTED` evidence와 expected inventory를 생성한다.
   단순 shell exit만으로 rows를 생략하거나 PASS로 승격하지 않는다.
   `create_private_dir_nofollow.py`는 bootstrap 단계에서 target/fory-runs와 각
-  run/baseline parent를 `O_DIRECTORY|O_NOFOLLOW`/동등한 handle로 열어
+  run/baseline/tmp parent를 `O_DIRECTORY|O_NOFOLLOW`/동등한 handle로 열어
   owner·mode·regular-directory를 확인하고, `openat`/동등한 exclusive create로
   child를 만든 뒤 생성 경로와 검증 receipt만 반환한다. helper subprocess가
   종료된 뒤에는 Fory Rust harness가 repository root에서 target/fory-runs/run/
-  baseline까지 각 directory component를 다시 `O_DIRECTORY|O_NOFOLLOW`/동등한
+  baseline/tmp까지 각 directory component를 다시 `O_DIRECTORY|O_NOFOLLOW`/동등한
   no-follow pinned dirfd chain으로 열고 owner·mode를 재검증하며, 이 chain을
-  harness와 publication 완료까지 보유한다. harness가 helper의 path 문자열만
+  harness와 publication 완료까지 보유한다. `TMPDIR`은 이 chain의 `tmp` dirfd를
+  통해서만 전달하고, Windows는 `TMPDIR`·`TEMP`·`TMP`가 모두 같은 private
+  directory를 가리키는지 read-back한다. harness가 helper의 path 문자열만
   재사용하거나 dirfd chain을 확보하지 못한 경우는 허용하지 않고
   `BLOCKED_STAGING_PATH_UNPROVEN`으로 materialize한다. path-only `mktemp -d`와
   check-then-use fallback도 같은 blocker로 처리한다.
@@ -1202,8 +1230,10 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
       equal이어야 한다. `row_status=BLOCKED`는
       metric null·blocker code non-null·sanitized relative command/evidence
       ref·evidence_sha256 non-null을 모두 만족해야 하며, `mode_status=BLOCKED`는
-      metric/evidence rows의 expected key를 모두 materialize하고 incomplete key가
-      같은 blocker code여야 한다. `QUARANTINED`는 staging과
+      metric/evidence rows의 **모든** expected key가 동일 blocker code의
+      `BLOCKED`이고 `PASS`/`FAIL` key가 전혀 없을 때만 허용한다. expected key가
+      누락되거나 status가 섞이거나 blocker code가 다르면 `mode_status=FAIL`로
+      고정한다. `QUARANTINED`는 staging과
       receipt에서만 허용한다.
 - [ ] `python3 benchmark/fory-evaluation/scripts/verify_artifacts.py
       --stage "$RUN_DIR" --cross-rows 600 --native-rows 16
@@ -1260,9 +1290,15 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
       generation directory와 pointer file의 publication primitive를 분리한다.
       generation directory는 Linux
       `renameat2(RENAME_NOREPLACE)+fsync(dirfd)`, macOS
-      `renameatx_np(RENAME_EXCL)+fsync(dirfd)`, Windows
-      owner-only pinned parent에서 unique name으로 `CreateDirectoryW`를
-      exclusive create한 뒤 parent handle `FlushFileBuffers`로 고정한다.
+      `renameatx_np(RENAME_EXCL)+fsync(dirfd)`, Windows는 같은 volume임을
+      handle로 확인한 **populated staging directory 자체**를 owner-only pinned
+      parent의 아직 존재하지 않는 final path로
+      `MoveFileExW(source_staging_dir, final_generation_dir,
+      MOVEFILE_WRITE_THROUGH)`로 no-replace 이동한 뒤 parent handle
+      `FlushFileBuffers`로 고정한다. destination이 이미 있거나 source/destination
+      handle·volume·durability receipt를 증명하지 못하면 empty-directory 생성이나
+      copy fallback을 사용하지 않고 `BLOCKED_POINTER_PUBLISH_UNPROVEN`으로
+      남긴다.
       pointer file 교체는 Linux/macOS의 같은 pinned dirfd `renameat`와 parent
       `fsync`, Windows `ReplaceFileW` 또는
       `MoveFileExW(MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)`와
