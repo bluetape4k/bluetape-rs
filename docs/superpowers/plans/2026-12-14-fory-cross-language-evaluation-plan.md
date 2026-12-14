@@ -1088,8 +1088,8 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
   POSTCARD_BIN="$BIN_ROOT/serialization-benchmark"
   FORY_BIN="$BIN_ROOT/fory-evaluation"
   test -x "$POSTCARD_BIN" && test -x "$FORY_BIN"
-  POSTCARD_SHA="$(shasum -a 256 "$POSTCARD_BIN")"
-  FORY_SHA="$(shasum -a 256 "$FORY_BIN")"
+  POSTCARD_SHA="$(shasum -a 256 "$POSTCARD_BIN" | awk '{print $1}')"
+  FORY_SHA="$(shasum -a 256 "$FORY_BIN" | awk '{print $1}')"
   test -f "$REPO_ROOT/benchmark/fory-evaluation/provenance/expected-runner-digests.json"
   python3 benchmark/fory-evaluation/scripts/verify_runner_digest_ledger.py \
     --ledger "$REPO_ROOT/benchmark/fory-evaluation/provenance/expected-runner-digests.json" \
@@ -1102,8 +1102,8 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
     --report "$RUN_DIR/baseline/serialization-0.5.0-rust.md" \
     --raw-output "$RUN_DIR/baseline/serialization-0.5.0-rust.txt"
   test "$BASELINE_BEFORE" = "$(shasum -a 256 docs/benchmark/serialization-0.5.0-rust.csv)"
-  test "$POSTCARD_SHA" = "$(shasum -a 256 "$POSTCARD_BIN")"
-  test "$FORY_SHA" = "$(shasum -a 256 "$FORY_BIN")"
+  test "$POSTCARD_SHA" = "$(shasum -a 256 "$POSTCARD_BIN" | awk '{print $1}')"
+  test "$FORY_SHA" = "$(shasum -a 256 "$FORY_BIN" | awk '{print $1}')"
   cargo fmt --all --check
   python3 benchmark/fory-evaluation/scripts/exec_verified_handle.py \
     --binary "$FORY_BIN" --expected-sha256 "$FORY_SHA" -- \
@@ -1317,8 +1317,10 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
       `renameatx_np(RENAME_EXCL)+fsync(dirfd)`, Windows는 같은 volume임을
       handle로 확인한 **populated staging directory 자체**를 source directory
       handle로 열고 `SetFileInformationByHandle(FileRenameInfoEx,
-      FILE_RENAME_FLAG_POSIX_SEMANTICS)`로 이동한다. Windows no-replace 계약은
-      `FILE_RENAME_FLAG_REPLACE_IF_EXISTS`를 설정하지 않는 것으로 고정하고,
+      FILE_RENAME_FLAG_POSIX_SEMANTICS)`를 호출한다. 이때
+      `FILE_RENAME_INFO.RootDirectory=parent_handle`와 단일 relative
+      `FileName=<final-component>`을 사용하고, Windows no-replace 계약은
+      `FILE_RENAME_FLAG_REPLACE_IF_EXISTS`를 설정하지 않는 것으로 고정한다.
       owner-only pinned parent의 아직 존재하지 않는 final path로 이동한 뒤
       parent handle `FlushFileBuffers`로 고정한다. 이동 후 source/destination
       run-id·canonical digest를 exact read-back하며, destination이 이미 있거나
@@ -1328,7 +1330,9 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
       Linux/macOS의 같은 pinned dirfd `renameat`와 parent `fsync`, Windows
       temp handle을 `SetFileInformationByHandle(FileRenameInfoEx,
       FILE_RENAME_FLAG_REPLACE_IF_EXISTS|FILE_RENAME_FLAG_POSIX_SEMANTICS)`로
-      owner-only pointer path에 교체하고 parent handle `FlushFileBuffers`를
+      교체한다. 이 호출도 `FILE_RENAME_INFO.RootDirectory=parent_handle`와
+      단일 relative `FileName=<pointer-name>`을 사용해 owner-only pointer
+      path에만 결속하고 parent handle `FlushFileBuffers`를
       수행한다. 각 primitive/API와 receipt는
       platform support matrix에 exact하게 기록하고, directory no-replace,
       pointer replace 또는 durability proof가 없는 platform은
