@@ -50,7 +50,7 @@ identifier, URL, version, compiler token은 원문을 보존한다.
 | IDL/계약 | `benchmark/fory-evaluation/schema/{fory-fixtures.fdl,registry.toml,evolution-v1-v2.tsv,malformed-vectors.tsv,reference-vectors.tsv}` | checked-in subset source, logical-name/namespace allowlist, evolution·malformed·reference vector 계약 |
 | 공급망 manifest | `benchmark/fory-evaluation/provenance/{expected-sources.json,expected-sources.sha256}` | IDL compiler·언어 package의 expected SHA-256/signature/source revision |
 | 언어 runner | `benchmark/fory-evaluation/runners/{go,kotlin,java,python}/` | lockfile/toolchain command, payload file exchange, generated model smoke |
-| 결과 | `docs/benchmark/fory-0.5.4-{rust,cross-language}.{csv,md,manifest.json}`, `docs/benchmark/raw/fory-0.5.4-*.{txt,ndjson}` | raw/CSV/report/manifest와 source checksum |
+| 결과 | `docs/benchmark/fory-0.5.4-{rust,cross-language}.{csv,md,manifest.json}`, `docs/benchmark/fory-0.5.4-{xlang,idl}.manifest.json`, `docs/benchmark/raw/fory-0.5.4-*.{txt,ndjson}` | raw/CSV/report/분리 manifest와 source checksum |
 | 연구 report | `docs/research/2026-12-14-fory-cross-language-evaluation.md` | 선택/defer, maintenance risk, blocker, 재현 command |
 | reader docs | `benchmark/fory-evaluation/README{,.ko}.md`, `README{,.ko}.md`, `WIP.md` | 실행법, 비목표, artifact 해석, milestone 상태 |
 
@@ -124,9 +124,12 @@ decoded/depth/reference/record/output/temp/schema/wall-time budget의 exact
 boundary와 +1, unknown·duplicate·collision mode/type, namespace 오용은 typed
 error로 실패하며 panic하지 않는다. `malformed-vectors.tsv`의 모든 vector는
 기대 category와 failure precedence를 read-back한다. precedence는
-`input_bytes > max_input → schema_bytes > max_schema → decoded/reference/
-depth/record/output/temp/time budget → registration/type mismatch → malformed/
-truncated` 순서로 고정하고, 각 rejection은 first-failure code를 기록한다.
+`input_bytes > max_input → schema_bytes > max_schema → decoded_bytes >
+max_decoded → depth > max_depth → references > max_references → records >
+max_records → output > max_runner_output → temp > max_temp → wall_time >
+max_runner_wall_time → registration/type mismatch → malformed/truncated`의
+단일 순서로 고정한다. 각 vector는 정확히 하나의 `first_failure_code`를
+가지며 multi-budget vector는 앞 단계만 위반하도록 나머지 값을 생성한다.
 
 ## Task 3: native Rust와 xlang object runner
 
@@ -134,9 +137,9 @@ truncated` 순서로 고정하고, 각 rejection은 first-failure code를 기록
       `Fory::builder().xlang(true)` xlang path를 분리한다.
 - [ ] native path는 `xlang=false`, `compatible=false`를 manifest에 고정한
       Rust-only cache 후보로만 기록하고 shared/circular reference fixture를
-      별도 row로 남긴다. Rust Fory가 circular reference를 지원하지 않는 경우
-      해당 row의 기대 결과는 `BLOCKED (documented unsupported)`이며 PASS나
-      전체 mode FAIL로 위장하지 않는다. xlang 결과와 합치지 않는다.
+      별도 row로 남긴다. `reference-vectors.tsv`의
+      `reference_circular` 기대 결과는 `BLOCKED_DOCUMENTED_UNSUPPORTED`이며
+      PASS나 전체 mode FAIL로 위장하지 않는다. xlang 결과와 합치지 않는다.
 - [ ] xlang path는 `xlang=true`, `compatible=true`를 manifest에 고정하고
       모든 root type을 `register_by_name` allowlist에 등록한다. dynamic
       registry, trait-object root, implicit type loading은 거부한다. 실제
@@ -204,11 +207,12 @@ cargo doc -p fory-evaluation --no-deps --locked
       first-failure code와 precedence를 가진다.
 - [ ] `reference-vectors.tsv`는 `reference_shared`와
       `reference_circular`의 encode/decode를 세 mode별로 총 12 rows로
-      고정한다. NativeRust shared는 `PASS_REQUIRED`, circular은 Rust
-      capability가 없으면 `BLOCKED_DOCUMENTED_UNSUPPORTED`; XlangObject와
-      ForyIdl은 tuple의 `reference_tracking=false`에 따라 두 case 모두
-      `BLOCKED_REFERENCE_POLICY`가 기대값이다. 실제 capability가 더 넓어도
-      이 계획의 trust 경계를 조용히 완화하지 않고 별도 evidence로 남긴다.
+      고정한다. NativeRust shared는 `PASS_REQUIRED`, circular은
+      `BLOCKED_DOCUMENTED_UNSUPPORTED`를 정확한 기대값으로 고정한다.
+      XlangObject와 ForyIdl은 tuple의 `reference_tracking=false`에 따라 두
+      case 모두 `BLOCKED_REFERENCE_POLICY`가 기대값이다. capability가 더
+      넓다는 실행 결과는 계획을 조용히 완화하지 않고 별도 설계 repair
+      대상으로 남긴다.
 - [ ] `provenance/expected-sources.json`에 IDL compiler version,
       download/source SHA-256, `signature:none` 또는 trusted signer
       fingerprint, source revision, language package lock hash와 expected
@@ -261,7 +265,7 @@ key·source/generated hash를 assertion한다. partial matrix 성공을 전체 �
 - [ ] `output.rs`에서 다음 CSV schema를 고정한다.
 
   ```text
-  ecosystem,format,adapter,mode,fixture_id,fixture_kind,fixture_size,direction,
+  ecosystem,format,adapter,mode,producer,consumer,operation,fixture_id,fixture_kind,fixture_size,direction,
   payload_kind,raw_bytes,envelope_bytes,logical_bytes,iterations,total_ns,ns_op,
   throughput_mib_s,throughput_basis,sample_count,median_ns,p95_ns,min_ns,max_ns,
   setup_ns,setup_median_ns,setup_p95_ns,startup_ns,allocation_note,
@@ -289,7 +293,13 @@ key·source/generated hash를 assertion한다. partial matrix 성공을 전체 �
       `SAMPLE_DONE <row_key> <sample_index> <elapsed_ns>\n` marker로 기록한다.
       `setup_ns`/`startup_ns`는 row별 one-time 값이며 mode·fixture별
       `setup_median_ns`/`setup_p95_ns`는 3회 independent setup run의
-      nearest-rank 통계로 산출한다.
+      nearest-rank 통계로 산출한다. `raw-samples.ndjson`의
+      `setup_run_index:u8`, `attempt_id:string`, `phase` enum
+      (`startup|setup|warmup|steady_state`), `status` enum
+      (`PASS|FAIL|BLOCKED|QUARANTINED`), `elapsed_ns:u64`와
+      `sample_index:u32`를 필수로 하며, steady-state `total_ns`는 30개
+      measured `elapsed_ns`의 합, `ns_op=total_ns/(30*iterations)`로
+      재계산한다.
 - [ ] `logical_bytes`는 canonical fixture UTF-8 byte length,
       `combined`는 `raw_bytes + envelope_bytes`, `ns_op`는
       `total_ns / (sample_count * iterations)`로 정의한다.
@@ -300,8 +310,9 @@ key·source/generated hash를 assertion한다. partial matrix 성공을 전체 �
       행은 metric을 비우고 `blocker_code`, sanitized relative
       `reproduction_command`, `evidence_ref`만 가진다. raw sample은
       `raw-samples.ndjson`의 고정 schema
-      `{row_key:string,sample_index:u32,phase:string,iterations:u32,
-      elapsed_ns:u64,status:string}`로 staging에 보존한다.
+      `{row_key:string,setup_run_index:u8,attempt_id:string,sample_index:u32,
+      phase:enum,iterations:u32,elapsed_ns:u64,status:enum}`로 staging에
+      보존한다.
 - [ ] 기존 `docs/benchmark/serialization-0.5.0-rust.csv`를 보존하고,
       동일 `cargo run --release`/locale/CPU/platform/fixture iteration/sample
       protocol의 fresh Postcard rerun을 `target/fory-runs/<run-id>/baseline`
@@ -316,6 +327,8 @@ key·source/generated hash를 assertion한다. partial matrix 성공을 전체 �
   docs/benchmark/raw/fory-0.5.4-rust.txt
   docs/benchmark/fory-0.5.4-cross-language.csv
   docs/benchmark/fory-0.5.4-rust.manifest.json
+  docs/benchmark/fory-0.5.4-xlang.manifest.json
+  docs/benchmark/fory-0.5.4-idl.manifest.json
   docs/benchmark/fory-0.5.4-cross-language.manifest.json
   docs/benchmark/raw/fory-0.5.4-cross-language.txt
   docs/research/2026-12-14-fory-cross-language-evaluation.md
@@ -323,19 +336,27 @@ key·source/generated hash를 assertion한다. partial matrix 성공을 전체 �
 
 - [ ] `sha256sum`과 fixture/manifest checksum을 report와 provenance ledger에
       read-back한다. canonical hash는 `canonical-json-v1` 하나의 알고리즘을
-      사용한다. hash input은 allowlisted relative files의
-      `[cross-language.csv,rust.csv,MANIFEST.json sans canonical_hash,
-      raw-samples.ndjson,fixture/manifest checksum ledger]`를 ASCII
-      lexicographic path 순으로 연결한다. JSON object key는 재귀 ASCII
-      lexicographic sort, `rows[]`는 `(mode,producer,consumer,fixture_id,
-      operation,direction,payload_kind)` unique key, `raw-samples.ndjson`는
-      `(row_key,sample_index,phase)` key로 sort하며, CSV도 동일 row key 순서와
-      고정 header를 사용한다. CSV는 고정 header와
-      RFC-4180 escaping/UTF-8/LF, 숫자는 base-10 integer 또는 소수점 6자리로
-      직렬화한다. `timestamp`, `generated_at`, `run_id`, git short head,
-      absolute command path, temporary path, host name, PID, `canonical_hash`
-      field는 hash input에서 항상 omit한다(placeholder 선택 없음). volatile
-      execution receipt와 실제 command/timestamp는 별도 receipt에 보존한다.
+      사용한다. hash input은 generation directory 내부의 정확한 allowlist
+      `[fory-0.5.4-rust.csv,fory-0.5.4-cross-language.csv,
+      fory-0.5.4-rust.manifest.json,fory-0.5.4-xlang.manifest.json,
+      fory-0.5.4-idl.manifest.json,fory-0.5.4-cross-language.manifest.json,
+      raw/rust-samples.ndjson,raw/cross-language-samples.ndjson,
+      fixture-manifest-checksums.json]`만 사용한다. 각 file은
+      `<relative-path>\0<decimal-byte-length>\0<UTF-8 bytes>\0` framing으로
+      ASCII lexicographic path 순으로 연결한다. JSON object key는 재귀 ASCII
+      lexicographic sort, 모든 배열은 정의된 semantic key 또는 ASCII value
+      순으로 정렬, `rows[]`는 `(mode,producer,consumer,fixture_id,
+      operation,direction,payload_kind)`, `raw-samples.ndjson`는
+      `(row_key,setup_run_index,sample_index,phase,attempt_id)` key로
+      sort한다. CSV는 동일 row key 순서와 고정 header, RFC-4180
+      escaping/UTF-8/LF, 숫자는 base-10 integer 또는 소수점 6자리로
+      직렬화한다. JSON string은 control만 `\\u00XX`로 escape하고 whitespace는
+      제거하며, JSON number는 exponent 없는 base-10 또는 소수점 6자리로
+      직렬화한다. `timestamp`, `generated_at`, `created_at`, `run_id`, git
+      short head, absolute command path, temporary path, host name, PID,
+      `canonical_hash` field는 hash input에서 항상 omit한다(placeholder
+      선택 없음). volatile execution receipt와 실제 command/timestamp는
+      별도 receipt에 보존한다.
       benchmark artifact
       생성 실패·row mismatch·security UNKNOWN이면 partial artifact를 성공
       결과로 commit하지 않고 `QUARANTINED` 또는 `BLOCKED` 상태만 남긴다.
@@ -347,6 +368,13 @@ key·source/generated hash를 assertion한다. partial matrix 성공을 전체 �
       `quarantine_receipt`. `rows[]`는 row status·metric 또는 null·blocker·
       reproduction command·evidence ref를 구조화하며, `canonical_hash`는
       자기 자신을 제외한다.
+- [ ] `fory-0.5.4-xlang.manifest.json`, `fory-0.5.4-idl.manifest.json`,
+      `fory-0.5.4-rust.manifest.json`은 각각 단일 mode와
+      `mode_status`/`blocker_code`를 소유한다. aggregate
+      `fory-0.5.4-cross-language.manifest.json`은 단일 `mode`를 사용하지
+      않고 `modes[]=[{mode,manifest_path,manifest_hash,expected_rows,
+      observed_rows,mode_status}]`를 사용한다. aggregate expected rows는
+      `600=300(XlangObject)+300(ForyIdl)`이며 native 16 rows는 별도 manifest다.
 - [ ] `quarantine_receipt`는 `status`, `reason`, `source_hashes`,
       `payload_digests`, `permission=0600`, `retention`, `cleanup_command`,
       `redaction_sweep`, `created_at`을 가진다. `SUCCESS`는 고정 문자열
@@ -423,8 +451,15 @@ key·source/generated hash를 assertion한다. partial matrix 성공을 전체 �
   fixture iteration/sample, platform에서 순차 실행한다.
 
   ```bash
+  set -euo pipefail
   REPO_ROOT="$(git rev-parse --show-toplevel)"
-  test "$REPO_ROOT" = "/Users/debop/work/bluetape4k/bluetape-rs"
+  test -f "$REPO_ROOT/Cargo.toml"
+  test -f "$REPO_ROOT/docs/benchmark/serialization-fixtures.tsv"
+  test "$(git branch --show-current)" = "feat/issue-115-fory-evaluation"
+  cd "$REPO_ROOT"
+  RUN_ID="$(date -u +%Y%m%dT%H%M%SZ)-$(git rev-parse --short HEAD)"
+  RUN_DIR="$REPO_ROOT/target/fory-runs/$RUN_ID"
+  mkdir -p "$RUN_DIR/baseline"
   BASELINE_BEFORE="$(shasum -a 256 docs/benchmark/serialization-0.5.0-rust.csv)"
   LC_ALL=C cargo run -p serialization-benchmark --release --locked \
     --no-default-features --features postcard -- \
@@ -454,11 +489,15 @@ key·source/generated hash를 assertion한다. partial matrix 성공을 전체 �
       native Rust CSV는 canonical six fixture encode/decode 12 rows와
       reference/shared·circular 4 rows, 총 16 rows의 별도 manifest assertion을
       사용하며 cross-language 600에 합산하지 않는다.
-- [ ] verifier는 다음 세 명령을 각각 실행한다: `verify_artifacts.py
+- [ ] verifier는 다음 명령을 각각 실행한다: `verify_artifacts.py
+      --manifest fory-0.5.4-xlang.manifest.json --mode XlangObject
+      --expected-rows 300`, `verify_artifacts.py
+      --manifest fory-0.5.4-idl.manifest.json --mode ForyIdl
+      --expected-rows 300`, `verify_artifacts.py
       --manifest fory-0.5.4-cross-language.manifest.json
-      --modes XlangObject,ForyIdl --expected-rows 600`, `verify_artifacts.py
-      --manifest fory-0.5.4-rust.manifest.json --mode NativeRust
-      --expected-rows 16`, 그리고 aggregate check
+      --modes XlangObject,ForyIdl --expected-rows 600`,
+      `verify_artifacts.py --manifest fory-0.5.4-rust.manifest.json
+      --mode NativeRust --expected-rows 16`, 그리고 aggregate check
       `expected_total=616 (600+16)`. mode별 300 blocked rows와 native 16 rows를
       별도 status로 검증해 aggregate count만으로 partial evidence가 통과하지
       않게 한다.
@@ -470,11 +509,13 @@ key·source/generated hash를 assertion한다. partial matrix 성공을 전체 �
       `BLOCKED` 시에도 expected rows를 materialize하고
       `observed_rows=expected_rows`로 기록한다.
 - [ ] `python3 benchmark/fory-evaluation/scripts/verify_artifacts.py
-      --stage "$RUN_DIR" --expected-rows 600 --require-status PASS,FAIL,BLOCKED`
-      로 row uniqueness/cardinality, source/generated hash, payload digest,
-      canonical artifact hash, report/raw parity와 `SUCCESS` marker를
-      검증한다. trust/evolution/security evidence가 `UNKNOWN`이면 명령은
-      실패하고 final publish를 금지한다.
+      --stage "$RUN_DIR" --cross-rows 600 --native-rows 16
+      --aggregate-total 616 --require-status PASS,FAIL,BLOCKED`
+      로 위 per-mode manifest 명령을 재현하고 row uniqueness/cardinality,
+      source/generated hash, payload digest, canonical artifact hash,
+      report/raw parity와 `SUCCESS` marker를 검증한다. trust/evolution/
+      security evidence가 `UNKNOWN`이면 명령은 실패하고 final publish를
+      금지한다.
 - [ ] `node /Users/debop/.codex/skills/bluetape-writer/scripts/audit-korean-terms.mjs`
       를 변경된 한국어 문서에 실행하고 `find`/`rg` placeholder scan을 통과한다.
 - [ ] 기존 0.5.0 artifact diff가 없고, 새 artifact의 SHA-256, source commit,
