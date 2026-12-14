@@ -464,7 +464,7 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
       `ceil(q*n)-1`(q=`0.50`,`0.95`)으로 `median_ns`/`p95_ns`를 계산하고
       min/max도 기록한다. `row_status=BLOCKED` 행은 모든 metric을 null로
       만들고 `blocker_code`, sanitized relative `reproduction_command`,
-      `evidence_ref`를 non-null로 둔다. raw sample은
+      `evidence_ref`, `evidence_sha256`를 non-null로 둔다. raw sample은
       `raw-samples.ndjson`의 고정 schema
       `{row_key:string,setup_run_index:u8,attempt_id:string,sample_index:u32,
       phase:enum,iterations:u32,elapsed_ns:u64,status:enum}`로 staging에
@@ -499,6 +499,7 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
   benchmark/fory-0.5.4-xlang.manifest.json
   benchmark/fory-0.5.4-idl.manifest.json
   benchmark/fory-0.5.4-cross-language.manifest.json
+  benchmark/evidence.json
   benchmark/raw/rust-samples.ndjson
   benchmark/raw/cross-language-samples.ndjson
   benchmark/raw/fory-0.5.4-cross-language.txt
@@ -520,6 +521,7 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
       benchmark/fory-0.5.4-xlang.manifest.json,
       benchmark/fory-0.5.4-idl.manifest.json,
       benchmark/fory-0.5.4-cross-language.manifest.json,
+      benchmark/evidence.json,
       benchmark/raw/rust-samples.ndjson,benchmark/raw/cross-language-samples.ndjson,
       benchmark/raw/fory-0.5.4-rust.txt,benchmark/raw/fory-0.5.4-xlang.txt,
       benchmark/raw/fory-0.5.4-idl.txt,
@@ -538,7 +540,7 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
       제거하며, JSON number는 exponent 없는 base-10 또는 소수점 6자리로
       직렬화한다. `timestamp`, `generated_at`, `created_at`, `run_id`, git
       short head, absolute command path, temporary path, host name, PID,
-      `canonical_hash`, `evidence_ref`, `quarantine_receipt.created_at`,
+      `canonical_hash`, `quarantine_receipt.created_at`,
       `quarantine_receipt.cleanup_command` field는 hash input에서 항상 omit한다
       (placeholder 선택 없음). CSV는 행 projection 후 재직렬화한다. Markdown generator는
       `<!-- canonical-begin -->`와 `<!-- canonical-end -->` 사이에만 stable
@@ -568,8 +570,9 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
          세 per-mode manifest path/hash와 expected/status만 참조하고 aggregate
          manifest hash는 참조하지 않는다.
       4. aggregate `canonical_hash`는 전체 published allowlist를 framing하되
-         모든 JSON `canonical_hash` field와 `evidence_ref`/receipt-only field를
-         omit한다. generation index의 `manifest_hash`와 각 manifest의
+         모든 JSON `canonical_hash` field와 receipt-only field를 omit한다.
+         `evidence_ref`와 `evidence_sha256`는 normalized relative JSON-pointer와
+         digest로 canonical input에 포함하고, generation index의 `manifest_hash`와 각 manifest의
          `manifest_hash`는 포함하되 aggregate/generation의 `canonical_hash`는
          포함하지 않는다. generation `canonical_hash`도 같은 allowlist와
          projection을 사용하되 자기/aggregate `canonical_hash`를 omit한다.
@@ -603,7 +606,13 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
       `child_manifest_hashes`로 대체한다. `canonical_hash`는
       자기 자신을 제외한다. `row_status=BLOCKED`이면 모든 metric이 null이고
       `blocker_code`, sanitized relative `reproduction_command`,
-      `evidence_ref`가 non-null이어야 하며, `mode_status=BLOCKED`이면
+      `evidence_ref`, `evidence_sha256`가 non-null이어야 한다.
+      `evidence_ref`는 generation-root 상대의 고정 JSON-pointer
+      `benchmark/evidence.json#/rows/<row-key>`만 허용하고 absolute/temp path와
+      fragment 이외의 외부 receipt 경로는 거부한다. verifier는 pointer가 가리키는
+      canonical evidence object의 SHA-256이 `evidence_sha256`와 일치하는지
+      publication 전후 read-back하고, pointer·evidence object·digest 중 하나만
+      바꾼 mutation test를 실패시킨다. `mode_status=BLOCKED`이면
       `observed_rows=expected_rows`이고 모든 row가 같은 blocker code의
       `BLOCKED`여야 한다. `QUARANTINED`는 staging/receipt 전용이고 final
       published artifact의 row 또는 mode status로 허용하지 않는다.
@@ -824,8 +833,8 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
       `supply_chain_evidence`, `quarantine_receipt`를 필수로 한다. 전체 mode
       `BLOCKED` 시에도 expected rows를 materialize하고
       `observed_rows=expected_rows`로 기록한다. `row_status=BLOCKED`는
-      metric null·blocker code non-null·sanitized relative command/evidence ref
-      non-null을 모두 만족해야 하며, `mode_status=BLOCKED`는 모든 row가
+      metric null·blocker code non-null·sanitized relative command/evidence
+      ref·evidence_sha256 non-null을 모두 만족해야 하며, `mode_status=BLOCKED`는 모든 row가
       `BLOCKED`이고 같은 blocker code여야 한다. `QUARANTINED`는 staging과
       receipt에서만 허용한다.
 - [ ] `python3 benchmark/fory-evaluation/scripts/verify_artifacts.py
@@ -836,7 +845,10 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
       report/raw parity와 `SUCCESS` marker를 검증한다. verifier는 published
       allowlist와 staging-only receipt를 exact-set 비교하고
       generation root의 `MANIFEST.json`, `benchmark/fixture-manifest-checksums.json`,
-      `benchmark/SUCCESS`가 존재하며 canonical hash에 포함됐는지도 확인한다.
+      `benchmark/evidence.json`, `benchmark/SUCCESS`가 존재하며 canonical hash에
+      포함됐는지도 확인한다. verifier는 각 BLOCKED row의
+      `evidence_ref`/`evidence_sha256`를 다시 해석하고, ref·evidence object·digest
+      단독 mutation을 모두 거부한다.
       trust/evolution/
       security evidence가 `UNKNOWN`이면 명령은 실패하고 final publish를
       금지한다.
