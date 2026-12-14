@@ -296,10 +296,15 @@ cargo doc -p fory-evaluation --no-deps --locked
       `BLOCKED_EXECUTABLE_TOCTOU`로 materialize한다.
       checked-in `benchmark/fory-evaluation/provenance/expected-runner-digests.json`에는 runner name,
       toolchain/source lock hash, expected executable SHA-256와 trusted
-      provenance revision을 checked-in 상태로 고정한다. build 직후와 최종
-      handle open 직후의 digest는 이 ledger와 exact-equal이어야 하며,
-      ledger가 없거나 mismatch이면 `BLOCKED_EXECUTABLE_PROVENANCE`로
-      materialize한다.
+      provenance revision을 checked-in 상태로 고정한다. Rust build tuple도
+      `rustc -Vv` toolchain, target triple, linker path/digest 또는
+      `default-rustc-linker`, `CARGO_PROFILE_RELEASE_DEBUG=0`,
+      `CARGO_PROFILE_RELEASE_INCREMENTAL=false`, `CARGO_INCREMENTAL=0`,
+      `RUSTFLAGS`, `SOURCE_DATE_EPOCH=git show --format=%ct <source_commit>`로
+      ledger에 고정한다. build 직후와 최종 handle open 직후의 digest는 이
+      ledger와 exact-equal이어야 하며, tuple·offline cache·ledger가 없거나
+      mismatch이면 `BLOCKED_REPRODUCIBLE_BUILD` 또는
+      `BLOCKED_EXECUTABLE_PROVENANCE`로 materialize한다.
       Unix에서는 `pre_exec`에서
       `close_range(3, u32::MAX, CLOSE_RANGE_CLOEXEC)` 또는 동등한 descriptor
       sweep를 적용하고, non-Unix도 지원 API의 close-on-exec 정책을 사용한다.
@@ -591,10 +596,13 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
       min/max도 기록한다. `row_status=BLOCKED` 행은 모든 metric을 null로
       만들고 `blocker_code`, sanitized relative `reproduction_command`,
       `evidence_ref`, `evidence_sha256`를 non-null로 둔다. raw sample은
-      `raw-samples.ndjson`의 고정 schema
-      `{row_key:string,setup_run_index:u8,attempt_id:string,sample_index:u32,
-      phase:enum,iterations:u32,elapsed_ns:u64,status:enum}`로 staging에
-      보존한다.
+      `raw-samples.ndjson`의 고정 schema는 위 paired-order 필드를 포함한
+      `{row_key:string,pair_scope:string,pair_id:string|null,
+      execution_order:enum,setup_run_index:u8,attempt_id:string,
+      sample_index:u32,phase:enum,iterations:u32,elapsed_ns:u64,status:enum}`로
+      staging에 보존한다. 이 schema와 canonical sort key는 동일한 필드 집합을
+      사용하며, `pair_id=null`인 non-paired row도 `execution_order=N/A`를
+      명시적으로 기록한다.
 - [ ] 기존 `docs/benchmark/serialization-0.5.0-rust.csv`를 보존하고,
       동일 `cargo run --release`/locale/CPU/platform/fixture iteration/sample
       protocol의 fresh Postcard rerun을 `target/fory-runs/<run-id>/baseline`
@@ -681,7 +689,9 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
       format-specific projection은 fixture를 넣은 golden hash test로 고정하며,
       `provenance-environment.txt`는 allowlisted runtime/locale/version만
       redacted projection으로 저장하고 user home, token, secret, 절대 temp path는
-      제거한다. receipt에는 원문 provenance를 별도로 보존한다. hash digest 함수는
+      제거한다. 원문 provenance receipt는 staging의 owner-only 0600 영역에서만
+      보존하고 published generation, pointer, canonical hash allowlist에는
+      포함하지 않는다. hash digest 함수는
       `SHA-256`이며 lowercase hexadecimal 64자
       문자열로 `canonical_hash`를 기록한다. hash dependency는 다음 DAG와
       정확한 generation-root 상대 경로로 고정한다.
@@ -735,12 +745,16 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
       `stdout_sha256`/`stderr_sha256`는 lowercase 64-hex 또는 null이며 unknown
       field와 duplicate key는 거부한다. BLOCKED object에서는 blocker code,
       command, source_ref와 관측된 stream digest가 non-null이어야 한다.
-      `sources`의 typed result는 `kind`, `mode`, `runner`, `id`,
-      `expected_result`, `observed_result`, `stdout_sha256`, `stderr_sha256`를
-      가지며 containing row와 canonical key/status/expected outcome을
-      exact-equal로 포함한다. `source_ref` resolve 결과는 이 object와
-      exact-equal이어야 하고 `sources` object도 rows와 함께 canonical hash
-      allowlist에 포함한다. `evidence_ref`는 RFC 6901 JSON-pointer URI fragment로
+      `sources`의 typed result schema는
+      `{source_key:string,kind:enum,mode:enum,runner:string,id:string,
+      status:PASS|FAIL|BLOCKED,expected_result:string,observed_result:string,
+      blocker_code:string|null,stdout_sha256:string,stderr_sha256:string}`로
+      고정하고 unknown field·중복 key·null digest를 거부한다. `source_key`는
+      `evidence-v1|<kind>|<mode>|<runner>|<id>` grammar와 exact-equal이며,
+      containing row와 canonical key/status/expected outcome을 exact-equal로
+      포함한다. `source_ref` resolve 결과는 이 object와 exact-equal이어야 하고
+      `sources` object도 rows와 함께 canonical hash allowlist에 포함한다.
+      `evidence_ref`는 RFC 6901 JSON-pointer URI fragment로
       `benchmark/evidence.json#/rows/<percent-encoded-token>`를 사용한다. source
       token도 동일하게 source key에 RFC 6901 escape 후 percent-encoding을
       적용하며, row/source key 모두 ASCII 정렬과 exact key derivation을 사용한다.
@@ -766,14 +780,21 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
       `evidence-v1|<kind>|<mode>|<runner>|<id>`를 같은 UTF-8 percent-encoding
       규칙으로 직렬화한다. authoritative applicability expansion은
       checked-in TSV와 다음 고정 집합의 Cartesian product로만 허용한다:
-      `all` malformed vector는 `{NativeRust,XlangObject,ForyIdl}×runner=none`,
-      `runner` malformed vector는 `{XlangObject,ForyIdl}×{rust,go,kotlin,java,python}`;
+      `malformed-vectors.tsv`의 32개 vector 중 `all` 23개는
+      `{NativeRust,XlangObject,ForyIdl}×runner=none`으로 69개,
+      `runner` 9개는
+      `{XlangObject,ForyIdl}×{rust,go,kotlin,java,python}`으로 90개를
+      전개해 malformed evidence를 정확히 159개로 만든다. `all`/`runner`가
+      아닌 mode/runner 조합은 `N/A`로만 기록하고 evidence key를 생성하지
+      않는다.
       evolution은 `{XlangObject,ForyIdl}×runner=none`의 fixture×change×direction
       48행, reference는 세 mode×runner=none의 12행, precedence는 세 mode×
       runner=none의 17 stage, security는
       `{NativeRust,rust}∪({XlangObject,ForyIdl}×{rust,go,kotlin,java,python})`
-      각각에 5 probe를 전개한다. 이 규칙 밖의 mode/runner 조합은 `N/A` key로
-      명시하고 생성하지 않는다. manifest와 CSV의 metric row key,
+      각각에 5 probe를 전개한다. 따라서 non-metric inventory는
+      `NativeRust=49`, `XlangObject=162`, `ForyIdl=162`, compatible aggregate
+      `XlangObject∪ForyIdl=324`, generation 전체 unique union `373`개다.
+      manifest와 CSV의 metric row key,
       evolution/malformed/reference/precedence/security evidence key의 union이
       `evidence.json.rows`와 정확히 같아야 하며, 누락·추가·중복 key mutation은
       `EvidenceInventoryMismatch`로 실패한다. per-mode manifest는
@@ -819,9 +840,11 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
       uppercase `%HH`로 percent-encode한다(`|`→`%7C`, `%`→`%25`). verifier는 pointer가 가리키는
       canonical evidence object의 SHA-256이 `evidence_sha256`와 일치하는지
       publication 전후 read-back하고, pointer·evidence object·digest 중 하나만
-      바꾼 mutation test를 실패시킨다. `mode_status=BLOCKED`이면 metric rows와
-      evidence rows 모두 expected cardinality를 관측하고, 각 incomplete key는
-      동일 blocker code의 `BLOCKED`여야 한다. `QUARANTINED`는 staging/receipt 전용이고 final
+      바꾼 mutation test를 실패시킨다. `mode_status=BLOCKED`는 모든 expected
+      metric/evidence key가 동일 `blocker_code`의 `BLOCKED`로 materialize되고
+      `PASS`/`FAIL` key가 하나도 없는 경우에만 허용한다. expected key가
+      누락되거나 `PASS`/`FAIL`이 섞이거나 blocker code가 다르면
+      `mode_status=FAIL`로 고정하고 PASS publish를 금지한다. `QUARANTINED`는 staging/receipt 전용이고 final
       published artifact의 row 또는 mode status로 허용하지 않는다.
       per-mode manifest는 이 `rows[]` schema를 사용한다. aggregate와
       generation index는 `rows[]` 대신 `modes[]`/`child_manifest_hashes`를
@@ -851,17 +874,22 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
       결정한다.
 - [ ] generation root의 `MANIFEST.json`은 `mode="generation"`,
       `mode_status`, `expected_metric_rows=616`, `observed_metric_rows=616`,
-      sorted per-mode/aggregate `expected_evidence_keys`와
-      `observed_evidence_keys`를 exact-equal로 기록하고 observed inventory digest를
-      manifest paths를 가지며 `child_manifest_hashes`에는 세 per-mode hash만
-      넣고 aggregate manifest hash는 넣지 않는 index다. 이 index는 aggregate
-      manifest의 hash를 역참조하지 않아 canonical hash dependency cycle을
-      만들지 않는다. generation `mode_status`는 child에 `FAIL`이 하나라도
-      있으면 `FAIL`, 그렇지 않고 `BLOCKED`가 하나라도 있으면 `BLOCKED`,
-      모두 PASS이면 PASS로 결정하며 `manifest_hash`/`canonical_hash`는
-      generation index 자기 projection에서 omit한다. 이 aggregation 대상은
-      NativeRust·XlangObject·ForyIdl 세 per-mode status뿐이며, duplicate
-      `cross-language` aggregate status는 다시 세지 않는다.
+      sorted unique `expected_evidence_keys`와 `observed_evidence_keys`를
+      exact-equal로 기록하고 observed inventory digest를 manifest paths와
+      함께 가진다. generation evidence key set은
+      `unique(NativeRust ∪ XlangObject ∪ ForyIdl)`이며 정확히 373개이고,
+      aggregate manifest의 key set은
+      `unique(XlangObject ∪ ForyIdl)`이며 정확히 324개다. aggregate key set을
+      generation에 다시 append하지 않으며, 각 key는 한 번만 canonicalize한다.
+      `child_manifest_hashes`에는 세 per-mode hash만 넣고 aggregate manifest
+      hash는 넣지 않는 index다. 이 index는 aggregate manifest의 hash를
+      역참조하지 않아 canonical hash dependency cycle을 만들지 않는다.
+      generation `mode_status`는 child에 `FAIL`이 하나라도 있으면 `FAIL`,
+      그렇지 않고 `BLOCKED`가 하나라도 있으면 `BLOCKED`, 모두 PASS이면
+      PASS로 결정하며 `manifest_hash`/`canonical_hash`는 generation index 자기
+      projection에서 omit한다. 이 aggregation 대상은 NativeRust·XlangObject·
+      ForyIdl 세 per-mode status뿐이며, duplicate `cross-language` aggregate
+      status는 다시 세지 않는다.
 - [ ] `quarantine_receipt`는 staging에서는 `status=QUARANTINED`,
       `reason`, `source_hashes`, `payload_digests`, `permission=0600`,
       `retention`, `cleanup_command`, `redaction_sweep`, `created_at`을 가진다.
@@ -908,7 +936,9 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
       `Display`/`Debug`/`source()`, stdout/stderr, CSV/Markdown/raw ledger,
       `MANIFEST.json`, `SUCCESS`, quarantine receipt, generated source,
       command/environment 기록, panic/backtrace에 남지 않는 전면
-      redaction sweep를 요구한다.
+      redaction sweep를 요구한다. receipt-only 원문 provenance와 private
+      `TMPDIR` 경로는 final generation으로 승격하지 않고, redacted
+      projection만 allowlist에 포함한다.
 - [ ] maintenance risk ledger에 upstream release cadence, issue/PR activity,
       license/owner, Rust crate release, language runtime/compiler provenance와
       확인일을 기록한다.
@@ -981,6 +1011,9 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
   test -d "$RUN_DIR" && test ! -L "$RUN_DIR" && test "$(stat -f '%Lp' "$RUN_DIR" 2>/dev/null || stat -c '%a' "$RUN_DIR")" = 700
   test "$(git rev-parse HEAD)" = "$SOURCE_COMMIT"
   python3 "$PRIVATE_DIR_HELPER" --parent "$RUN_DIR" --name baseline --mode 700 --owner "$(id -u)" --hold-dirfd
+  TMP_DIR="$(python3 "$PRIVATE_DIR_HELPER" --parent "$RUN_DIR" --name tmp --mode 700 --owner "$(id -u)" --hold-dirfd)"
+  export TMPDIR="$TMP_DIR"
+  test -d "$TMPDIR" && test ! -L "$TMPDIR"
   {
     printf 'source_commit=%s\n' "$SOURCE_COMMIT"
     printf 'locale=%s\n' "$(locale)"
@@ -999,10 +1032,23 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
     printf 'PATH_SHA256=%s\n' "$(printf '%s' "${PATH:-}" | shasum -a 256 | awk '{print $1}')"
     printf 'LANG=%s\nLC_ALL=%s\nTMPDIR_POLICY=private-run-dir\n' "${LANG:-}" "${LC_ALL:-}"
   } > "$RUN_DIR/provenance-environment.txt"
-  cargo build -p serialization-benchmark --release --locked --no-default-features --features postcard
-  cargo build -p fory-evaluation --release --locked
-  POSTCARD_BIN="$REPO_ROOT/target/release/serialization-benchmark"
-  FORY_BIN="$REPO_ROOT/target/release/fory-evaluation"
+  TARGET_TRIPLE="$(rustc -vV | awk '/^host:/{print $2}')"
+  SOURCE_DATE_EPOCH="$(git show -s --format=%ct "$SOURCE_COMMIT")"
+  export CARGO_BUILD_TARGET="$TARGET_TRIPLE"
+  export CARGO_INCREMENTAL=0
+  export CARGO_PROFILE_RELEASE_DEBUG=0
+  export CARGO_PROFILE_RELEASE_INCREMENTAL=false
+  export RUSTFLAGS='-C debuginfo=0'
+  test -f "$REPO_ROOT/benchmark/fory-evaluation/provenance/expected-runner-digests.json"
+  python3 benchmark/fory-evaluation/scripts/verify_build_tuple.py \
+    --ledger "$REPO_ROOT/benchmark/fory-evaluation/provenance/expected-runner-digests.json" \
+    --rustc rustc --cargo cargo --target "$TARGET_TRIPLE" \
+    --source-date-epoch "$SOURCE_DATE_EPOCH" --rustflags "$RUSTFLAGS"
+  cargo build -p serialization-benchmark --release --locked --offline --target "$TARGET_TRIPLE" --no-default-features --features postcard
+  cargo build -p fory-evaluation --release --locked --offline --target "$TARGET_TRIPLE"
+  BIN_ROOT="$REPO_ROOT/target/$TARGET_TRIPLE/release"
+  POSTCARD_BIN="$BIN_ROOT/serialization-benchmark"
+  FORY_BIN="$BIN_ROOT/fory-evaluation"
   test -x "$POSTCARD_BIN" && test -x "$FORY_BIN"
   POSTCARD_SHA="$(shasum -a 256 "$POSTCARD_BIN")"
   FORY_SHA="$(shasum -a 256 "$FORY_BIN")"
@@ -1033,6 +1079,17 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
   git diff --check
   ```
 
+  위 POSIX shell gate를 사용할 수 없는 Windows에서는 동일한 단계 전체를
+  checked-in `benchmark/fory-evaluation/scripts/run_windows.ps1`가 수행한다.
+  정확한 호출은 `pwsh -NoProfile -File
+  benchmark/fory-evaluation/scripts/run_windows.ps1 --run-id "$RUN_ID" --stage
+  "$RUN_DIR" --target "$TARGET_TRIPLE"`이며, private directory handle,
+  redacted provenance, `verify_build_tuple.py`, offline locked build, digest
+  ledger, Job Object/AppContainer와 publication receipt를 동일한 schema로
+  생성한다. helper·PowerShell·API proof가 없으면 전체 generation을
+  `BLOCKED_PLATFORM_UNSUPPORTED`로 materialize하고 POSIX pathname fallback을
+  사용하지 않는다.
+
   harness는 `runner_parallelism=min(64, configured_cap)`의 bounded queue로
   row를 스케줄하고 generation 시작부터 `1800 s` global monotonic deadline을
   강제한다. 각 child의 30초 budget과 queue/setup/verification 시간을 포함해
@@ -1040,13 +1097,17 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
   시작했지만 kill/reap된 in-flight key를 모두
   `BLOCKED_GENERATION_DEADLINE`으로 exact materialize한다. in-flight key는
   parent가 관측한 exit signal/status, partial-or-empty(stdout/stderr는 빈
-  stream도 SHA-256한다) digest,
-  kill timestamp와 evidence_ref를 반드시 기록한 뒤 terminal 상태로 전이한다.
-  따라서 deadline 이후 RUNNING key가 남지 않고, 누락 row를 성공으로
-  축약하지 않는다. `generation_elapsed_ns`, concurrency, 시작/종료 attempt를
-  manifest에 남기고 deadline 이후 child는 모두 kill/reap한다. 실제 runner
-  binary는 quality script가 앞서 `cargo build --release --locked`한 absolute
-  path만 사용하며 measurement loop에서 compile/build/cache miss가 관측되면
+  stream도 SHA-256한다) digest, kill timestamp와 `evidence.sources`의
+  `kind=generation-deadline` typed result를 먼저 create한 뒤, 그 result를
+  가리키는 `source_ref`/`evidence_ref`를 기록하고 terminal 상태로 전이한다.
+  pre-kill raw sample line은 최종 `raw-samples.ndjson` projection에서 제거하고
+  그 digest와 종료 정보만 sanitized receipt에 남긴다. 따라서 deadline 이후
+  RUNNING key나 PASS metric이 남지 않고, 누락 row를 성공으로 축약하지 않는다.
+  `generation_elapsed_ns`, concurrency, 시작/종료 attempt를
+  manifest에 남기고 deadline 이후 child
+  binary는 quality script가 앞서 `cargo build --release --locked --offline
+  --target "$TARGET_TRIPLE"`한 absolute path만 사용하며 measurement loop에서
+  compile/build/cache miss가 관측되면
   즉시 FAIL한다. Windows에서는 checked-in
   `benchmark/fory-evaluation/scripts/run_windows.ps1`를
   `pwsh -NoProfile -File ... --run-id "$RUN_ID" --stage "$RUN_DIR"`로
@@ -1196,13 +1257,19 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
       각 regular file write 후 file `fsync`, 각 staging directory의 children
       생성 후 directory `fsync`, generation directory의 no-replace rename 후
       generation parent `fsync`를 수행한 뒤 pointer를 교체한다.
-      `renameat2(NOREPLACE)` 또는 동등한 platform no-replace 연산으로
-      directory를 한 번만 publish한다. publication support matrix는 Linux
-      `renameat2(RENAME_NOREPLACE)+fsync(dirfd)`, macOS의 no-replace rename+
-      directory fsync, Windows `ReplaceFile/MoveFileEx`+`FlushFileBuffers`를
-      각각 exact command/API와 receipt로 고정하며, 이 atomic/no-replace/
-      durability proof가 없는 platform은 `BLOCKED_POINTER_PUBLISH_UNPROVEN`으로
-      남긴다. pointer parent directory는
+      generation directory와 pointer file의 publication primitive를 분리한다.
+      generation directory는 Linux
+      `renameat2(RENAME_NOREPLACE)+fsync(dirfd)`, macOS
+      `renameatx_np(RENAME_EXCL)+fsync(dirfd)`, Windows
+      owner-only pinned parent에서 unique name으로 `CreateDirectoryW`를
+      exclusive create한 뒤 parent handle `FlushFileBuffers`로 고정한다.
+      pointer file 교체는 Linux/macOS의 같은 pinned dirfd `renameat`와 parent
+      `fsync`, Windows `ReplaceFileW` 또는
+      `MoveFileExW(MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)`와
+      parent handle `FlushFileBuffers`를 사용한다. 각 primitive/API와 receipt는
+      platform support matrix에 exact하게 기록하고, directory no-replace,
+      pointer replace 또는 durability proof가 없는 platform은
+      `BLOCKED_POINTER_PUBLISH_UNPROVEN`으로 남긴다. pointer parent directory는
       `O_DIRECTORY|O_NOFOLLOW`/동등한 pinned handle로 먼저 열고, 임시 pointer
       이름은 그 dirfd에서 `openat(O_CREAT|O_EXCL|O_NOFOLLOW,0600)`/동등한
       exclusive no-follow로 생성한다. 임시 파일을 경로로 다시 열지 않고
@@ -1225,8 +1292,18 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
       열어 `SUCCESS` 및 canonical hash를 다시 검증한다. 개별 CSV/Markdown 파일을 target에
       순차 rename하지 않으며, 기존 generation/0.5.0 baseline은 no-overwrite로
       보존한다. 중단 시 이전 generation과 새 staging은 혼합되지 않는다.
-      실패 시 `QUARANTINED`/`BLOCKED` receipt와 digest만 보존하고 기존
-      baseline은 건드리지 않는다.
+      pointer 교체 전에는 이전 pointer bytes·generation path·digest를 owner-only
+      recovery receipt에 고정한다. rename 후 parent fsync 또는 reader
+      read-back이 실패하면 같은 lock/pinned dirfd와 검증된 primitive로 이전
+      pointer bytes를 새 임시 파일에 다시 써서 atomic replace하고 parent
+      fsync/read-back한다. rollback이 성공하면 새 generation을 sanitized
+      `BLOCKED_POINTER_PUBLISH_UNPROVEN` quarantine receipt로 남기고 이전
+      pointer를 복구한다. rollback 자체가 실패하면 성공을 보고하지 않고
+      관측된 pointer/new-generation/old-generation digest를 모두 기록한
+      `BLOCKED_POINTER_ROLLBACK_UNPROVEN` receipt를 남기며, 어느 pointer가
+      durable한지 다시 read-back할 때까지 generation 삭제나 pointer 재시도를
+      하지 않는다. 모든 실패 시 `SUCCESS`를 만들지 않고 기존 baseline은
+      건드리지 않는다.
 - [ ] Step 6-R 7-Tier local review와 Step 7-R post-PR review를 별도 receipt로
       기록한다. 각 review의 최신 통합 결과는 `P0=0, P1=0`이어야 한다.
 
