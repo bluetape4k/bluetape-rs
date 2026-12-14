@@ -51,7 +51,7 @@ identifier, URL, version, compiler token은 원문을 보존한다.
 | 공급망 manifest | `benchmark/fory-evaluation/provenance/{expected-sources.json,expected-sources.sha256}` | IDL compiler·언어 package의 expected SHA-256/signature/source revision |
 | 언어 runner | `benchmark/fory-evaluation/runners/{go,kotlin,java,python}/` | lockfile/toolchain command, payload file exchange, generated model smoke |
 | baseline timing | `benchmark/serialization-benchmark/src/{lib.rs,main.rs}` | Postcard에도 `setup-runs/warmup/samples/timing-protocol` 동일 측정 계약을 제공 |
-| 결과 | `docs/benchmark/fory-0.5.4-{rust,xlang,idl,cross-language}.{csv,md,manifest.json}`, `docs/benchmark/raw/fory-0.5.4-*.{txt,ndjson}`, `docs/benchmark/{MANIFEST.json,fixture-manifest-checksums.json,SUCCESS}` | raw/CSV/report/분리 manifest와 source checksum |
+| 결과 | generation-root 상대 `benchmark/fory-0.5.4-{rust,xlang,idl,cross-language}.{csv,md,manifest.json}`, `benchmark/raw/fory-0.5.4-*.{txt,ndjson}`, `benchmark/{fixture-manifest-checksums.json,SUCCESS}`, root `MANIFEST.json` | pointer가 노출하는 raw/CSV/report/분리 manifest와 source checksum |
 | 연구 report | `docs/research/2026-12-14-fory-cross-language-evaluation.md` | 선택/defer, maintenance risk, blocker, 재현 command |
 | reader docs | `benchmark/fory-evaluation/README{,.ko}.md`, `README{,.ko}.md`, `WIP.md` | 실행법, 비목표, artifact 해석, milestone 상태 |
 
@@ -94,7 +94,9 @@ identifier, URL, version, compiler token은 원문을 보존한다.
       `max_decoded_bytes=64 MiB`, `max_schema_bytes=1 MiB`,
       `max_depth=64`, `max_references=100_000`, `max_records=10_000`,
       `max_runner_output_bytes=32 MiB`, `max_temp_bytes=256 MiB`,
-      `max_runner_wall_time=30 s`. `SerializationConfig::max_payload_size()`의
+      `max_runner_wall_time=30 s` per child invocation/row attempt,
+      `max_generation_wall_time=1800 s` for the complete harness run.
+      `SerializationConfig::max_payload_size()`의
       16 MiB boundary는 parser 호출 전에 적용하고, decoded/container/graph
       budget은 wrapper가 관측·거부한다. Fory가 해당 limit을 노출하지 않으면
       추측성 shim을 만들지 말고 trust 결과를 `BLOCKED`로 남긴다.
@@ -158,7 +160,11 @@ max_runner_wall_time → symlink → registration → wrong_mode → wrong_type 
       `startup_ns`/`setup_ns`로 기록한다. fixture별 warm-up 10회, measured
       sample 30회, sample 내부 iteration은 canonical manifest 값을 사용하며
       median·p95·min/max와 raw sample list를 보존한다. 모든 run은
-      `LC_ALL=C`, fixed locale, release profile, single process order로 고정한다.
+      `LC_ALL=C`, `LANG=C`, fixed locale, release profile로 고정하고 canonical
+      row ordinal의 짝수는 `baseline→Fory`, 홀수는 `Fory→baseline` paired order로
+      교차 실행한다. `execution_order`를 provenance에 기록하며 두 순서가 모두
+      존재하지 않거나 paired run이 하나라도 없으면 ranking을 `BLOCKED_ORDER_BIAS`로
+      금지한다.
 - [ ] `malformed-vectors.tsv`는 다음 32개 고정 row를 가진다: `zero`,
       `input-exact`, `input-plus-one`, `schema-exact`, `schema-plus-one`,
       `decoded-exact`, `decoded-plus-one`, `depth-exact`, `depth-plus-one`,
@@ -382,8 +388,9 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
   ecosystem,format,adapter,mode,producer,consumer,operation,fixture_id,fixture_kind,fixture_size,direction,
   payload_kind,raw_bytes,envelope_bytes,logical_bytes,iterations,total_ns,ns_op,
   throughput_mib_s,throughput_basis,sample_count,median_ns,p95_ns,min_ns,max_ns,
-  setup_ns,setup_median_ns,setup_p95_ns,startup_ns,allocation_note,
-  timing_provenance,row_status,blocker_code,reproduction_command,evidence_ref
+  setup_ns,setup_median_ns,setup_p95_ns,startup_ns,protocol_overhead_ns,
+  execution_order,allocation_note,timing_provenance,row_status,blocker_code,
+  reproduction_command,evidence_ref
   ```
 
 - [ ] `payload_kind`는 `raw_fory|metadata_envelope|combined` 중 하나이며,
@@ -406,15 +413,30 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
 - [ ] `startup_ns`는 prebuilt runner process의 spawn 시각부터 고정
       `RUNNER_READY\n` marker까지의 외부 monotonic timer, `setup_ns`는
       marker 이후 fixture별 `SETUP_DONE <row_key>\n`까지의 내부 monotonic
-      timer로 정의한다. 각 row는 setup calibration run 3회
+      timer로 정의한다. steady-state operation은 모든 runner와 Postcard가
+      동일한 control protocol을 사용한다. child가 setup을 끝내면
+      `OP_READY <attempt_id>\n`를 보내고, parent는 `OP_START <attempt_id>\n`
+      직전 `t0=Instant::now()`를 취한다. child는 정확히 canonical
+      `iterations`회 operation loop를 수행한 뒤 `OP_DONE <attempt_id>\n`를
+      쓰며, parent는 complete line을 읽은 직후 `t1=Instant::now()`를 취한다.
+      같은 channel·marker·process 경로의 no-op control을 row마다 3회 수행해
+      median `protocol_overhead_ns`를 구하고, raw span이 overhead 이상일 때만
+      measured elapsed를 `t1-t0-protocol_overhead_ns`로 고정한다. raw span이
+      overhead보다 작거나 marker/attempt 순서가 어긋나면 해당 row를 FAIL로
+      기록한다.
+      child가 보고한 elapsed 값은 사용하지 않는다. 각 row는 setup calibration run 3회
       (`setup_run_index=0..2`)에서 startup/setup sample을 각각 하나씩 만들고,
       row-level `startup_ns`와 `setup_ns`는 그 세 값의 median,
       `setup_median_ns`는 같은 세 setup 값의 median,
       `setup_p95_ns`는 nearest-rank p95로 고정한다. 별도 measurement run은
       `setup_run_index=3`으로 고정하고 warm-up 10회와 measured 30회를
       수행한다. cargo build/IDL compiler/process spawn은 steady-state sample에서
-      제외하고, warm-up 후 30 measured sample만
-      `SAMPLE_DONE <row_key> <sample_index> <elapsed_ns>\n` marker로 기록한다.
+      제외하고, warm-up 후 30 measured sample만 위 `OP_START`/`OP_DONE` pair로
+      기록한다. PASS/FAIL row의 raw sample cardinality는 startup 3 + setup 3 +
+      warmup 10 + steady_state 30 = 정확히 46개이며, phase별
+      `sample_index` 범위·`setup_run_index`(startup/setup=0..2,
+      warmup/steady_state=3)·marker 수를 verifier가 exact assertion한다.
+      BLOCKED row는 metric과 sample을 만들지 않고 blocker receipt만 남긴다.
       `raw-samples.ndjson`의 `setup_run_index:u8`, `attempt_id:string`,
       `phase` enum (`startup|setup|warmup|steady_state`), `status` enum
       (`PASS|FAIL|BLOCKED|QUARANTINED`), `elapsed_ns:u64`와
@@ -423,12 +445,13 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
       `<row_key>:<setup_run_index>:<phase>:<sample_index>`의 exact 문자열이다.
       따라서 raw sample cardinality와 sort key가 실행마다 동일하다.
       steady-state `total_ns`는 measurement run의 30개 measured
-      `elapsed_ns` 합이다. `elapsed_ns`의 clock owner는 child가 아니라
-      parent harness의 monotonic `Instant`(`timing_provenance=
-      parent-monotonic-v1`)이며, parent가 marker write 직전/직후를 측정한다.
-      child가 보고한 elapsed 값은 검증용 참고값일 뿐 metric에 사용하지 않고,
-      marker 순서·row_key·sample_index가 어긋나거나 timeout이면 해당 row를
-      FAIL/BLOCKED로 기록한다.
+      operation-batch `elapsed_ns` 합이다. `elapsed_ns`, median/p95/min/max는
+      모두 `iterations`개 operation을 묶은 batch 단위이며 `ns_op`만 batch를
+      `iterations`로 나눈 per-operation 값이다. `elapsed_ns`의 clock owner는
+      child가 아니라 parent harness의 monotonic `Instant`(`timing_provenance=
+      parent-monotonic-v1`)이며, parent의 OP protocol 경계와 no-op 보정으로
+      고정한다. marker 순서·row_key·sample_index가 어긋나거나 timeout이면
+      해당 row를 FAIL/BLOCKED로 기록한다.
 - [ ] `logical_bytes`는 canonical fixture UTF-8 byte length,
       `combined`는 `raw_bytes + envelope_bytes`, `ns_op`는
       `total_ns / (sample_count * iterations)`로 정의한다. `sample_count=30`인
@@ -456,37 +479,39 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
       이 baseline으로 재사용하지 않는다. 다른 환경의 수치는 ranking하지
       않는다. Task 6 trust/evolution/negative gate 전에는 산출물을
       `provisional=true` staging으로만 유지한다.
-- [ ] 예상 산출물은 Task 6 gate 이후 atomic publish한다.
+- [ ] 예상 산출물은 Task 6 gate 이후 atomic publish한다. 아래 목록은
+      generation root(`docs/.fory-generations/<run-id>/`) 기준 상대 경로이며,
+      pointer가 이 root를 `docs/` logical tree로 노출한다.
 
   ```text
-  docs/benchmark/fory-0.5.4-rust.csv
-  docs/benchmark/fory-0.5.4-rust.md
-  docs/benchmark/raw/fory-0.5.4-rust.txt
-  docs/benchmark/fory-0.5.4-xlang.csv
-  docs/benchmark/fory-0.5.4-xlang.md
-  docs/benchmark/raw/fory-0.5.4-xlang.txt
-  docs/benchmark/fory-0.5.4-idl.csv
-  docs/benchmark/fory-0.5.4-idl.md
-  docs/benchmark/raw/fory-0.5.4-idl.txt
-  docs/benchmark/fory-0.5.4-cross-language.csv
-  docs/benchmark/fory-0.5.4-cross-language.md
-  docs/benchmark/fory-0.5.4-rust.manifest.json
-  docs/benchmark/fory-0.5.4-xlang.manifest.json
-  docs/benchmark/fory-0.5.4-idl.manifest.json
-  docs/benchmark/fory-0.5.4-cross-language.manifest.json
-  docs/benchmark/raw/rust-samples.ndjson
-  docs/benchmark/raw/cross-language-samples.ndjson
-  docs/benchmark/raw/fory-0.5.4-cross-language.txt
-  docs/benchmark/MANIFEST.json
-  docs/benchmark/fixture-manifest-checksums.json
-  docs/benchmark/SUCCESS
-  docs/research/2026-12-14-fory-cross-language-evaluation.md
+  benchmark/fory-0.5.4-rust.csv
+  benchmark/fory-0.5.4-rust.md
+  benchmark/raw/fory-0.5.4-rust.txt
+  benchmark/fory-0.5.4-xlang.csv
+  benchmark/fory-0.5.4-xlang.md
+  benchmark/raw/fory-0.5.4-xlang.txt
+  benchmark/fory-0.5.4-idl.csv
+  benchmark/fory-0.5.4-idl.md
+  benchmark/raw/fory-0.5.4-idl.txt
+  benchmark/fory-0.5.4-cross-language.csv
+  benchmark/fory-0.5.4-cross-language.md
+  benchmark/fory-0.5.4-rust.manifest.json
+  benchmark/fory-0.5.4-xlang.manifest.json
+  benchmark/fory-0.5.4-idl.manifest.json
+  benchmark/fory-0.5.4-cross-language.manifest.json
+  benchmark/raw/rust-samples.ndjson
+  benchmark/raw/cross-language-samples.ndjson
+  benchmark/raw/fory-0.5.4-cross-language.txt
+  MANIFEST.json
+  benchmark/fixture-manifest-checksums.json
+  benchmark/SUCCESS
+  research/2026-12-14-fory-cross-language-evaluation.md
   ```
 
 - [ ] `sha256sum`과 fixture/manifest checksum을 report와 provenance ledger에
       read-back한다. canonical hash는 `canonical-json-v1` 하나의 알고리즘을
       사용한다. hash input은 generation directory 내부의 정확한 allowlist
-      `[benchmark/MANIFEST.json,benchmark/fory-0.5.4-rust.csv,
+      `[MANIFEST.json,benchmark/fory-0.5.4-rust.csv,
       benchmark/fory-0.5.4-rust.md,benchmark/fory-0.5.4-xlang.csv,
       benchmark/fory-0.5.4-xlang.md,benchmark/fory-0.5.4-idl.csv,
       benchmark/fory-0.5.4-idl.md,benchmark/fory-0.5.4-cross-language.csv,
@@ -513,8 +538,9 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
       제거하며, JSON number는 exponent 없는 base-10 또는 소수점 6자리로
       직렬화한다. `timestamp`, `generated_at`, `created_at`, `run_id`, git
       short head, absolute command path, temporary path, host name, PID,
-      `canonical_hash` field는 hash input에서 항상 omit한다(placeholder
-      선택 없음). CSV는 행 projection 후 재직렬화한다. Markdown generator는
+      `canonical_hash`, `evidence_ref`, `quarantine_receipt.created_at`,
+      `quarantine_receipt.cleanup_command` field는 hash input에서 항상 omit한다
+      (placeholder 선택 없음). CSV는 행 projection 후 재직렬화한다. Markdown generator는
       `<!-- canonical-begin -->`와 `<!-- canonical-end -->` 사이에만 stable
       table/decision bytes를 쓰고 hash projection은 그 구간의 UTF-8 LF bytes로
       고정한다. raw `.txt` projection은 첫 `## CSV\n` marker부터 EOF까지의
@@ -523,16 +549,32 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
       format-specific projection은 fixture를 넣은 golden hash test로 고정하며,
       receipt에는 원문 provenance를 별도로 보존한다. hash digest 함수는
       `SHA-256`이며 lowercase hexadecimal 64자
-      문자열로 `canonical_hash`를 기록한다. hash dependency는 두 단계다. 먼저 각
-      per-mode manifest와 mode-owned CSV/Markdown/raw subset에서 자기
-      `canonical_hash`와 `manifest_hash`를 omit해 child hash를 계산하고,
-      child manifest에 그 immutable `manifest_hash`를 기록한다. 다음
-      aggregate manifest의 sorted `child_manifest_hashes`와 위 전체 published
-      allowlist를 사용해 aggregate hash를 마지막에 계산하며 aggregate 자기
-      `manifest_hash`/`canonical_hash`와 volatile receipt는 omit한다. generation
-      index projection에서도 자기 `manifest_hash`/`canonical_hash`와 aggregate
-      manifest hash를 omit한다. child hash input에는
-      aggregate manifest나 nested child hash를 넣지 않아 순환이 없다.
+      문자열로 `canonical_hash`를 기록한다. hash dependency는 다음 DAG와
+      정확한 generation-root 상대 경로로 고정한다.
+
+      1. 각 per-mode manifest(`benchmark/fory-0.5.4-{rust,xlang,idl}.manifest.json`)
+         의 `manifest_hash`는 자기 JSON projection에서 자기 `manifest_hash`,
+         `canonical_hash`, 위 volatile/receipt-only field를 omit한 SHA-256이다.
+         각 mode의 `canonical_hash`는 해당 manifest와 mode-owned
+         CSV/Markdown/raw subset을 framing한 projection에서 모든
+         `canonical_hash` field만 omit한 SHA-256이며, 이미 계산된
+         `manifest_hash`는 포함한다.
+      2. aggregate manifest(`benchmark/fory-0.5.4-cross-language.manifest.json`)의
+         `manifest_hash`는 자기 JSON에서 두 hash field와 volatile/receipt-only
+         field를 omit한 SHA-256이다. 이 projection에는 sorted
+         `child_manifest_hashes`만 들어간다.
+      3. generation index(`MANIFEST.json`)의 `manifest_hash`는 자기 JSON에서 두
+         hash field와 volatile/receipt-only field를 omit한 SHA-256이다. index는
+         세 per-mode manifest path/hash와 expected/status만 참조하고 aggregate
+         manifest hash는 참조하지 않는다.
+      4. aggregate `canonical_hash`는 전체 published allowlist를 framing하되
+         모든 JSON `canonical_hash` field와 `evidence_ref`/receipt-only field를
+         omit한다. generation index의 `manifest_hash`와 각 manifest의
+         `manifest_hash`는 포함하되 aggregate/generation의 `canonical_hash`는
+         포함하지 않는다. generation `canonical_hash`도 같은 allowlist와
+         projection을 사용하되 자기/aggregate `canonical_hash`를 omit한다.
+         그러므로 child manifest hash → aggregate/generation manifest hash →
+         aggregate/generation canonical hash 순서가 단방향이고 cycle이 없다.
       `XlangObject` child는 `fory-0.5.4-xlang.{csv,md}`와
       `raw/fory-0.5.4-xlang.txt`만, `ForyIdl` child는 대응하는 `idl` 세 파일만,
       `NativeRust` child는 `rust` 세 파일만 소유한다. combined
@@ -555,8 +597,10 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
       `observed_rows`, `row_key`, `rows[]`, `source_hashes`, `config_tuple`,
       `budget`, `manifest_hash`, `canonical_hash`, `blocker_code`,
       `reproduction_command`, `redaction_sweep`, `supply_chain_evidence`,
-      `quarantine_receipt`. `rows[]`는 row status·metric 또는 null·blocker·
-      reproduction command·evidence ref를 구조화하며, `canonical_hash`는
+      `quarantine_receipt`. per-mode manifest의 `rows[]`는 row
+      status·metric 또는 null·blocker·reproduction command·evidence ref를
+      구조화하며, aggregate/generation manifest는 이를 `modes[]`와
+      `child_manifest_hashes`로 대체한다. `canonical_hash`는
       자기 자신을 제외한다. `row_status=BLOCKED`이면 모든 metric이 null이고
       `blocker_code`, sanitized relative `reproduction_command`,
       `evidence_ref`가 non-null이어야 하며, `mode_status=BLOCKED`이면
@@ -663,10 +707,12 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
 ## Task 8: 통합 검증과 gate evidence
 
 - [ ] Rust quality gate를 하나의 self-contained script로 실행한다. `RUN_ID`는
-  UTC `YYYYMMDDTHHMMSSZ-<git-short-head>`이고 `RUN_DIR`은 repository 내부
-  `target/fory-runs/$RUN_ID`로 path-guard하며, 모든 `$RUN_ID`/`$RUN_DIR` 참조보다
-  먼저 초기화한다. benchmark와 fresh Postcard baseline은 동일 `--release`,
-  locale, fixture iteration/sample, platform에서 이 순서로 실행한다.
+  unique staging directory basename인 UTC
+  `YYYYMMDDTHHMMSSZ-<git-short-head>-<six-char-random-suffix>`이고,
+  `RUN_DIR`은 repository 내부 `target/fory-runs/$RUN_ID`로 path-guard하며,
+  모든 `$RUN_ID`/`$RUN_DIR` 참조보다 먼저 초기화한다. benchmark와 fresh
+  Postcard baseline은 동일 `--release`, locale, fixture iteration/sample,
+  platform에서 실행하고 paired order를 manifest에 보존한다.
 
   ```bash
   set -euo pipefail
@@ -675,13 +721,28 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
   test -f "$REPO_ROOT/docs/benchmark/serialization-fixtures.tsv"
   test "$(git branch --show-current)" = "feat/issue-115-fory-evaluation"
   cd "$REPO_ROOT"
+  export LC_ALL=C
+  export LANG=C
   mkdir -p "$REPO_ROOT/target/fory-runs"
-  RUN_DIR="$(mktemp -d "$REPO_ROOT/target/fory-runs/$(date -u +%Y%m%dT%H%M%SZ)-$(git rev-parse --short HEAD)-XXXXXX")"
+  RUN_STEM="$(date -u +%Y%m%dT%H%M%SZ)-$(git rev-parse --short HEAD)"
+  RUN_DIR="$(mktemp -d "$REPO_ROOT/target/fory-runs/${RUN_STEM}-XXXXXX")"
   RUN_ID="$(basename "$RUN_DIR")"
   test -d "$RUN_DIR" && test "$(find "$RUN_DIR" -mindepth 1 -maxdepth 1 -print -quit)" = ""
   mkdir "$RUN_DIR/baseline"
+  {
+    printf 'locale=%s\n' "$(locale)"
+    printf 'rustc='; rustc -Vv
+    printf 'cargo='; cargo -V
+    printf 'git='; git version
+    printf 'kernel='; uname -srm
+    case "$(uname -s)" in
+      Darwin) sysctl -n hw.model hw.ncpu hw.memsize ;;
+      Linux) lscpu --json ;;
+      *) echo 'unsupported CPU/platform capture' >&2; exit 1 ;;
+    esac
+  } > "$RUN_DIR/provenance-environment.txt"
   BASELINE_BEFORE="$(shasum -a 256 docs/benchmark/serialization-0.5.0-rust.csv)"
-  LC_ALL=C cargo run -p serialization-benchmark --release --locked \
+  cargo run -p serialization-benchmark --release --locked \
     --no-default-features --features postcard -- \
     --setup-runs 3 --warmup 10 --samples 30 --timing-protocol canonical-v1 \
     --output "$RUN_DIR/baseline/serialization-0.5.0-rust.csv" \
@@ -689,7 +750,8 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
     --raw-output "$RUN_DIR/baseline/serialization-0.5.0-rust.txt"
   test "$BASELINE_BEFORE" = "$(shasum -a 256 docs/benchmark/serialization-0.5.0-rust.csv)"
   cargo fmt --all --check
-  cargo run -p fory-evaluation --release --locked -- --run-id "$RUN_ID" --stage "$RUN_DIR"
+  cargo run -p fory-evaluation --release --locked -- --run-id "$RUN_ID" --stage "$RUN_DIR" \
+    --max-generation-wall-time-ms 1800000
   cargo test -p fory-evaluation --locked
   cargo test -p fory-evaluation --locked --test matrix -- --exact expected_matrix_cardinality
   cargo test -p fory-evaluation --locked canonical_hash_golden
@@ -703,8 +765,13 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
 
   baseline output은 기존 `docs/benchmark/serialization-0.5.0-rust.csv`와
   경로·checksum을 비교해 source artifact가 변경되지 않았음을 확인한다.
-  다섯 언어 runner도 각자의 locked/offline
-  command로 실행하고, timeout/kill/reap 후 exit code를 확인한다.
+  baseline preflight 자체는 source 보존 확인을 위해 먼저 실행하지만 ranking용
+  paired measurement는 canonical row ordinal 짝수에서 `baseline→Fory`, 홀수에서
+  `Fory→baseline` 순서를 적용한다. 각 pair의 `execution_order`, environment
+  capture와 `protocol_overhead_ns`를 manifest에 기록하고, 두 순서의 pair가 모두
+  수집되지 않으면 `BLOCKED_ORDER_BIAS`로 남긴다. 다섯 언어 runner도 각자의
+  locked/offline command와 위 `LC_ALL=C`/`LANG=C` sanitized environment로
+  실행하고, timeout/kill/reap 후 exit code를 확인한다.
 
 - [ ] production boundary를 검증한다.
 
@@ -768,8 +835,8 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
       source/generated hash, payload digest, canonical artifact hash,
       report/raw parity와 `SUCCESS` marker를 검증한다. verifier는 published
       allowlist와 staging-only receipt를 exact-set 비교하고
-      `MANIFEST.json`, `fixture-manifest-checksums.json`, `SUCCESS`가
-      generation root에 존재하며 canonical hash에 포함됐는지도 확인한다.
+      generation root의 `MANIFEST.json`, `benchmark/fixture-manifest-checksums.json`,
+      `benchmark/SUCCESS`가 존재하며 canonical hash에 포함됐는지도 확인한다.
       trust/evolution/
       security evidence가 `UNKNOWN`이면 명령은 실패하고 final publish를
       금지한다.
