@@ -50,7 +50,7 @@ identifier, URL, version, compiler token은 원문을 보존한다.
 | IDL/계약 | `benchmark/fory-evaluation/schema/{fory-fixtures.fdl,registry.toml,evolution-v1-v2.tsv,malformed-vectors.tsv,reference-vectors.tsv}` | checked-in subset source, logical-name/namespace allowlist, evolution·malformed·reference vector 계약 |
 | 공급망 manifest | `benchmark/fory-evaluation/provenance/{expected-sources.json,expected-sources.sha256}` | IDL compiler·언어 package의 expected SHA-256/signature/source revision |
 | 언어 runner | `benchmark/fory-evaluation/runners/{go,kotlin,java,python}/` | lockfile/toolchain command, payload file exchange, generated model smoke |
-| 결과 | `docs/benchmark/fory-0.5.4-{rust,cross-language}.{csv,md,manifest.json}`, `docs/benchmark/fory-0.5.4-{xlang,idl}.manifest.json`, `docs/benchmark/raw/fory-0.5.4-*.{txt,ndjson}` | raw/CSV/report/분리 manifest와 source checksum |
+| 결과 | `docs/benchmark/fory-0.5.4-{rust,xlang,idl,cross-language}.{csv,md,manifest.json}`, `docs/benchmark/raw/fory-0.5.4-*.{txt,ndjson}`, `docs/benchmark/{MANIFEST.json,fixture-manifest-checksums.json,SUCCESS}` | raw/CSV/report/분리 manifest와 source checksum |
 | 연구 report | `docs/research/2026-12-14-fory-cross-language-evaluation.md` | 선택/defer, maintenance risk, blocker, 재현 command |
 | reader docs | `benchmark/fory-evaluation/README{,.ko}.md`, `README{,.ko}.md`, `WIP.md` | 실행법, 비목표, artifact 해석, milestone 상태 |
 
@@ -127,9 +127,12 @@ error로 실패하며 panic하지 않는다. `malformed-vectors.tsv`의 모든 v
 `input_bytes > max_input → schema_bytes > max_schema → decoded_bytes >
 max_decoded → depth > max_depth → references > max_references → records >
 max_records → output > max_runner_output → temp > max_temp → wall_time >
-max_runner_wall_time → registration/type mismatch → malformed/truncated`의
+      max_runner_wall_time → registration → wrong_mode → wrong_type →
+      unknown_namespace → empty_input → random_bytes → truncated`의
 단일 순서로 고정한다. 각 vector는 정확히 하나의 `first_failure_code`를
-가지며 multi-budget vector는 앞 단계만 위반하도록 나머지 값을 생성한다.
+      가지며 ordinary boundary/negative vector는 해당 단계만 위반하도록
+      나머지 값을 생성한다. 동시 위반은 Task 4의 별도 `precedence-probe`에서
+      stage별로만 허용하고 같은 순서의 첫 code를 검증한다.
 
 ## Task 3: native Rust와 xlang object runner
 
@@ -138,8 +141,11 @@ max_runner_wall_time → registration/type mismatch → malformed/truncated`의
 - [ ] native path는 `xlang=false`, `compatible=false`를 manifest에 고정한
       Rust-only cache 후보로만 기록하고 shared/circular reference fixture를
       별도 row로 남긴다. `reference-vectors.tsv`의
-      `reference_circular` 기대 결과는 `BLOCKED_DOCUMENTED_UNSUPPORTED`이며
-      PASS나 전체 mode FAIL로 위장하지 않는다. xlang 결과와 합치지 않는다.
+      `reference_circular` 기대 결과는 승인 설계와 동일하게
+      `PASS_REQUIRED`이며 PASS와 전체 mode result를 xlang 결과와 합치지 않는다.
+      실제 Fory 1.7.8 API가 circular identity를 충족하지 못하면
+      `BLOCKED_API_UNSUPPORTED`를 source-backed evidence와 함께 남기고 설계
+      repair gate로 돌아간다.
 - [ ] xlang path는 `xlang=true`, `compatible=true`를 manifest에 고정하고
       모든 root type을 `register_by_name` allowlist에 등록한다. dynamic
       registry, trait-object root, implicit type loading은 거부한다. 실제
@@ -208,7 +214,9 @@ cargo doc -p fory-evaluation --no-deps --locked
 - [ ] `reference-vectors.tsv`는 `reference_shared`와
       `reference_circular`의 encode/decode를 세 mode별로 총 12 rows로
       고정한다. NativeRust shared는 `PASS_REQUIRED`, circular은
-      `BLOCKED_DOCUMENTED_UNSUPPORTED`를 정확한 기대값으로 고정한다.
+      `PASS_REQUIRED`를 정확한 기대값으로 고정한다. Fory API가 승인 설계의
+      circular identity contract를 충족하지 못할 때만
+      `BLOCKED_API_UNSUPPORTED`로 기록하고 조용히 기대값을 완화하지 않는다.
       XlangObject와 ForyIdl은 tuple의 `reference_tracking=false`에 따라 두
       case 모두 `BLOCKED_REFERENCE_POLICY`가 기대값이다. capability가 더
       넓다는 실행 결과는 계획을 조용히 완화하지 않고 별도 설계 repair
@@ -237,7 +245,13 @@ cargo doc -p fory-evaluation --no-deps --locked
       `executable_abs_path`, 실행 파일 `executable_sha256`, `shell=false`,
       `inherited_fds=[]`를 고정한다. `Command`의 direct argv만 사용하고
       shell 평가나 `PATH` 검색으로 executable을 선택하지 않으며, spawn 전
-      digest mismatch를 거부한다. 이 증거가 없으면 해당 mode를 `BLOCKED`로
+      digest mismatch를 거부한다. Unix에서는 `pre_exec`에서
+      `close_range(3, u32::MAX, CLOSE_RANGE_CLOEXEC)` 또는 동등한 descriptor
+      sweep를 적용하고, non-Unix도 지원 API의 close-on-exec 정책을 사용한다.
+      sentinel FD 9를 parent에 열어 child가 `/proc/self/fd` 또는 platform
+      equivalent로 이를 볼 수 없는지 검증하며, close enforcement나 sentinel
+      test를 증명할 수 없는 platform/mode는 `BLOCKED_FD_INHERIT_UNPROVEN`으로
+      materialize한다. 이 증거가 없으면 해당 mode를 `BLOCKED`로
       materialize한다. 환경은 allowlist `PATH,LANG,LC_ALL,TMPDIR`만 전달하고
       모든 secret, inherited fd, network capability를 제거한다. no-network
       sandbox와 CPU/memory cap을 플랫폼에서 강제할 수 없으면
@@ -259,6 +273,16 @@ cargo doc -p fory-evaluation --no-deps --locked
       matrix row를 추가하지 않는다. 모든 verifier/CSV/manifest/hash가 같은
       unique key `(mode,producer,consumer,fixture_id,operation,direction,
       payload_kind)`를 사용하며 누락·중복·unexpected 값은 실패시킨다.
+      `row_key`의 canonical text는
+      `row-v1|7|<byte-len>:<percent-encoded-utf8>;...`로 고정하고
+      field 순서는 위 tuple 순서, percent encoding은 unreserved
+      `[A-Za-z0-9._~-]` 외 모든 UTF-8 byte를 대문자 `%HH`로 표현한다.
+      NFC normalization을 적용한 뒤 length를 계산하며 delimiter와 escape는
+      구현 언어와 무관하게 이 규칙만 사용한다. NativeRust의 reference 4 rows는
+      `producer=rust`, `consumer=rust`, `fixture_id=reference_shared|
+      reference_circular`, `direction=native_reference`, operation과
+      payload_kind는 canonical encode/decode 매핑을 따르므로 같은 key schema로
+      hash된다.
       방향, logical type identity, canonical value, Unicode, optional/null-like,
       numeric boundary, record count를 모두 read-back한다.
 - [ ] compiler/runtime/package를 재현할 수 없거나 한 pair라도 contract를
@@ -285,47 +309,52 @@ key·source/generated hash를 assertion한다. partial matrix 성공을 전체 �
 `row_status=PASS`로 기록하며, `precedence-probe`는 32개 cardinality에 포함하지
 않는 별도 deterministic test다.
 
-| vector_id | mode_applicability | deterministic construction/boundary | expected category | first_failure_code | expected_outcome |
-| --- | --- | --- | --- | --- | --- |
-| `zero` | all | 0-byte input | `EmptyInput` | `empty_input` | REJECT |
-| `input-exact` | all | exactly `max_input_bytes` | `None` | `none` | ACCEPT |
-| `input-plus-one` | all | `max_input_bytes+1` before parse | `PayloadTooLarge` | `input_bytes` | REJECT |
-| `schema-exact` | all | exactly `max_schema_bytes` | `None` | `none` | ACCEPT |
-| `schema-plus-one` | all | `max_schema_bytes+1` before registration | `SchemaTooLarge` | `schema_bytes` | REJECT |
-| `decoded-exact` | all | preflight metadata exactly `max_decoded_bytes` | `None` | `none` | ACCEPT |
-| `decoded-plus-one` | all | preflight metadata `max_decoded_bytes+1` | `ResourceLimit` | `decoded_bytes` | REJECT |
-| `depth-exact` | all | typed nesting exactly `max_depth` | `None` | `none` | ACCEPT |
-| `depth-plus-one` | all | typed nesting `max_depth+1` | `ResourceLimit` | `depth` | REJECT |
-| `reference-exact` | all | reference count exactly `max_references` | `None` | `none` | ACCEPT |
-| `reference-plus-one` | all | reference count `max_references+1` | `ResourceLimit` | `references` | REJECT |
-| `record-exact` | all | record count exactly `max_records` | `None` | `none` | ACCEPT |
-| `record-plus-one` | all | record count `max_records+1` | `ResourceLimit` | `records` | REJECT |
-| `output-exact` | runner | bytes written exactly `max_runner_output_bytes` | `None` | `none` | ACCEPT |
-| `output-plus-one` | runner | one byte beyond output budget before write | `ResourceLimit` | `output` | REJECT |
-| `temp-exact` | runner | bytes staged exactly `max_temp_bytes` | `None` | `none` | ACCEPT |
-| `temp-plus-one` | runner | one byte beyond temp budget before write | `ResourceLimit` | `temp` | REJECT |
-| `wall-time-exact` | runner | fake child clock exactly `max_runner_wall_time` | `None` | `none` | ACCEPT |
-| `wall-time-plus-one` | runner | fake child clock one tick beyond wall budget | `Timeout` | `wall_time` | REJECT |
-| `truncated-first` | all | truncate first framed byte | `InvalidData` | `truncated` | REJECT |
-| `truncated-middle` | all | truncate middle framed byte | `InvalidData` | `truncated` | REJECT |
-| `truncated-last` | all | truncate final framed byte | `InvalidData` | `truncated` | REJECT |
-| `random-bytes` | all | deterministic seeded random bytes | `InvalidData` | `random_bytes` | REJECT |
-| `wrong-mode` | all | valid payload with another mode tuple | `TypeMismatch` | `wrong_mode` | REJECT |
-| `wrong-type` | all | valid envelope with another logical type | `TypeMismatch` | `wrong_type` | REJECT |
-| `unknown-namespace` | all | valid type under non-allowlisted namespace | `RegistrationDenied` | `unknown_namespace` | REJECT |
-| `depth-bomb` | all | deterministic nesting `max_depth+1` | `ResourceLimit` | `depth` | REJECT |
-| `huge-record` | all | deterministic records `max_records+1` | `ResourceLimit` | `records` | REJECT |
-| `huge-reference` | all | deterministic refs `max_references+1` | `ResourceLimit` | `references` | REJECT |
-| `symlink-input` | runner | input path is a symlink | `InputRejected` | `symlink` | REJECT |
-| `output-flood` | runner | child attempts `max_runner_output_bytes+1` | `ResourceLimit` | `output` | REJECT |
-| `timeout-child` | runner | deterministic child exceeds fake wall clock | `Timeout` | `wall_time` | REJECT |
+| vector_id | mode_applicability | deterministic construction/boundary | precedence_stage | expected category | first_failure_code | expected_outcome |
+| --- | --- | --- | --- | --- | --- | --- |
+| `zero` | all | 0-byte input | `empty_input` | `EmptyInput` | `empty_input` | REJECT |
+| `input-exact` | all | exactly `max_input_bytes` | `none` | `None` | `none` | ACCEPT |
+| `input-plus-one` | all | `max_input_bytes+1` before parse | `input_bytes` | `PayloadTooLarge` | `input_bytes` | REJECT |
+| `schema-exact` | all | exactly `max_schema_bytes` | `none` | `None` | `none` | ACCEPT |
+| `schema-plus-one` | all | `max_schema_bytes+1` before registration | `schema_bytes` | `SchemaTooLarge` | `schema_bytes` | REJECT |
+| `decoded-exact` | all | preflight metadata exactly `max_decoded_bytes` | `none` | `None` | `none` | ACCEPT |
+| `decoded-plus-one` | all | preflight metadata `max_decoded_bytes+1` | `decoded_bytes` | `ResourceLimit` | `decoded_bytes` | REJECT |
+| `depth-exact` | all | root depth 0 and max edge depth exactly `max_depth` | `none` | `None` | `none` | ACCEPT |
+| `depth-plus-one` | all | one edge beyond `max_depth` | `depth` | `ResourceLimit` | `depth` | REJECT |
+| `reference-exact` | all | unique reference IDs exactly `max_references` | `none` | `None` | `none` | ACCEPT |
+| `reference-plus-one` | all | one new unique reference beyond limit | `references` | `ResourceLimit` | `references` | REJECT |
+| `record-exact` | all | logical records emitted exactly `max_records` | `none` | `None` | `none` | ACCEPT |
+| `record-plus-one` | all | one logical record beyond limit | `records` | `ResourceLimit` | `records` | REJECT |
+| `output-exact` | runner | bytes written exactly `max_runner_output_bytes` | `none` | `None` | `none` | ACCEPT |
+| `output-plus-one` | runner | one byte beyond output budget before write | `output` | `ResourceLimit` | `output` | REJECT |
+| `temp-exact` | runner | bytes staged exactly `max_temp_bytes` | `none` | `None` | `none` | ACCEPT |
+| `temp-plus-one` | runner | one byte beyond temp budget before write | `temp` | `ResourceLimit` | `temp` | REJECT |
+| `wall-time-exact` | runner | fake child clock exactly `30_000` ms | `none` | `None` | `none` | ACCEPT |
+| `wall-time-plus-one` | runner | fake child clock at `30_001` ms | `wall_time` | `Timeout` | `wall_time` | REJECT |
+| `truncated-first` | all | truncate first framed byte | `truncated` | `InvalidData` | `truncated` | REJECT |
+| `truncated-middle` | all | truncate middle framed byte | `truncated` | `InvalidData` | `truncated` | REJECT |
+| `truncated-last` | all | truncate final framed byte | `truncated` | `InvalidData` | `truncated` | REJECT |
+| `random-bytes` | all | deterministic seeded random bytes | `random_bytes` | `InvalidData` | `random_bytes` | REJECT |
+| `wrong-mode` | all | valid payload with another mode tuple | `wrong_mode` | `TypeMismatch` | `wrong_mode` | REJECT |
+| `wrong-type` | all | valid envelope with another logical type | `wrong_type` | `TypeMismatch` | `wrong_type` | REJECT |
+| `unknown-namespace` | all | valid type under non-allowlisted namespace | `unknown_namespace` | `RegistrationDenied` | `unknown_namespace` | REJECT |
+| `depth-bomb` | all | deterministic nesting one edge beyond `max_depth` | `depth` | `ResourceLimit` | `depth` | REJECT |
+| `huge-record` | all | deterministic records one beyond `max_records` | `records` | `ResourceLimit` | `records` | REJECT |
+| `huge-reference` | all | deterministic refs one beyond `max_references` | `references` | `ResourceLimit` | `references` | REJECT |
+| `symlink-input` | runner | input path is a symlink | `symlink` | `InputRejected` | `symlink` | REJECT |
+| `output-flood` | runner | child attempts `max_runner_output_bytes+1` | `output` | `ResourceLimit` | `output` | REJECT |
+| `timeout-child` | runner | deterministic child exceeds fake wall clock | `wall_time` | `Timeout` | `wall_time` | REJECT |
 
-`precedence-probe`는 각 precedence stage를 하나씩 선택해 그 stage와 모든
-후행 stage만 초과시키고, 앞선 stage는 budget 이내로 만든다. 기대 code는
-`input_bytes`, `schema_bytes`, `decoded_bytes`, `depth`, `references`, `records`,
-`output`, `temp`, `wall_time` 순서의 첫 초과 code이며, fake monotonic clock,
-typed preflight counts, write-byte counters를 사용해 실제 시계·filesystem 여유
-공간·사후 decoded size에 의존하지 않는다.
+`precedence-probe`는 표의 `precedence_stage` 전체 목록에서 stage를 하나씩
+선택해 그 stage와 모든 후행 stage만 초과시키고 앞선 stage는 budget 이내로
+만든다. 기대 code는 `input_bytes`, `schema_bytes`, `decoded_bytes`, `depth`,
+`references`, `records`, `output`, `temp`, `wall_time`, `registration`,
+`wrong_mode`, `wrong_type`, `unknown_namespace`, `empty_input`, `random_bytes`,
+`truncated` 순서의 첫 code다. `depth`는 root=0인 container edge count,
+`references`는 unique reference ID count(첫 root ID 포함), `records`는 typed
+record가 output에 emit되기 직전의 logical record count, `output`/`temp`는
+write 직전 누적 byte count, `wall_time`의 one tick은 1 ms로 고정한다. fake
+monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
+시계·filesystem 여유 공간·사후 decoded size에 의존하지 않는다.
 
 ## Task 5: benchmark와 provenance artifact
 
@@ -376,7 +405,12 @@ typed preflight counts, write-byte counters를 사용해 실제 시계·filesyst
       `<row_key>:<setup_run_index>:<phase>:<sample_index>`의 exact 문자열이다.
       따라서 raw sample cardinality와 sort key가 실행마다 동일하다.
       steady-state `total_ns`는 measurement run의 30개 measured
-      `elapsed_ns` 합이다.
+      `elapsed_ns` 합이다. `elapsed_ns`의 clock owner는 child가 아니라
+      parent harness의 monotonic `Instant`(`timing_provenance=
+      parent-monotonic-v1`)이며, parent가 marker write 직전/직후를 측정한다.
+      child가 보고한 elapsed 값은 검증용 참고값일 뿐 metric에 사용하지 않고,
+      marker 순서·row_key·sample_index가 어긋나거나 timeout이면 해당 row를
+      FAIL/BLOCKED로 기록한다.
 - [ ] `logical_bytes`는 canonical fixture UTF-8 byte length,
       `combined`는 `raw_bytes + envelope_bytes`, `ns_op`는
       `total_ns / (sample_count * iterations)`로 정의한다. `sample_count=30`인
@@ -397,7 +431,11 @@ typed preflight counts, write-byte counters를 사용해 실제 시계·filesyst
 - [ ] 기존 `docs/benchmark/serialization-0.5.0-rust.csv`를 보존하고,
       동일 `cargo run --release`/locale/CPU/platform/fixture iteration/sample
       protocol의 fresh Postcard rerun을 `target/fory-runs/<run-id>/baseline`
-      에 먼저 생성한 경우만 상대 비교한다. 다른 환경의 수치는 ranking하지
+      에 먼저 생성한 경우만 상대 비교한다. 이를 위해
+      `serialization-benchmark`에 `--setup-runs 3 --warmup 10 --samples 30`
+      canonical timing protocol을 추가하고 Fory와 동일한 parent-monotonic
+      timer/raw-samples schema를 사용한다. 기존 단일 `Instant` 실행 결과를
+      이 baseline으로 재사용하지 않는다. 다른 환경의 수치는 ranking하지
       않는다. Task 6 trust/evolution/negative gate 전에는 산출물을
       `provisional=true` staging으로만 유지한다.
 - [ ] 예상 산출물은 Task 6 gate 이후 atomic publish한다.
@@ -406,6 +444,12 @@ typed preflight counts, write-byte counters를 사용해 실제 시계·filesyst
   docs/benchmark/fory-0.5.4-rust.csv
   docs/benchmark/fory-0.5.4-rust.md
   docs/benchmark/raw/fory-0.5.4-rust.txt
+  docs/benchmark/fory-0.5.4-xlang.csv
+  docs/benchmark/fory-0.5.4-xlang.md
+  docs/benchmark/raw/fory-0.5.4-xlang.txt
+  docs/benchmark/fory-0.5.4-idl.csv
+  docs/benchmark/fory-0.5.4-idl.md
+  docs/benchmark/raw/fory-0.5.4-idl.txt
   docs/benchmark/fory-0.5.4-cross-language.csv
   docs/benchmark/fory-0.5.4-cross-language.md
   docs/benchmark/fory-0.5.4-rust.manifest.json
@@ -415,20 +459,30 @@ typed preflight counts, write-byte counters를 사용해 실제 시계·filesyst
   docs/benchmark/raw/rust-samples.ndjson
   docs/benchmark/raw/cross-language-samples.ndjson
   docs/benchmark/raw/fory-0.5.4-cross-language.txt
+  docs/benchmark/MANIFEST.json
+  docs/benchmark/fixture-manifest-checksums.json
+  docs/benchmark/SUCCESS
   docs/research/2026-12-14-fory-cross-language-evaluation.md
   ```
 
 - [ ] `sha256sum`과 fixture/manifest checksum을 report와 provenance ledger에
       read-back한다. canonical hash는 `canonical-json-v1` 하나의 알고리즘을
       사용한다. hash input은 generation directory 내부의 정확한 allowlist
-      `[fory-0.5.4-rust.csv,fory-0.5.4-rust.md,
-      fory-0.5.4-cross-language.csv,fory-0.5.4-cross-language.md,
-      fory-0.5.4-rust.manifest.json,fory-0.5.4-xlang.manifest.json,
-      fory-0.5.4-idl.manifest.json,fory-0.5.4-cross-language.manifest.json,
-      raw/rust-samples.ndjson,raw/cross-language-samples.ndjson,
-      raw/fory-0.5.4-rust.txt,raw/fory-0.5.4-cross-language.txt,
+      `[benchmark/MANIFEST.json,benchmark/fory-0.5.4-rust.csv,
+      benchmark/fory-0.5.4-rust.md,benchmark/fory-0.5.4-xlang.csv,
+      benchmark/fory-0.5.4-xlang.md,benchmark/fory-0.5.4-idl.csv,
+      benchmark/fory-0.5.4-idl.md,benchmark/fory-0.5.4-cross-language.csv,
+      benchmark/fory-0.5.4-cross-language.md,
+      benchmark/fory-0.5.4-rust.manifest.json,
+      benchmark/fory-0.5.4-xlang.manifest.json,
+      benchmark/fory-0.5.4-idl.manifest.json,
+      benchmark/fory-0.5.4-cross-language.manifest.json,
+      benchmark/raw/rust-samples.ndjson,benchmark/raw/cross-language-samples.ndjson,
+      benchmark/raw/fory-0.5.4-rust.txt,benchmark/raw/fory-0.5.4-xlang.txt,
+      benchmark/raw/fory-0.5.4-idl.txt,
+      benchmark/raw/fory-0.5.4-cross-language.txt,
       research/2026-12-14-fory-cross-language-evaluation.md,
-      fixture-manifest-checksums.json,SUCCESS]`만 사용한다. 각 file은
+      benchmark/fixture-manifest-checksums.json,benchmark/SUCCESS]`만 사용한다. 각 file은
       `<relative-path>\0<decimal-byte-length>\0<UTF-8 bytes>\0` framing으로
       ASCII lexicographic path 순으로 연결한다. JSON object key는 재귀 ASCII
       lexicographic sort, 모든 배열은 정의된 semantic key 또는 ASCII value
@@ -442,8 +496,14 @@ typed preflight counts, write-byte counters를 사용해 실제 시계·filesyst
       직렬화한다. `timestamp`, `generated_at`, `created_at`, `run_id`, git
       short head, absolute command path, temporary path, host name, PID,
       `canonical_hash` field는 hash input에서 항상 omit한다(placeholder
-      선택 없음). volatile execution receipt와 실제 command/timestamp는
-      별도 receipt에 보존한다. hash dependency는 두 단계다. 먼저 각
+      선택 없음). CSV는 행 projection 후 재직렬화하고, Markdown은
+      `timestamp|run_id|command|absolute_path|host|pid|created_at` 키가 있는
+      표/문단을 제거한 stable sections만 남기며, raw `.txt`는 동일 key-value
+      header를 제거하고 CSV body를 canonicalize한다. 연구 report에는 volatile
+      값을 기록하지 않는다. 이 format-specific projection은 fixture를 넣은
+      golden hash test로 고정하며, receipt에는 원문 provenance를 별도로
+      보존한다. hash digest 함수는 `SHA-256`이며 lowercase hexadecimal 64자
+      문자열로 `canonical_hash`를 기록한다. hash dependency는 두 단계다. 먼저 각
       per-mode manifest와 mode-owned CSV/Markdown/raw subset에서 자기
       `canonical_hash`와 `manifest_hash`를 omit해 child hash를 계산하고,
       child manifest에 그 immutable `manifest_hash`를 기록한다. 다음
@@ -451,13 +511,27 @@ typed preflight counts, write-byte counters를 사용해 실제 시계·filesyst
       allowlist를 사용해 aggregate hash를 마지막에 계산하며 aggregate 자기
       `canonical_hash`와 volatile receipt는 omit한다. child hash input에는
       aggregate manifest나 nested child hash를 넣지 않아 순환이 없다.
+      `XlangObject` child는 `fory-0.5.4-xlang.{csv,md}`와
+      `raw/fory-0.5.4-xlang.txt`만, `ForyIdl` child는 대응하는 `idl` 세 파일만,
+      `NativeRust` child는 `rust` 세 파일만 소유한다. combined
+      `cross-language` 파일의 per-mode projection은 구현자가 임의 filter하지
+      않고 이 세 child 파일을 생성할 때 사용한 exact row-key subset과 같은
+      canonical renderer를 재사용한다. generation `MANIFEST.json`은 sorted
+      child hashes만 참조하고 aggregate hash를 참조하지 않으며, aggregate는
+      generation index의 자기 `canonical_hash`를 omit한 bytes를 포함한다.
       benchmark artifact 생성 실패·row mismatch·security UNKNOWN이면 partial
       artifact를 성공 결과로 commit하지 않고 `QUARANTINED` 또는 `BLOCKED`
       상태만 남긴다.
+- [ ] `SUCCESS`는 staging에서 먼저 `create_new`로 고정 bytes `SUCCESS\n`를
+      만들고, 그 bytes를 canonical hash input에 포함한다. hash·row·redaction·
+      supply-chain gate 후 staging의 marker bytes를 다시 비교한 다음 directory
+      전체를 publish한다. publish 전후 marker를 수정하거나 새로 생성하지
+      않으며, reader는 fixed bytes를 다시 검증한다. 따라서 `SUCCESS`가 hash
+      계산 뒤에 생겨 canonical digest가 달라지는 순서를 허용하지 않는다.
 - [ ] `MANIFEST.json`은 다음 필드를 필수로 한다: `schema_version`, `run_id`,
       `source_commit`, `mode`, `mode_status`, `expected_rows`,
       `observed_rows`, `row_key`, `rows[]`, `source_hashes`, `config_tuple`,
-      `budget`, `canonical_hash`, `blocker_code`,
+      `budget`, `manifest_hash`, `canonical_hash`, `blocker_code`,
       `reproduction_command`, `redaction_sweep`, `supply_chain_evidence`,
       `quarantine_receipt`. `rows[]`는 row status·metric 또는 null·blocker·
       reproduction command·evidence ref를 구조화하며, `canonical_hash`는
@@ -467,6 +541,15 @@ typed preflight counts, write-byte counters를 사용해 실제 시계·filesyst
       `observed_rows=expected_rows`이고 모든 row가 같은 blocker code의
       `BLOCKED`여야 한다. `QUARANTINED`는 staging/receipt 전용이고 final
       published artifact의 row 또는 mode status로 허용하지 않는다.
+      per-mode manifest는 이 `rows[]` schema를 사용한다. aggregate와
+      generation index는 `rows[]` 대신 `modes[]`/`child_manifest_hashes`를
+      사용하고 `mode="aggregate"` 또는 `mode="generation"`으로 구분한다.
+      row→mode status는 모든 row PASS이면 PASS, global capability gate가
+      실패해 모든 expected row를 동일 blocker로 BLOCKED materialize하면
+      BLOCKED, 그 밖에 하나라도 FAIL 또는 BLOCKED가 섞이면 FAIL로 고정한다.
+      raw sample의 `QUARANTINED`는 staging에서만 허용하며 해당 row를
+      `BLOCKED_QUARANTINED_SAMPLE`(metric null)로 변환한 뒤 mode status 규칙을
+      적용한다.
 - [ ] `fory-0.5.4-xlang.manifest.json`, `fory-0.5.4-idl.manifest.json`,
       `fory-0.5.4-rust.manifest.json`은 각각 단일 mode와
       `mode_status`/`blocker_code`를 소유한다. aggregate
@@ -477,6 +560,11 @@ typed preflight counts, write-byte counters를 사용해 실제 시계·filesyst
       aggregate `mode_status`는 child에 `FAIL`이 하나라도 있으면 `FAIL`,
       그렇지 않고 `BLOCKED`가 있으면 `BLOCKED`, 모두 PASS이면 PASS로
       결정한다.
+- [ ] generation root의 `MANIFEST.json`은 `mode="generation"`,
+      `expected_rows=616`, `observed_rows=616`, sorted per-mode/aggregate
+      manifest paths와 child hashes만 가지는 index다. 이 index는 aggregate
+      manifest의 hash를 역참조하지 않아 canonical hash dependency cycle을
+      만들지 않는다.
 - [ ] `quarantine_receipt`는 `status`, `reason`, `source_hashes`,
       `payload_digests`, `permission=0600`, `retention`, `cleanup_command`,
       `redaction_sweep`, `created_at`을 가진다. `SUCCESS`는 고정 문자열
@@ -493,10 +581,12 @@ typed preflight counts, write-byte counters를 사용해 실제 시계·filesyst
 - [ ] reference/shared/circular fixture의 지원 범위, cycle/amplification 비용,
       mode별 차이를 별도 표로 기록한다. `reference-vectors.tsv`의 기대값은
       조건 없이 NativeRust `reference_shared=PASS_REQUIRED`,
-      NativeRust `reference_circular=BLOCKED_DOCUMENTED_UNSUPPORTED`,
+      NativeRust `reference_circular=PASS_REQUIRED`,
       XlangObject와 ForyIdl의 shared/circular encode/decode 모두
       `BLOCKED_REFERENCE_POLICY`로 고정한다. 실행 capability가 더 넓어도
-      이 계획의 기대값을 조용히 완화하지 않고 별도 설계 repair로 남긴다.
+      이 계획의 기대값을 조용히 완화하지 않는다. NativeRust가 승인 설계의
+      circular identity를 충족하지 못하면 `BLOCKED_API_UNSUPPORTED`와
+      source-backed evidence를 남기고 설계 repair로 되돌린다.
 - [ ] size/depth/reference/record/decoded/output/temp budget, registration
       allowlist, namespace, cache miss/rebuild/rollback trigger, raw payload
       redaction을 negative test와 report에 연결한다. `PASS|FAIL|BLOCKED|
@@ -554,12 +644,15 @@ typed preflight counts, write-byte counters를 사용해 실제 시계·filesyst
   test -f "$REPO_ROOT/docs/benchmark/serialization-fixtures.tsv"
   test "$(git branch --show-current)" = "feat/issue-115-fory-evaluation"
   cd "$REPO_ROOT"
-  RUN_ID="$(date -u +%Y%m%dT%H%M%SZ)-$(git rev-parse --short HEAD)"
-  RUN_DIR="$REPO_ROOT/target/fory-runs/$RUN_ID"
-  mkdir -p "$RUN_DIR/baseline"
+  mkdir -p "$REPO_ROOT/target/fory-runs"
+  RUN_DIR="$(mktemp -d "$REPO_ROOT/target/fory-runs/$(date -u +%Y%m%dT%H%M%SZ)-$(git rev-parse --short HEAD)-XXXXXX")"
+  RUN_ID="$(basename "$RUN_DIR")"
+  test -d "$RUN_DIR" && test "$(find "$RUN_DIR" -mindepth 1 -maxdepth 1 -print -quit)" = ""
+  mkdir "$RUN_DIR/baseline"
   BASELINE_BEFORE="$(shasum -a 256 docs/benchmark/serialization-0.5.0-rust.csv)"
   LC_ALL=C cargo run -p serialization-benchmark --release --locked \
     --no-default-features --features postcard -- \
+    --setup-runs 3 --warmup 10 --samples 30 --timing-protocol canonical-v1 \
     --output "$RUN_DIR/baseline/serialization-0.5.0-rust.csv" \
     --report "$RUN_DIR/baseline/serialization-0.5.0-rust.md" \
     --raw-output "$RUN_DIR/baseline/serialization-0.5.0-rust.txt"
@@ -587,7 +680,22 @@ typed preflight counts, write-byte counters를 사용해 실제 시계·filesyst
   cargo metadata --format-version 1 --locked --no-deps
   ```
 
-  root/focused production package에 `fory` edge가 나타나면 실패로 처리한다.
+  다음 fail-fast assertion으로 root와 focused production package 모두에
+  `fory` edge가 없음을 machine-check한다.
+
+  ```bash
+  set -euo pipefail
+  if cargo tree -p bluetape-rs --all-features -e features --locked | rg -n '\bfory\b'; then
+    echo 'unexpected fory edge in production graph' >&2
+    exit 1
+  fi
+  if cargo metadata --format-version 1 --locked --no-deps \
+      | jq -e '[.packages[] | select(.name == "bluetape-rs" or .name == "bluetape-rs-serialization")
+               | .dependencies[]? | select(.name == "fory")] | length > 0' >/dev/null; then
+    echo 'unexpected direct fory dependency in production metadata' >&2
+    exit 1
+  fi
+  ```
 - [ ] 언어별 runner의 version/lockfile/command와 matrix row count를 report와
       raw artifact에 대조한다.
 - [ ] cross-language CSV의 `--expected-rows 600`은
@@ -609,7 +717,9 @@ typed preflight counts, write-byte counters를 사용해 실제 시계·filesyst
       않게 한다.
 - [ ] `MANIFEST.json`은 `schema_version`, `run_id`, `source_commit`,
       `mode`, `mode_status`, `expected_rows`, `observed_rows`, `row_key`,
-      `rows[]`, `source_hashes`, `config_tuple`, `budget`, `canonical_hash`,
+      `rows[]`(per-mode) 또는 `modes[]`/`child_manifest_hashes`
+      (aggregate/generation), `source_hashes`, `config_tuple`, `budget`,
+      `manifest_hash`, `canonical_hash`,
       `blocker_code`, `reproduction_command`, `redaction_sweep`,
       `supply_chain_evidence`, `quarantine_receipt`를 필수로 한다. 전체 mode
       `BLOCKED` 시에도 expected rows를 materialize하고
@@ -623,17 +733,32 @@ typed preflight counts, write-byte counters를 사용해 실제 시계·filesyst
       --aggregate-total 616 --require-status PASS,FAIL,BLOCKED`
       로 위 per-mode manifest 명령을 재현하고 row uniqueness/cardinality,
       source/generated hash, payload digest, canonical artifact hash,
-      report/raw parity와 `SUCCESS` marker를 검증한다. trust/evolution/
+      report/raw parity와 `SUCCESS` marker를 검증한다. verifier는 published
+      allowlist와 staging-only receipt를 exact-set 비교하고
+      `MANIFEST.json`, `fixture-manifest-checksums.json`, `SUCCESS`가
+      generation root에 존재하며 canonical hash에 포함됐는지도 확인한다.
+      trust/evolution/
       security evidence가 `UNKNOWN`이면 명령은 실패하고 final publish를
       금지한다.
 - [ ] `node /Users/debop/.codex/skills/bluetape-writer/scripts/audit-korean-terms.mjs`
       를 변경된 한국어 문서에 실행하고 `find`/`rg` placeholder scan을 통과한다.
 - [ ] 기존 0.5.0 artifact diff가 없고, 새 artifact의 SHA-256, source commit,
       report/raw parity를 read-back한다.
-- [ ] 모든 산출물은 먼저 immutable run-id staging directory에 쓰고, redaction·
-      hash·row·supply-chain 검증 통과 후에만 `MANIFEST.json`과 고정
-      `SUCCESS\n` marker를 `create_new`로 만든다. staging과 target은 같은
+- [ ] publication layout은 `docs/.fory-generations/<run-id>/`를 immutable
+      generation root로, `docs/fory-0.5.4.current`를 mode 0600 relative-pointer
+      파일로 고정한다. pointer bytes는
+      `.fory-generations/<run-id>\n`이며 reader는 이를 root에 join해
+      `benchmark/`와 `research/` logical paths를 resolve한다. 따라서
+      `docs/benchmark/fory-0.5.4-*`와 `docs/research/2026-12-14-...md`는
+      pointer target 아래의 logical names이고, root에 직접 순차 복사하지 않는다.
+- [ ] 모든 산출물은 먼저 immutable run-id staging directory에 쓰고, 고정
+      `SUCCESS\n` candidate를 hash 전에 `create_new`로 만든다. redaction·hash·
+      row·supply-chain 검증 통과 후에만 `MANIFEST.json`을 `create_new`로 만들고,
+      앞서 만든 SUCCESS bytes를 재검증한다. staging과 target은 같은
       filesystem의 unique generation directory를 사용하고,
+      각 regular file write 후 file `fsync`, 각 staging directory의 children
+      생성 후 directory `fsync`, generation directory의 no-replace rename 후
+      generation parent `fsync`를 수행한 뒤 pointer를 교체한다.
       `renameat2(NOREPLACE)` 또는 동등한 platform no-replace 연산으로
       directory를 한 번만 publish한다. reader pointer는 mode 0600 임시 파일에
       write한 뒤 file `fsync`, atomic rename, parent directory `fsync` 순서로
