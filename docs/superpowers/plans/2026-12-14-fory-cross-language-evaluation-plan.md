@@ -601,8 +601,8 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
       `{row_key:string,pair_scope:string,pair_id:string|null,
       execution_order:enum,setup_run_index:u8,attempt_id:string,
       sample_index:u32,phase:enum,iterations:u32,elapsed_ns:u64,status:enum}`로
-      staging에 보존한다. 이 schema와 canonical sort key는 동일한 필드 집합을
-      사용하며, canonical sort key는 full schema의 검증 가능한 subset
+      staging에 보존한다. canonical sort key는 이 full schema에서 정의된
+      검증 가능한 subset
       `(row_key,pair_id,execution_order,setup_run_index,sample_index,phase,attempt_id)`로
       고정한다. sort key에 없는 `pair_scope`, `iterations`, `elapsed_ns`,
       `status`도 schema·range·status 규칙을 독립적으로 검증하고 duplicate
