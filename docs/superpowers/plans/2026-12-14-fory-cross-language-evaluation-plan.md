@@ -162,7 +162,7 @@ max_runner_wall_time → symlink → registration → wrong_mode → wrong_type 
       1.7.8 API가 이 signature/flag를 지원하지 않으면 해당 mode를 `BLOCKED`로
       기록한다.
 - [ ] `runner.rs`에서 setup(`builder`, registration, schema load)과
-      steady-state encode/decode를 분리 측정한다. `cargo run --release`에서
+      steady-state encode/decode를 분리 측정한다. prebuilt release runner에서
       process startup/compiler/JIT/GC는 steady-state에 포함하지 않고 별도
       `startup_ns`/`setup_ns`로 기록한다. fixture별 warm-up 10회, measured
       sample 30회, sample 내부 iteration은 canonical manifest 값을 사용하며
@@ -729,9 +729,12 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
       `expected_metric_rows`와 `expected_evidence_keys`를 함께 기록하고,
       aggregate/generation은 이를 합산한 inventory digest를 기록한다.
       모든 evidence object는 `status == containing row_status`를 강제한다.
-      `PASS`는 exit_code=0, stdout/stderr digest non-null, blocker_code=null,
-      metrics non-null을, `FAIL`은 실행된 command의 exit_code 또는 typed
-      failure와 두 stream digest non-null을, `BLOCKED`는 metric null,
+      `PASS`는 exit_code=0, stdout/stderr digest non-null, blocker_code=null을
+      요구한다. metric row의 PASS/FAIL은 manifest metric columns를 각각
+      non-null/실패 상태로 검증하고, non-metric gate row는 `source_ref`가
+      가리키는 typed gate result와 exact expected outcome을 검증한다. `FAIL`은
+      실행된 command의 exit_code 또는 typed failure와 두 stream digest
+      non-null을, `BLOCKED`는 metric null,
       blocker_code·source_ref·reproduction_command·관측된 stream digest
       non-null을 요구한다. 이 nullable/status 규칙을 만족하지 않는 object는
       outer hash 검증 전 `EvidenceStatusMismatch`로 거부한다.
