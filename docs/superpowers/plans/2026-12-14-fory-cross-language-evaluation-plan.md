@@ -1,0 +1,423 @@
+# Apache Fory cross-language 평가 구현 계획
+
+> 이 계획은 승인된 [Issue #115 설계](../specs/2026-12-14-fory-cross-language-evaluation-design.md)를
+> benchmark-only 평가 harness와 재현 가능한 다언어 evidence로 구현하기 위한
+> 실행 순서다. `crates/serialization`과 root facade의 production contract는
+> 변경하지 않는다.
+
+## 기준선과 권한
+
+| 항목 | 값 |
+| --- | --- |
+| issue | #115 `Apache Fory cross-language serialization adapter 평가` |
+| milestone | `0.5.4` |
+| repository | `bluetape4k/bluetape-rs` |
+| base | `origin/develop` `c6347ccbfd34556aea8ad71225c635484dbbfd6c` |
+| worktree | `.worktrees/feat-issue-115-fory-evaluation` |
+| branch | `feat/issue-115-fory-evaluation` |
+| approved design commit | `398c09e10cb896285e4aa86c0aed44394d73f23a` |
+| evaluation dependency | `fory = 1.7.8`, benchmark package 전용 |
+| production boundary | `crates/serialization`, root facade, default feature graph 불변 |
+| release boundary | publish/merge/tag/release는 별도 승인 gate에서만 수행 |
+
+모든 reader-facing 문서와 report는 한국어로 작성한다. code, command, API,
+identifier, URL, version, compiler token은 원문을 보존한다.
+
+## 목표와 고정 제약
+
+- `benchmark/fory-evaluation`을 `publish = false` package로 추가한다.
+- canonical source인 `docs/benchmark/serialization-fixtures.tsv`와
+  `docs/benchmark/serialization-fixtures-manifest.csv`를 수정하거나
+  `docs/benchmark/serialization-0.5.0-rust.csv`를 덮어쓰지 않는다.
+- `native Rust`, `xlang object`, `Fory IDL subset`을 동일한 six-fixture와
+  provenance 규칙으로 관측한다.
+- xlang/IDL에서 Rust·Go·Kotlin·Java·Python의 same-language 및 directed
+  cross-language matrix를 기록한다.
+- schema evolution, reference behavior, malformed/truncated input, payload
+  size, type identity, error redaction을 benchmark ranking과 분리한다.
+- Fory API, IDL compiler, generated output, language runtime을 재현하지 못하면
+  해당 mode를 `BLOCKED`로 기록하고 production adoption으로 진행하지 않는다.
+- Fory를 default serializer, global registry, Protobuf/Avro replacement,
+  implicit fallback, production `build.rs` dependency로 노출하지 않는다.
+
+## 파일·책임 지도
+
+| 영역 | 계획 파일 | 책임 |
+| --- | --- | --- |
+| workspace/package | `Cargo.toml`, `Cargo.lock`, `benchmark/fory-evaluation/Cargo.toml` | benchmark member, exact `fory 1.7.8`, `publish = false` |
+| Rust runner | `benchmark/fory-evaluation/src/{lib.rs,main.rs,error.rs,fixtures.rs,modes.rs,runner.rs,provenance.rs,output.rs}` | typed fixture, three mode, error boundary, measurement, artifact rendering |
+| Rust tests | `benchmark/fory-evaluation/tests/{modes,negative,matrix,provenance}.rs` | round-trip, trust, evolution, provenance, no-panic contract |
+| IDL/계약 | `benchmark/fory-evaluation/schema/{fory-fixtures.fdl,registry.toml,evolution-v1-v2.tsv,malformed-vectors.tsv}` | checked-in subset source, logical-name/namespace allowlist, evolution·malformed vector 계약 |
+| 공급망 manifest | `benchmark/fory-evaluation/provenance/expected-sources.json` | IDL compiler·언어 package의 expected SHA-256/signature/source revision |
+| 언어 runner | `benchmark/fory-evaluation/runners/{go,kotlin,java,python}/` | lockfile/toolchain command, payload file exchange, generated model smoke |
+| 결과 | `docs/benchmark/fory-0.5.4-{rust,cross-language}.{csv,md}`, `docs/benchmark/raw/fory-0.5.4-*.txt` | raw/CSV/report와 source checksum |
+| 연구 report | `docs/research/2026-12-14-fory-cross-language-evaluation.md` | 선택/defer, maintenance risk, blocker, 재현 command |
+| reader docs | `benchmark/fory-evaluation/README{,.ko}.md`, `README{,.ko}.md`, `WIP.md` | 실행법, 비목표, artifact 해석, milestone 상태 |
+
+## Task 1: workspace와 dependency 격리
+
+- [ ] root `Cargo.toml`의 workspace members에
+      `benchmark/fory-evaluation`을 추가한다.
+- [ ] `benchmark/fory-evaluation/Cargo.toml`을 생성한다.
+      `edition.workspace`, `rust-version.workspace`, `publish = false`를
+      사용하고 `fory = { version = "=1.7.8", default-features = false }`를
+      이 package에만 둔다.
+- [ ] `serde`, `serde_json`, `thiserror` 등 기존 workspace dependency는
+      필요한 경우에만 사용하고 신규 dependency를 추가하지 않는다.
+- [ ] `Cargo.lock`에서 `fory 1.7.8` source/checksum과 transitive feature를
+      read-back한다.
+- [ ] 다음 명령으로 production graph에 Fory가 들어가지 않음을 증명한다.
+
+  ```bash
+  cargo metadata --format-version 1 --locked --no-deps
+  cargo tree -p bluetape-rs --no-default-features -e features --locked
+  cargo tree -p fory-evaluation -e features --locked
+  ```
+
+- [ ] `cargo info fory@1.7.8`와 `rust-version 1.70` metadata를 source
+      ledger에 기록하고 workspace MSRV `1.85`에서의 compile 가능성을 별도
+      판정한다.
+
+**검증/rollback:** package metadata 또는 lockfile이 production feature graph를
+변경하면 `Cargo.toml`/`Cargo.lock` diff를 되돌리고 Task 1을 다시 승인한다.
+
+## Task 2: canonical fixture와 typed evaluation contract
+
+- [ ] `fixtures.rs`에서 기존 TSV/manifest를 읽고 six fixture ID, kind, size,
+      canonical payload, `fnv1a64`/manifest checksum을 검증한다.
+- [ ] `EvaluationMode::{NativeRust,XlangObject,ForyIdl}`,
+      `FixtureDirection`, `MatrixRow`, `RunMetadata`, `ArtifactPaths`를
+      typed Rust 구조체로 정의한다.
+- [ ] `ResourceBudget`를 다음 고정값으로 정의하고 모든 ingress·parser·child
+      output·artifact writer에 적용한다: `max_input_bytes=16 MiB`,
+      `max_decoded_bytes=64 MiB`, `max_schema_bytes=1 MiB`,
+      `max_depth=64`, `max_references=100_000`, `max_records=10_000`,
+      `max_runner_output_bytes=32 MiB`, `max_temp_bytes=256 MiB`,
+      `max_runner_wall_time=30 s`. `SerializationConfig::max_payload_size()`의
+      16 MiB boundary는 parser 호출 전에 적용하고, decoded/container/graph
+      budget은 wrapper가 관측·거부한다. Fory가 해당 limit을 노출하지 않으면
+      추측성 shim을 만들지 말고 trust 결과를 `BLOCKED`로 남긴다.
+- [ ] `schema/registry.toml`에 다음 namespace와 six logical full name을
+      고정한다: `bluetape.fory.evaluation.native.v1`,
+      `bluetape.fory.evaluation.xlang.v1`,
+      `bluetape.fory.evaluation.idl.v1`; logical name은
+      `SmallNestedDto`, `CollectionList`, `UnicodeTextHeavy`, `NumericHeavy`,
+      `OptionalNullLike`, `MediumCachePayload`로 제한한다. 이름은
+      `[A-Za-z][A-Za-z0-9_.-]{0,127}` 규칙, case-sensitive unique key,
+      control/whitespace/`postcard-v1` namespace/cross-mode collision 거부를
+      typed validation으로 고정한다.
+- [ ] mode별 namespace, logical type name, `compatible` flag, registration
+      allowlist, IDL revision을 한 곳에서 검증한다. unknown·duplicate·cross-
+      mode registration은 negative test에서 거부한다.
+- [ ] public Rustdoc에 evaluation-only, trusted/untrusted input, `BLOCKED`
+      semantics, payload-free error 경계를 설명한다.
+
+**검증:** fixture checksum mismatch, unknown fixture, zero/oversized input,
+decoded/depth/reference/record/output/temp budget의 exact boundary와 +1,
+unknown·duplicate·collision mode/type, namespace 오용은 typed error로 실패하며
+panic하지 않는다. `malformed-vectors.tsv`의 모든 vector는 기대 category와
+failure precedence를 read-back한다.
+
+## Task 3: native Rust와 xlang object runner
+
+- [ ] `modes.rs`에서 `Fory::builder().xlang(false)` native path와
+      `Fory::builder().xlang(true)` xlang path를 분리한다.
+- [ ] native path는 `xlang=false`, `compatible=false`를 manifest에 고정한
+      Rust-only cache 후보로만 기록하고 shared/circular reference fixture를
+      별도 row로 남긴다. Rust Fory가 circular reference를 지원하지 않는 경우
+      해당 row의 기대 결과는 `BLOCKED (documented unsupported)`이며 PASS나
+      전체 mode FAIL로 위장하지 않는다. xlang 결과와 합치지 않는다.
+- [ ] xlang path는 `xlang=true`, `compatible=true`를 manifest에 고정하고
+      모든 root type을 `register_by_name` allowlist에 등록한다. dynamic
+      registry, trait-object root, implicit type loading은 거부한다. 실제
+      1.7.8 API가 이 signature/flag를 지원하지 않으면 해당 mode를 `BLOCKED`로
+      기록한다.
+- [ ] `runner.rs`에서 setup(`builder`, registration, schema load)과
+      steady-state encode/decode를 분리 측정한다. `cargo run --release`에서
+      process startup/compiler/JIT/GC는 steady-state에 포함하지 않고 별도
+      `startup_ns`/`setup_ns`로 기록한다. fixture별 warm-up 10회, measured
+      sample 30회, sample 내부 iteration은 canonical manifest 값을 사용하며
+      median·p95·min/max와 raw sample list를 보존한다. 모든 run은
+      `LC_ALL=C`, fixed locale, release profile, single process order로 고정한다.
+- [ ] `malformed-vectors.tsv`에 zero, exact-boundary, +1 oversize, 1/2/last-byte
+      truncation, random bytes, wrong mode/type identity, depth bomb, huge
+      record/reference count를 vector ID·expected category·precedence와 함께
+      고정한다. 각 입력은 parser 이전 cap, decoded/depth/reference budget,
+      payload-free `SerializationError` category와 redacted diagnostic을
+      순서대로 검증한다. `Display`/`Debug`/`source()`/stdout/stderr에 sentinel
+      payload가 나타나지 않는 테스트를 포함한다.
+- [ ] Fory 1.7.8의 실제 Rust API signature가 문서/compile probe와 다르면
+      추측으로 shim을 추가하지 말고 해당 mode를 `BLOCKED`로 기록한다.
+
+**검증 명령:**
+
+```bash
+cargo test -p fory-evaluation --locked --test modes
+cargo test -p fory-evaluation --locked --test negative
+cargo doc -p fory-evaluation --no-deps --locked
+```
+
+## Task 4: Fory IDL subset과 다섯 언어 runner
+
+- [ ] `schema/fory-fixtures.fdl`에 six logical type과 field/tag/name mapping을
+      고정하고 schema revision을 기록한다. `evolution-v1-v2.tsv`에 field
+      add/remove/default/reorder와 writer→reader·reader→writer 방향을
+      checked-in vector로 고정한다.
+- [ ] `provenance/expected-sources.json`에 IDL compiler version,
+      download/source SHA-256 또는 signature, source revision, language
+      package lock hash와 expected generated-output hash를 사전 기록한다.
+      실행 전 digest/signature mismatch, mutable/remote source, remote IDL
+      import, unlocked 또는 network-required install이면 즉시 `BLOCKED`로
+      종료한다. `--offline --locked`/`--frozen`에 해당하는 언어별 명령을
+      고정한다.
+- [ ] `runners/go`, `runners/kotlin`, `runners/java`, `runners/python`에
+      언어별 lockfile/build command와 payload file exchange protocol을 둔다.
+      Go는 `go.mod`/`go.sum`, Kotlin·Java는 Gradle wrapper/lock, Python은
+      `requirements.lock`/hash를 사용하고, 각 runner는 version command와
+      no-network sanitized environment를 provenance에 기록한다. Rust runner는
+      Task 3의 xlang/IDL path를 사용한다.
+- [ ] generated source는 고정된 `target/fory-runs/<run-id>/<language>` 아래
+      mode 0700, 파일 0600, symlink/no-follow 거부, streaming input/output cap,
+      30초 wall timeout, kill/reap, 32 MiB output·256 MiB temp budget으로
+      생성하고 commit하지 않는다. CPU/memory cap을 해당 플랫폼에서 강제할
+      수 없으면 resource evidence를 `BLOCKED`로 기록한다. expected hash와
+      재생성 hash가 모두 일치한 경우에만 PASS로 기록한다.
+- [ ] 각 mode에 대해 다섯 언어·six fixture의 same-language round-trip은
+      fixture별 5 cases(총 30 cases), 각 case의 encode/decode 두 metric row
+      (총 60 rows)로 고정한다. 20 directed pair × six-fixture는 방향별
+      encode/decode 두 row(총 240 rows)로 고정한다. 따라서 mode별 예상
+      matrix는 `same=60`, `cross=240`, `total=300`, 두 mode 합계 600 rows다.
+      row unique key는 `(mode,producer,consumer,fixture_id,operation,
+      direction)`이며 누락·중복·unexpected producer/consumer/fixture를
+      manifest assertion으로 실패시킨다. 방향, logical type identity,
+      canonical value, Unicode, optional/null-like, numeric boundary, record
+      count를 모두 read-back한다.
+- [ ] compiler/runtime/package를 재현할 수 없거나 한 pair라도 contract를
+      만족하지 못하면 IDL mode 또는 해당 pair를 정확한 `BLOCKED`/`FAIL`과
+      재현 command로 남긴다.
+
+**검증:** `cargo test -p fory-evaluation --locked --test matrix`와 언어별
+runner의 locked/offline command를 순차 실행하고, expected cardinality·unique
+key·source/generated hash를 assertion한다. partial matrix 성공을 전체 성공으로
+승격하지 않으며, missing/duplicate/unknown row는 `FAIL`, 재현 불가 runner는
+`BLOCKED`로 남긴다.
+
+## Task 5: benchmark와 provenance artifact
+
+- [ ] `output.rs`에서 다음 CSV schema를 고정한다.
+
+  ```text
+  ecosystem,format,adapter,mode,fixture_id,fixture_kind,fixture_size,direction,
+  payload_kind,raw_bytes,envelope_bytes,logical_bytes,iterations,total_ns,ns_op,
+  throughput_mib_s,throughput_basis,setup_ns,startup_ns,allocation_note,
+  timing_provenance,row_status
+  ```
+
+- [ ] `payload_kind`는 `raw_fory|metadata_envelope|combined` 중 하나이며,
+      `raw_bytes`, `envelope_bytes`, `logical_bytes`를 항상 채운다.
+      `throughput_basis`는 `logical_bytes_per_op` 또는
+      `raw_bytes_per_op`로 고정하고 계산식을 report와 test에 동일하게
+      구현한다. 실제 payload bytes는 checked-in raw/report에 쓰지 않고
+      length·SHA-256·fixture checksum만 기록한다. raw bytes가 필요한 디버깅
+      산출물은 VCS 밖의 mode 0600 quarantine에만 보관한다.
+- [ ] warm-up 10회, measured sample 30회, canonical fixture iteration,
+      median/p95/min/max, CPU/platform, release profile, locale, Rust/Fory/
+      language version, source commit, fixture manifest checksum, command,
+      timestamp와 `compatible`/allowlist/schema revision/build target을
+      row-level provenance에 남긴다. `raw_bytes_digest`와
+      `envelope_bytes_digest` mismatch는 ranking을 금지한다.
+- [ ] 기존 `docs/benchmark/serialization-0.5.0-rust.csv`를 보존하고,
+      동일 `cargo run --release`/locale/CPU/platform/fixture iteration/sample
+      protocol의 fresh Postcard rerun을 `target/fory-runs/<run-id>/baseline`
+      에 먼저 생성한 경우만 상대 비교한다. 다른 환경의 수치는 ranking하지
+      않는다. Task 6 trust/evolution/negative gate 전에는 산출물을
+      `provisional=true` staging으로만 유지한다.
+- [ ] 예상 산출물은 Task 6 gate 이후 atomic publish한다.
+
+  ```text
+  docs/benchmark/fory-0.5.4-rust.csv
+  docs/benchmark/fory-0.5.4-rust.md
+  docs/benchmark/raw/fory-0.5.4-rust.txt
+  docs/benchmark/fory-0.5.4-cross-language.csv
+  docs/benchmark/raw/fory-0.5.4-cross-language.txt
+  docs/research/2026-12-14-fory-cross-language-evaluation.md
+  ```
+
+- [ ] `sha256sum`과 fixture/manifest checksum을 report와 provenance ledger에
+      read-back한다. canonical artifact hash는 volatile `generated_at`을
+      `<RUN_TIMESTAMP>`로 정규화하고 stable sort/UTF-8/LF로 계산하며, 실행
+      timestamp와 command는 별도 receipt에 보존한다. benchmark artifact
+      생성 실패·row mismatch·security UNKNOWN이면 partial artifact를 성공
+      결과로 commit하지 않고 `QUARANTINED` 또는 `BLOCKED` 상태만 남긴다.
+
+## Task 6: schema evolution·trust·운영 판정
+
+- [ ] compatible mode에서 field add/remove/default/reorder를 writer→reader와
+      reader→writer 방향별로 `evolution-v1-v2.tsv`의 exact vector를 실행하고,
+      unsupported behavior도 명시한다. `compatible`/reference tracking 값과
+      schema revision은 run manifest에서 고정한다.
+- [ ] reference/shared/circular fixture의 지원 범위, cycle/amplification 비용,
+      mode별 차이를 별도 표로 기록한다. Rust circular reference가 문서상
+      미지원이면 `BLOCKED (documented unsupported)`를 기대 결과로 고정한다.
+- [ ] size/depth/reference/record/decoded/output/temp budget, registration
+      allowlist, namespace, cache miss/rebuild/rollback trigger, raw payload
+      redaction을 negative test와 report에 연결한다. `PASS|FAIL|BLOCKED|
+      QUARANTINED` 상태 외의 `UNKNOWN` security evidence는 adoption blocker다.
+- [ ] `trusted/internal`과 `untrusted/external` input을 분리하고, parser
+      panic 없음만으로 PASS하지 않는다. sentinel secret이 typed error,
+      `Display`/`Debug`/`source()`, stdout/stderr, CSV/Markdown/raw ledger에
+      남지 않는 redaction assertion을 요구한다.
+- [ ] maintenance risk ledger에 upstream release cadence, issue/PR activity,
+      license/owner, Rust crate release, language runtime/compiler provenance와
+      확인일을 기록한다.
+- [ ] Task 5의 provisional staging은 이 Task의 trust/evolution/negative
+      evidence와 row manifest가 모두 PASS 또는 정확한 FAIL/BLOCKED로
+      정리된 뒤에만 final artifact로 승격한다. `QUARANTINED` payload는
+      VCS에 복사하지 않고 digest·metadata·sanitized failure receipt만
+      보존한다.
+
+## Task 7: 문서와 reader-facing 사용법
+
+- [ ] `benchmark/fory-evaluation/README.md`와 `README.ko.md`에 설치 전제,
+      exact command, expected artifact, `BLOCKED`/`FAIL` 해석, cleanup과
+      production 비목표를 설명한다.
+- [ ] root `README.md`, `README.ko.md`, `WIP.md`에 Issue #115의 평가 범위,
+      Fory default 미채택, `0.5.5` cross-repository benchmark와의 경계를
+      동기화한다.
+- [ ] `docs/research/2026-12-14-fory-cross-language-evaluation.md`에
+      maturity/version/MSRV/features/maintenance risk, 후보 비교, matrix,
+      benchmark, trust, schema evolution, 선택/defer 결론을 기록한다.
+- [ ] reader-facing 문서에서 production adapter가 구현되었다고 오해할 표현,
+      Fory가 Protobuf/Avro를 대체한다는 표현, benchmark 수치의 global ranking
+      표현을 제거한다.
+
+## Task 8: 통합 검증과 gate evidence
+
+- [ ] Rust quality gate를 실행한다.
+
+  ```bash
+  cargo fmt --all --check
+  cargo run -p fory-evaluation --release --locked -- --run-id "$RUN_ID" --stage "$RUN_DIR"
+  cargo test -p fory-evaluation --locked
+  cargo test -p fory-evaluation --locked --test matrix -- --exact expected_matrix_cardinality
+  cargo test --workspace --locked
+  cargo clippy -p fory-evaluation --all-targets --all-features --locked -- -D warnings
+  cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+  cargo doc -p fory-evaluation --no-deps --locked
+  git diff --check
+  ```
+
+  `RUN_ID`는 UTC `YYYYMMDDTHHMMSSZ-<git-short-head>`이고 `RUN_DIR`은
+  repository 내부 `target/fory-runs/$RUN_ID`로 path-guard한다. benchmark와
+  fresh Postcard baseline은 동일 `--release`, locale, sample/iteration,
+  platform에서 순차 실행한다. 다섯 언어 runner도 각자의 locked/offline
+  command로 실행하고, timeout/kill/reap 후 exit code를 확인한다.
+
+- [ ] production boundary를 검증한다.
+
+  ```bash
+  cargo tree -p bluetape-rs --all-features -e features --locked
+  cargo metadata --format-version 1 --locked --no-deps
+  ```
+
+  root/focused production package에 `fory` edge가 나타나면 실패로 처리한다.
+- [ ] 언어별 runner의 version/lockfile/command와 matrix row count를 report와
+      raw artifact에 대조한다.
+- [ ] `python3 benchmark/fory-evaluation/scripts/verify_artifacts.py
+      --stage "$RUN_DIR" --expected-rows 600 --require-status PASS,FAIL,BLOCKED`
+      로 row uniqueness/cardinality, source/generated hash, payload digest,
+      canonical artifact hash, report/raw parity와 `SUCCESS` marker를
+      검증한다. trust/evolution/security evidence가 `UNKNOWN`이면 명령은
+      실패하고 final publish를 금지한다.
+- [ ] `node /Users/debop/.codex/skills/bluetape-writer/scripts/audit-korean-terms.mjs`
+      를 변경된 한국어 문서에 실행하고 `find`/`rg` placeholder scan을 통과한다.
+- [ ] 기존 0.5.0 artifact diff가 없고, 새 artifact의 SHA-256, source commit,
+      report/raw parity를 read-back한다.
+- [ ] 모든 산출물은 먼저 run-id staging에 쓰고, 검증 통과 후에만
+      `MANIFEST.json`과 `SUCCESS` marker를 `create_new`로 만든 뒤 allowlisted
+      target path로 atomic rename한다. 실패 시 `QUARANTINED`/`BLOCKED` receipt와
+      digest만 보존하고 기존 0.5.0 baseline은 건드리지 않는다.
+- [ ] Step 6-R 7-Tier local review와 Step 7-R post-PR review를 별도 receipt로
+      기록한다. 각 review의 최신 통합 결과는 `P0=0, P1=0`이어야 한다.
+
+## Task 9: PR 전후 delivery gate (side effect hold)
+
+- [ ] 계획 승인·구현·검증이 끝난 뒤에만 Korean PR body와 `## DoD Status`를
+      작성한다.
+- [ ] PR 생성 전 exact branch/head, diff, tests, artifact inventory, issue
+      linkage를 read-back한다.
+- [ ] PR 생성은 사용자가 지정한 base/head 승인 후 수행하고, merge/tag/publish는
+      별도 fresh approval 없이는 실행하지 않는다.
+- [ ] PR head가 바뀌면 CI·review/thread·mergeability·exact head를 다시
+      검증하고 Step 7-R을 재실행한다.
+
+## Risk matrix와 rerun point
+
+| ID | 위험 신호 | 완화 | rollback/rerun |
+| --- | --- | --- | --- |
+| R-01 | Fory Rust API 또는 MSRV compile 실패 | exact crate/docs probe, production graph 격리 | Fory package/runner만 되돌리고 BLOCKED source ledger 갱신 |
+| R-02 | IDL compiler 또는 generated hash drift | expected source/signature/hash manifest, offline/locked install, remote import 금지 | IDL mode를 BLOCKED로 남기고 Rust native/xlang 관측과 분리 |
+| R-03 | 언어 runtime/package version drift | per-run version command와 lockfile capture, sanitized no-network runner | 해당 directed row만 FAIL/BLOCKED, 전체 성공으로 대체하지 않음 |
+| R-04 | malformed input resource amplification | parser 전 size cap, decoded/depth/reference/record/output/temp/time budget, exact negative vector | staged artifact를 QUARANTINED로 보존하고 sanitized receipt 후 negative suite부터 재실행 |
+| R-05 | benchmark confounding | warm-up/setup/steady-state 10/30 protocol, release profile, same-env baseline, stable canonical hash | ranking을 보류하고 동일 조건으로 rerun |
+| R-06 | production dependency leakage | Cargo feature/tree/metadata assertion | `Cargo.toml`/lockfile 변경 revert, benchmark package만 유지 |
+| R-07 | raw payload 또는 secret 노출 | checked-in artifact에는 length/digest만, 0600 quarantine·sentinel redaction·atomic publish | payload quarantine은 폐기하고 digest/metadata/sanitized receipt만 남긴 뒤 rerun |
+| R-08 | matrix 규모로 인한 partial evidence | explicit row inventory와 stop-on-missing rule | 누락 row를 BLOCKED로 기록하고 adoption 판단 중지 |
+
+## Traceability
+
+| 설계 acceptance | 계획 task | 증거 |
+| --- | --- | --- |
+| production graph 불변 | 1, 8 | Cargo tree/metadata, diff |
+| native/xlang/IDL 비교 | 2, 3, 4 | mode runner, matrix CSV/raw |
+| five-language compatibility | 4 | same-language/directed pair inventory |
+| 0.5.0 size/throughput 비교 | 5 | same-env baseline, Fory CSV/report |
+| error/config/reference/schema evolution | 2, 3, 6 | typed negative/evolution/reference matrix |
+| trust/rollout/rollback | 2, 6, risk matrix | report, redaction/namespace evidence |
+| 선택 또는 defer | 6, 7 | Korean research report와 후속 issue decision |
+
+## Stop conditions
+
+- Fory `1.7.8`, Rust MSRV, IDL compiler, language runtime version을 재현하지
+  못하면 해당 mode를 `BLOCKED`로 남기고 다음 adoption 단계로 가지 않는다.
+- required directed pair, evolution, malformed/trust row에 P0/P1이 있으면
+  benchmark ranking과 production adoption을 중지한다.
+- expected source/signature/generated hash, locked/offline install, no-network
+  runner, resource budget 또는 redaction 증거가 `UNKNOWN`이면 `BLOCKED`로
+  고정하고 artifact publish/adoption을 수행하지 않는다.
+- provenance/fixture checksum/0.5.0 same-condition 증거가 없으면 수치를
+  비교 완료로 보고하지 않는다.
+- staging manifest·`SUCCESS` marker·canonical hash가 없거나 row
+  cardinality/unique key가 어긋나면 결과는 `QUARANTINED`이며 partial CSV를
+  성공으로 승격하지 않는다.
+- production `Cargo.toml`, root feature graph, published metadata에 Fory가
+  의도치 않게 들어가면 즉시 implementation을 멈추고 Task 1 gate로 돌아간다.
+- native review, Step 6-R, Step 7-R, exact-head CI 또는 PR thread evidence가
+  없으면 PR/merge/release side effect를 수행하지 않는다.
+
+## 구현 완료 DoD
+
+- [ ] benchmark-only `fory 1.7.8` package가 Rust 2024/MSRV에서 locked compile
+      된다.
+- [ ] six-fixture native/xlang/IDL evidence와 five-language matrix inventory가
+      raw/CSV/report에 존재한다.
+- [ ] malformed/trust/evolution/reference/size 결과가 ranking과 분리되어 있다.
+- [ ] all required row가 PASS, FAIL 또는 정확한 BLOCKED와 재현 command를 가진다.
+- [ ] six-fixture·two-mode matrix가 expected 600 metric rows와 unique key를
+      만족하고, resource/supply-chain/redaction evidence가 UNKNOWN 없이
+      `PASS|FAIL|BLOCKED|QUARANTINED`로 종결된다.
+- [ ] production crate/root facade/default feature graph와 0.5.0 baseline이
+      변하지 않는다.
+- [ ] 문서, report, lockfile, checksum, review receipt가 exact head에 함께
+      read-back된다.
+- [ ] `P0=0, P1=0`인 Step 3-R 및 이후 required review evidence가 있다.
+
+## SPW writer DoD
+
+| 항목 | 결과 | 근거 |
+| --- | --- | --- |
+| SPW-01 audience·purpose·evidence | PASS | 구현자, benchmark operator, reviewer를 독자로 지정하고 승인 spec·issue·worktree·exact head를 고정 |
+| SPW-02 executable plan contract | PASS | dependency order, exact paths, commands, expected evidence, rollback, approval gate를 Task 1–9로 분리 |
+| SPW-03 Korean technical register | PASS | 한국어 prose와 exact API/command/version token을 분리하고 reader-facing 문서 범위를 명시 |
+| SPW-04 traceability | PASS | 설계 acceptance와 Task 1–9, risk matrix, stop condition을 직접 연결 |
+| SPW-05 read-back | PASS | 최종 Markdown을 line-by-line read-back하고 placeholder/terminology/diff diagnostics를 실행 |
