@@ -275,7 +275,13 @@ cargo doc -p fory-evaluation --no-deps --locked
       기록한다. runner는 sandbox 안에서 `security-probes.tsv`의
       `network-egress`(TEST-NET endpoint connect)와 `memory-limit-plus-one`
       (512 MiB를 넘는 deterministic allocation) probe를 실행해 각각
-      `NetworkDenied`/`MemoryLimit` typed result를 read-back한다. OS sandbox,
+      `NetworkDenied`/`MemoryLimit` typed result를 read-back한다. probe는 wrapper가
+      아닌 실제 child PID·executable `st_dev/st_ino`에 결합한다. Linux는
+      `/proc/<pid>/ns/net` inode, cgroup-v2 `memory.max=536870912`와
+      `memory.events` limit event를 read-back하고, macOS는 seatbelt profile
+      digest·`sandbox_check` network denial과 kernel task/job memory policy를,
+      Windows는 AppContainer/Job Object network denial·memory limit query를
+      read-back한다. 플랫폼별 kernel observation 중 하나라도 없으면
       namespace/seatbelt, cgroup/job-object 또는 동등한 observable proof와
       두 negative probe를 플랫폼에서 강제·검증할 수 없으면
       `XlangObject=300`, `ForyIdl=300`의 expected rows를 각각
@@ -612,16 +618,24 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
       ASCII 정렬한다. `evidence_object` 필드는
       `{status,blocker_code,reproduction_command,exit_code,stdout_sha256,
       stderr_sha256,source_ref}`로 고정하고 raw stdout/stderr·secret은 넣지
-      않는다. `evidence_ref`는 RFC 6901 JSON-pointer fragment로
-      `benchmark/evidence.json#/rows/<escaped-row-key>`를 사용하며 escape는
-      `~→~0`, `/→~1` 순서로 적용한다. `evidence_sha256`는 pointer가 가리키는
+      않는다. `status`는 `PASS|FAIL|BLOCKED` enum, `blocker_code`·`source_ref`는
+      sanitized generation-relative string 또는 null, `reproduction_command`는
+      sanitized relative string non-null, `exit_code`는 integer 또는 null,
+      `stdout_sha256`/`stderr_sha256`는 lowercase 64-hex 또는 null이며 unknown
+      field와 duplicate key는 거부한다. BLOCKED object에서는 blocker code,
+      command, source_ref와 관측된 stream digest가 non-null이어야 한다.
+      `evidence_ref`는 RFC 6901 JSON-pointer URI fragment로
+      `benchmark/evidence.json#/rows/<percent-encoded-token>`를 사용한다. token은
+      row-key에 `~→~0`, `/→~1` escape를 적용한 뒤 UTF-8 unreserved 외 byte를
+      uppercase `%HH`로 percent-encode한다. `evidence_sha256`는 pointer가 가리키는
       object를 canonical-json-v1 규칙(ASCII key sort, UTF-8, no whitespace,
       no trailing LF)으로 직렬화한 bytes의 SHA-256 lowercase 64 hex다. verifier는
       outer canonical hash 비교 전에 pointer resolve·object schema·digest를
-      독립적으로 검사한다. golden mutation test는 (a) ref만 변경, (b) object
-      field만 변경, (c) digest만 변경한 세 fixture에서 outer manifest/canonical
-      hash를 다시 계산한 뒤에도 `EvidenceReferenceMismatch`로 각각 거부되는지
-      확인한다.
+      독립적으로 검사한다. golden mutation test는 (a) ref만 변경, (b) 다른
+      valid row의 pointer로 cross-row swap, (c) object field만 변경, (d) digest만
+      변경한 네 fixture에서 outer manifest/canonical hash를 다시 계산한 뒤에도
+      containing row key에서 파생한 exact expected reference와 object digest를
+      비교해 `EvidenceReferenceMismatch`로 각각 거부되는지 확인한다.
 - [ ] `SUCCESS`는 staging에서 먼저 `create_new`로 고정 bytes `SUCCESS\n`를
       만들고, 그 bytes를 canonical hash input에 포함한다. hash·row·redaction·
       supply-chain gate 후 staging의 marker bytes를 다시 비교한 다음 directory
@@ -641,8 +655,11 @@ monotonic clock, typed preflight counts, write-byte counters를 사용해 실제
       `blocker_code`, sanitized relative `reproduction_command`,
       `evidence_ref`, `evidence_sha256`가 non-null이어야 한다.
       `evidence_ref`는 generation-root 상대의 고정 JSON-pointer
-      `benchmark/evidence.json#/rows/<row-key>`만 허용하고 absolute/temp path와
-      fragment 이외의 외부 receipt 경로는 거부한다. verifier는 pointer가 가리키는
+      `benchmark/evidence.json#/rows/<percent-encoded-token>`만 허용하고
+      absolute/temp path와 fragment 이외의 외부 receipt 경로는 거부한다. token은
+      canonical row key에 RFC 6901 token escape(`~→~0`, `/→~1`)를 먼저 적용한
+      뒤 UTF-8 bytes를 URI fragment의 unreserved(`[A-Za-z0-9._~-]`) 외에는
+      uppercase `%HH`로 percent-encode한다(`|`→`%7C`, `%`→`%25`). verifier는 pointer가 가리키는
       canonical evidence object의 SHA-256이 `evidence_sha256`와 일치하는지
       publication 전후 read-back하고, pointer·evidence object·digest 중 하나만
       바꾼 mutation test를 실패시킨다. `mode_status=BLOCKED`이면
