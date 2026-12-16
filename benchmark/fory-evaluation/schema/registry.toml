@@ -1,0 +1,51 @@
+manifest_version = "fory-evaluation-registry-v1"
+allowed_namespaces = ["bluetape.fory.evaluation.native.v1", "bluetape.fory.evaluation.xlang.v1", "bluetape.fory.evaluation.idl.v1"]
+logical_names = ["SmallNestedDto", "CollectionList", "UnicodeTextHeavy", "NumericHeavy", "OptionalNullLike", "MediumCachePayload"]
+
+[fixture.small_nested_dto]
+fixture_kind = "nested_dto"
+logical_name = "SmallNestedDto"
+namespace = "bluetape.fory.evaluation.native.v1"
+canonical_checksum = "fnv1a64:8e5f5b205dca8512"
+field_order = "id,name,child.enabled,child.tags"
+expected_value_class = "nested_dto"
+
+[fixture.collection_list]
+fixture_kind = "collection"
+logical_name = "CollectionList"
+namespace = "bluetape.fory.evaluation.native.v1"
+canonical_checksum = "fnv1a64:3a47d29b9f0e313a"
+field_order = "items[].id,items[].value"
+expected_value_class = "list"
+
+[fixture.unicode_text_heavy]
+fixture_kind = "unicode_text"
+logical_name = "UnicodeTextHeavy"
+namespace = "bluetape.fory.evaluation.native.v1"
+canonical_checksum = "fnv1a64:5e44086aad1a0e33"
+field_order = "title,paragraphs[]"
+expected_value_class = "unicode_text"
+
+[fixture.numeric_heavy]
+fixture_kind = "numeric"
+logical_name = "NumericHeavy"
+namespace = "bluetape.fory.evaluation.native.v1"
+canonical_checksum = "fnv1a64:0fbdf3bfddbd6674"
+field_order = "signed[],unsigned[],ratios[]"
+expected_value_class = "numeric_vectors"
+
+[fixture.optional_null_like]
+fixture_kind = "optional"
+logical_name = "OptionalNullLike"
+namespace = "bluetape.fory.evaluation.native.v1"
+canonical_checksum = "fnv1a64:8f5508bfe0615083"
+field_order = "present,absent,mixed[],nested"
+expected_value_class = "optional_nested"
+
+[fixture.medium_cache_payload]
+fixture_kind = "cache_payload"
+logical_name = "MediumCachePayload"
+namespace = "bluetape.fory.evaluation.native.v1"
+canonical_checksum = "fnv1a64:a35a29383e5cd7da"
+field_order = "namespace,cache_key,tags[],records[]"
+expected_value_class = "cache_records"

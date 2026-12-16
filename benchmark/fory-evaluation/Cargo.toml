@@ -9,3 +9,4 @@ publish = false
 
 [dependencies]
 fory = { version = "=1.7.8", default-features = false }
+thiserror = { workspace = true }
