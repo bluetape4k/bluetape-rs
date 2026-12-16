@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "sources": [
+    {
+      "kind": "rust-package",
+      "name": "fory",
+      "version": "1.7.8",
+      "source": "crates.io",
+      "rust_version": "1.70",
+      "default_features": false,
+      "registry_checksum": "0f9a05b3bfe0d011f924068841cec0213172b217c93dec3d4019154603a5f2c3",
+      "license": "Apache-2.0",
+      "documentation": "https://docs.rs/fory/1.7.8/fory/",
+      "repository": "https://github.com/apache/fory",
+      "metadata_command": "cargo info fory@1.7.8",
+      "workspace_msrv": "1.85",
+      "compile_status": "pass",
+      "verified_at": "2026-12-16"
+    }
+  ]
+}
