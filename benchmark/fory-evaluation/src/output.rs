@@ -182,12 +182,17 @@ pub fn render_evaluation_raw(
         "status=BLOCKED\nreason={reason}\nsource_digest={}\nmanifest_digest={}\n{provenance}mode,fixture_id,direction,sample_index,encoded_bytes,iterations,total_ns,ns_op,throughput_mib_s,setup_ns\n",
         metadata.canonical_source_digest,
         metadata.fixture_manifest_digest,
+        reason = json_string(reason),
         provenance = render_provenance_lines(metadata),
     );
     for sample in samples {
         output.push_str(&format_sample(sample));
     }
     output.push_str("\n# Summary statistics\nmode,fixture_id,direction,count,min_ns,median_ns,p95_ns,max_ns,setup_ns\n");
+    if samples.is_empty() {
+        output.push_str("no-samples\n");
+        return output;
+    }
     let mut groups =
         BTreeMap::<(EvaluationMode, String, FixtureDirection), Vec<&MeasurementSample>>::new();
     for sample in samples {
@@ -213,6 +218,9 @@ pub fn render_evaluation_raw(
             p95,
             values[values.len() - 1],
             setup_ns,
+            mode = csv_field(&mode.to_string()),
+            fixture_id = csv_field(&fixture_id),
+            direction = csv_field(&direction.to_string()),
         ));
     }
     output
@@ -223,9 +231,9 @@ fn format_sample(sample: &MeasurementSample) -> String {
     let throughput = sample.encoded_bytes as f64 / ns_op * 1_000_000_000.0 / (1024.0 * 1024.0);
     format!(
         "{},{},{},{},{},{},{},{:.1},{:.2},{}\n",
-        sample.mode,
-        sample.fixture_id,
-        sample.direction,
+        csv_field(&sample.mode.to_string()),
+        csv_field(&sample.fixture_id),
+        csv_field(&sample.direction.to_string()),
         sample.sample_index,
         sample.encoded_bytes,
         sample.iterations,
@@ -266,25 +274,34 @@ pub fn render_evaluation_manifest(
 
 /// IDL probe가 deferred인 동안 생성하는 명시적 blocked CSV입니다.
 pub fn render_blocked_csv(reason: &str) -> String {
-    format!("status,reason\n{BLOCKED_ARTIFACT_STATUS},{reason}\n")
+    format!(
+        "status,reason\n{},{}\n",
+        csv_field(BLOCKED_ARTIFACT_STATUS),
+        csv_field(reason)
+    )
 }
 
 /// 실행하지 않은 benchmark를 성공으로 보이지 않게 하는 report입니다.
 pub fn render_blocked_report(metadata: &RunMetadata, reason: &str) -> String {
     format!(
-        "# Fory evaluation\n\nstatus: {BLOCKED_ARTIFACT_STATUS}\nreason: {reason}\nbenchmark_version: {}\nfory_version: {}\nfixture_manifest_version: {}\ncanonical_source_digest: {}\nfixture_manifest_digest: {}\n",
+        "# Fory evaluation\n\nstatus: {BLOCKED_ARTIFACT_STATUS}\nreason: {reason}\nbenchmark_version: {}\nfory_version: {}\nfixture_manifest_version: {}\ncanonical_source_digest: {}\nfixture_manifest_digest: {}\n{provenance}",
         metadata.benchmark_version,
         metadata.fory_version,
         metadata.fixture_manifest_version,
         metadata.canonical_source_digest,
         metadata.fixture_manifest_digest,
+        reason = reason.replace('\n', " | "),
+        provenance = render_provenance_lines(metadata),
     )
 }
 
 /// 원시 artifact에도 상태와 provenance를 남깁니다.
 pub fn render_blocked_raw(metadata: &RunMetadata, reason: &str) -> String {
     format!(
-        "status={BLOCKED_ARTIFACT_STATUS}\nreason={reason}\nsource_digest={}\nmanifest_digest={}\n",
-        metadata.canonical_source_digest, metadata.fixture_manifest_digest,
+        "status={BLOCKED_ARTIFACT_STATUS}\nreason={reason}\nsource_digest={}\nmanifest_digest={}\n{provenance}",
+        metadata.canonical_source_digest,
+        metadata.fixture_manifest_digest,
+        reason = json_string(reason),
+        provenance = render_provenance_lines(metadata),
     )
 }

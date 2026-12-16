@@ -7,7 +7,7 @@ use fory_evaluation::{
 #[test]
 fn run_metadata_and_artifact_paths_are_deterministic() {
     let catalog = FixtureCatalog::load().expect("fixture catalog");
-    let metadata = RunMetadata::from_catalog(&catalog);
+    let metadata = RunMetadata::from_catalog(&catalog).expect("required provenance");
     assert_eq!(metadata.fory_version, "1.7.8");
     assert_eq!(metadata.fixture_count, 6);
     assert_eq!(metadata.resource_budget, ResourceBudget::default());

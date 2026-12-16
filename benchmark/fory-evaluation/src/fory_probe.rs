@@ -9,6 +9,7 @@ use crate::{EvaluationError, EvaluationMode, FixtureCatalog};
 use fory::{Fory, ForyStruct, RcWeak};
 use std::cell::RefCell;
 use std::fmt::{Display, Formatter};
+use std::hint::black_box;
 use std::rc::Rc;
 use thiserror::Error;
 
@@ -756,12 +757,26 @@ fn decode_fixture_payload(
 ) -> Result<(), ProbeError> {
     let fory = probe.inner();
     match fixture_id {
-        "small_nested_dto" => fory.deserialize::<SmallNestedDto>(payload).map(|_| ()),
-        "collection_list" => fory.deserialize::<CollectionList>(payload).map(|_| ()),
-        "unicode_text_heavy" => fory.deserialize::<UnicodeTextHeavy>(payload).map(|_| ()),
-        "numeric_heavy" => fory.deserialize::<NumericHeavy>(payload).map(|_| ()),
-        "optional_null_like" => fory.deserialize::<OptionalNullLike>(payload).map(|_| ()),
-        "medium_cache_payload" => fory.deserialize::<MediumCachePayload>(payload).map(|_| ()),
+        "small_nested_dto" => fory.deserialize::<SmallNestedDto>(payload).map(|value| {
+            black_box(value);
+        }),
+        "collection_list" => fory.deserialize::<CollectionList>(payload).map(|value| {
+            black_box(value);
+        }),
+        "unicode_text_heavy" => fory.deserialize::<UnicodeTextHeavy>(payload).map(|value| {
+            black_box(value);
+        }),
+        "numeric_heavy" => fory.deserialize::<NumericHeavy>(payload).map(|value| {
+            black_box(value);
+        }),
+        "optional_null_like" => fory.deserialize::<OptionalNullLike>(payload).map(|value| {
+            black_box(value);
+        }),
+        "medium_cache_payload" => fory
+            .deserialize::<MediumCachePayload>(payload)
+            .map(|value| {
+                black_box(value);
+            }),
         _ => return Err(ProbeError::Deserialization),
     }
     .map_err(|_| ProbeError::Deserialization)

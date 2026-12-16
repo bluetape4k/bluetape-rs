@@ -108,4 +108,7 @@ pub enum EvaluationError {
     /// 고정 resource budget의 어느 한계를 넘었습니다.
     #[error("evaluation resource budget was exceeded")]
     BudgetExceeded(#[source] BudgetViolation),
+    /// 필수 실행 provenance를 수집하지 못했습니다.
+    #[error("required evaluation provenance is unavailable")]
+    ProvenanceUnavailable,
 }
