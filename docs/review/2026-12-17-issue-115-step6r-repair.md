@@ -7,7 +7,9 @@
 - worktree: `.worktrees/feat-issue-115-fory-evaluation`
 - 범위: `benchmark/fory-evaluation`의 Fory 1.7.8 typed probe, 측정 loop,
   artifact writer, provenance와 테스트
-- workflow receipt: run `20261216T152137Z-162be430`, r5 lane sequence 35–42
+- workflow receipt: 원본 blocked run `20261216T152137Z-162be430`은 보존하고,
+  완료된 recovery run `20261216T173539Z-cdeba984`의 sequence 1–25를 기준으로
+  재고정했다.
 - 목적: 승인된 Issue #115 계획의 구현이 setup/steady-state 계측, fail-closed
   capability, provenance와 재현 가능한 summary 계약을 실제로 지키는지 판정
 - 사람 리뷰: `N/A (single-developer lane)`; native `code-reviewer`와 `verifier`
@@ -65,17 +67,19 @@
   `fory`/`fory-evaluation` production edge 없음 — PASS
 - release CLI smoke: native/xlang `BLOCKED_DECODE_BUDGET_UNENFORCED`, IDL
   `DEFERRED_NOT_PROBED`, CSV 25행, JSON parse 성공, provenance와 `p95_ns` 존재 — PASS
-- receipt r5 lane evidence: code-review `P0=0/P1=0`, verifier `P0=0/P1=0`
+- receipt recovery lane evidence: code-review `P0=0/P1=0`, verifier
+  `P0=0/P1=0`, main integration과 seven required checks 및 component evidence
+  완료; 원본 blocked receipt의 직접 취소 lane 기록도 보존했다.
 
 ## Writer DoD
 
 | 항목 | 결과 | 근거 |
 |---|---|---|
-| SPW-01 audience·evidence lock | PASS | Issue #115, exact base/head, receipt run과 두 native lane을 고정했다. |
+| SPW-01 audience·evidence lock | PASS | Issue #115, exact base/head, 완료된 recovery receipt와 두 native lane을 고정하고 원본 blocked receipt를 연결했다. |
 | SPW-02 review artifact contract | PASS | DoD, six-lens 표, 수리 수렴, 잔여 위험과 verdict를 분리했다. |
 | SPW-03 Korean technical register | PASS | 독자-facing 설명은 한국어로 쓰고 command/API/status 토큰은 보존했다. |
 | SPW-04 source/claim traceability | PASS | 각 결론을 lane evidence와 fresh verification command에 연결했다. |
-| SPW-05 read-back | PASS | 문서 변경 후 `git diff --check`와 Korean terminology audit을 실행한다. |
+| SPW-05 read-back | PASS | 문서 변경 후 `git diff --check`와 Korean terminology audit을 실행했고 통과했다. |
 
 ## Verdict
 

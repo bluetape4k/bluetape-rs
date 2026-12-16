@@ -48,7 +48,8 @@ native lane과 release smoke를 다시 실행했다.
 
 - 구현 exact head: `001cc5579bc43bade532c62085d727c0d890e212`
 - 기준 base: `c6347ccbfd34556aea8ad71225c635484dbbfd6c`
-- receipt: `20261216T152137Z-162be430`, r5 lane sequence 35–42
+- receipt: 원본 blocked run `20261216T152137Z-162be430`은 보존하고,
+  완료된 recovery run `20261216T173539Z-cdeba984`, sequence 1–25를 사용했다.
 - `cargo test --workspace --locked`, release focused test, workspace clippy와
   Rustdoc warnings-denied, fmt, metadata, fixture ledger checksum, production tree,
   release CLI artifact validation
@@ -62,4 +63,4 @@ native lane과 release smoke를 다시 실행했다.
 | SPW-02 lesson contract | PASS | 맥락, 결정·결과, 예상 밖 문제, 재발 방지와 검증을 분리했다. |
 | SPW-03 Korean technical register | PASS | 설명은 한국어로 쓰고 API, command, status, version은 원문을 보존했다. |
 | SPW-04 traceability | PASS | 각 교훈을 exact head, receipt와 검증 명령에 연결했다. |
-| SPW-05 read-back | PASS | 최종 문서 read-back, `git diff --check`, terminology audit을 실행한다. |
+| SPW-05 read-back | PASS | 최종 문서 read-back, `git diff --check`, terminology audit을 실행했고 통과했다. |
