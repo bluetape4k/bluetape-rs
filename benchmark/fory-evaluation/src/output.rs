@@ -1,8 +1,8 @@
-use crate::{EvaluationMode, MatrixRow, ProbeStatus, RunMetadata};
+use crate::{EvaluationMode, FixtureDirection, MatrixRow, ProbeStatus, RunMetadata};
+use std::collections::BTreeMap;
 
 /// 후속 Fory benchmark output이 공유할 CSV header입니다.
-pub const CSV_HEADER: &str =
-    "ecosystem,format,adapter,mode,fixture_id,fixture_kind,fixture_size,direction,encoded_bytes";
+pub const CSV_HEADER: &str = "ecosystem,format,adapter,mode,fixture_id,fixture_kind,fixture_size,direction,encoded_bytes,iterations,total_ns,ns_op,throughput_mib_s,setup_ns,allocation_note,timing_provenance";
 
 /// 아직 실행하지 않은 capability를 성공으로 오인하지 않는 artifact 상태입니다.
 pub const BLOCKED_ARTIFACT_STATUS: &str = "BLOCKED";
@@ -16,6 +16,8 @@ pub struct EvaluationSummary<'a> {
     pub xlang_status: ProbeStatus,
     /// Fory IDL probe 상태입니다.
     pub idl_status: ProbeStatus,
+    /// decoded/resource budget observability status입니다.
+    pub budget_status: ProbeStatus,
     /// warm-up 횟수입니다.
     pub warmup_iterations: u32,
     /// measured sample 수입니다.
@@ -26,10 +28,57 @@ pub struct EvaluationSummary<'a> {
     pub reason: &'a str,
 }
 
+/// fixture/direction별 measured sample의 provenance입니다.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MeasurementSample {
+    /// Fory mode입니다.
+    pub mode: EvaluationMode,
+    /// canonical fixture ID입니다.
+    pub fixture_id: String,
+    /// encode/decode 방향입니다.
+    pub direction: FixtureDirection,
+    /// measured payload bytes입니다.
+    pub encoded_bytes: u64,
+    /// steady-state loop 반복 횟수입니다.
+    pub iterations: u32,
+    /// sample index입니다.
+    pub sample_index: u32,
+    /// 반복 loop 전체 nanoseconds입니다.
+    pub total_ns: u128,
+    /// builder와 registration setup nanoseconds입니다.
+    pub setup_ns: u128,
+}
+
 /// typed row를 deterministic CSV 한 행으로 렌더링합니다.
 pub fn render_matrix_row(row: &MatrixRow) -> String {
+    let encoded_bytes = row
+        .encoded_bytes
+        .map_or_else(String::new, |bytes| bytes.to_string());
+    let total_ns = row
+        .total_ns
+        .map_or_else(String::new, |total_ns| total_ns.to_string());
+    let ns_op = row
+        .total_ns
+        .filter(|_| row.iterations > 0)
+        .map_or_else(String::new, |total_ns| {
+            format!("{:.1}", total_ns as f64 / f64::from(row.iterations))
+        });
+    let throughput = row
+        .total_ns
+        .zip(row.encoded_bytes)
+        .filter(|(total_ns, _)| row.iterations > 0 && *total_ns > 0)
+        .map_or_else(String::new, |(total_ns, encoded_bytes)| {
+            let ns_op = total_ns as f64 / f64::from(row.iterations);
+            format!(
+                "{:.2}",
+                encoded_bytes as f64 / ns_op * 1_000_000_000.0 / (1024.0 * 1024.0)
+            )
+        });
+    let setup_ns = row
+        .setup_ns
+        .map_or_else(String::new, |setup_ns| setup_ns.to_string());
     format!(
-        "{},{},{},{},{},{},{},{},{}",
+        "{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}",
         row.ecosystem,
         row.format,
         row.adapter,
@@ -38,8 +87,14 @@ pub fn render_matrix_row(row: &MatrixRow) -> String {
         row.fixture_kind,
         row.fixture_size,
         row.direction,
-        row.encoded_bytes
-            .map_or_else(|| "".to_owned(), |bytes| bytes.to_string())
+        encoded_bytes,
+        row.iterations,
+        total_ns,
+        ns_op,
+        throughput,
+        setup_ns,
+        row.allocation_note,
+        row.timing_provenance,
     )
 }
 
@@ -57,7 +112,7 @@ pub fn render_matrix_csv(rows: &[MatrixRow]) -> String {
 /// native/xlang 측정과 IDL deferred 판정을 함께 기록하는 report입니다.
 pub fn render_evaluation_report(metadata: &RunMetadata, summary: &EvaluationSummary<'_>) -> String {
     format!(
-        "# Fory evaluation\n\nstatus: BLOCKED\nreason: {reason}\nbenchmark_version: {}\nfory_version: {}\nfixture_manifest_version: {}\ncanonical_source_digest: {}\nfixture_manifest_digest: {}\nnative_rust_status: {native_status}\nxlang_object_status: {xlang_status}\nfory_idl_status: {idl_status}\nwarmup_iterations: {warmup_iterations}\nmeasured_samples: {measured_samples}\ngeneration_ns: {generation_ns}\n",
+        "# Fory evaluation\n\nstatus: BLOCKED\nreason: {reason}\nbenchmark_version: {}\nfory_version: {}\nfixture_manifest_version: {}\ncanonical_source_digest: {}\nfixture_manifest_digest: {}\nnative_rust_status: {native_status}\nxlang_object_status: {xlang_status}\nfory_idl_status: {idl_status}\nbudget_status: {budget_status}\nmeasurement_schema: ecosystem,format,adapter,mode,fixture_id,fixture_kind,fixture_size,direction,encoded_bytes,iterations,total_ns,ns_op,throughput_mib_s,setup_ns,allocation_note,timing_provenance\nwarmup_iterations: {warmup_iterations}\nmeasured_samples: {measured_samples}\ngeneration_ns: {generation_ns}\n",
         metadata.benchmark_version,
         metadata.fory_version,
         metadata.fixture_manifest_version,
@@ -67,6 +122,7 @@ pub fn render_evaluation_report(metadata: &RunMetadata, summary: &EvaluationSumm
         native_status = summary.native_status,
         xlang_status = summary.xlang_status,
         idl_status = summary.idl_status,
+        budget_status = summary.budget_status,
         warmup_iterations = summary.warmup_iterations,
         measured_samples = summary.measured_samples,
         generation_ns = summary.generation_ns,
@@ -76,33 +132,83 @@ pub fn render_evaluation_report(metadata: &RunMetadata, summary: &EvaluationSumm
 /// mode별 measured sample과 provenance를 raw artifact로 기록합니다.
 pub fn render_evaluation_raw(
     metadata: &RunMetadata,
-    samples: &[(EvaluationMode, u128)],
+    samples: &[MeasurementSample],
     reason: &str,
 ) -> String {
     let mut output = format!(
-        "status=BLOCKED\nreason={reason}\nsource_digest={}\nmanifest_digest={}\nmode,elapsed_ns\n",
+        "status=BLOCKED\nreason={reason}\nsource_digest={}\nmanifest_digest={}\nmode,fixture_id,direction,sample_index,encoded_bytes,iterations,total_ns,ns_op,throughput_mib_s,setup_ns\n",
         metadata.canonical_source_digest, metadata.fixture_manifest_digest,
     );
-    for (mode, elapsed_ns) in samples {
-        output.push_str(&format!("{mode},{elapsed_ns}\n"));
+    for sample in samples {
+        output.push_str(&format_sample(sample));
+    }
+    output.push_str("\n# Summary statistics\nmode,fixture_id,direction,count,min_ns,median_ns,p95_ns,max_ns,setup_ns\n");
+    let mut groups =
+        BTreeMap::<(EvaluationMode, String, FixtureDirection), Vec<&MeasurementSample>>::new();
+    for sample in samples {
+        groups
+            .entry((sample.mode, sample.fixture_id.clone(), sample.direction))
+            .or_default()
+            .push(sample);
+    }
+    for ((mode, fixture_id, direction), mut group) in groups {
+        group.sort_by_key(|sample| sample.total_ns);
+        let values = group
+            .iter()
+            .map(|sample| sample.total_ns)
+            .collect::<Vec<_>>();
+        let median = values[values.len() / 2];
+        let p95 = values[((values.len() - 1) * 95) / 100];
+        let setup_ns = group[0].setup_ns;
+        output.push_str(&format!(
+            "{mode},{fixture_id},{direction},{},{},{},{},{},{}\n",
+            values.len(),
+            values[0],
+            median,
+            p95,
+            values[values.len() - 1],
+            setup_ns,
+        ));
     }
     output
+}
+
+fn format_sample(sample: &MeasurementSample) -> String {
+    let ns_op = sample.total_ns as f64 / f64::from(sample.iterations);
+    let throughput = sample.encoded_bytes as f64 / ns_op * 1_000_000_000.0 / (1024.0 * 1024.0);
+    format!(
+        "{},{},{},{},{},{},{},{:.1},{:.2},{}\n",
+        sample.mode,
+        sample.fixture_id,
+        sample.direction,
+        sample.sample_index,
+        sample.encoded_bytes,
+        sample.iterations,
+        sample.total_ns,
+        ns_op,
+        throughput,
+        sample.setup_ns,
+    )
 }
 
 /// 실행 결과 manifest를 JSON으로 기록합니다.
 pub fn render_evaluation_manifest(
     metadata: &RunMetadata,
-    native_status: ProbeStatus,
-    xlang_status: ProbeStatus,
-    idl_status: ProbeStatus,
-    reason: &str,
+    summary: &EvaluationSummary<'_>,
 ) -> String {
     format!(
-        "{{\n  \"status\": \"BLOCKED\",\n  \"reason\": \"{reason}\",\n  \"benchmark_version\": \"{}\",\n  \"fory_version\": \"{}\",\n  \"native_rust_status\": \"{native_status}\",\n  \"xlang_object_status\": \"{xlang_status}\",\n  \"fory_idl_status\": \"{idl_status}\",\n  \"canonical_source_digest\": \"{}\",\n  \"fixture_manifest_digest\": \"{}\"\n}}\n",
+        "{{\n  \"status\": \"BLOCKED\",\n  \"reason\": \"{reason}\",\n  \"benchmark_version\": \"{}\",\n  \"fory_version\": \"{}\",\n  \"native_rust_status\": \"{native_status}\",\n  \"xlang_object_status\": \"{xlang_status}\",\n  \"fory_idl_status\": \"{idl_status}\",\n  \"budget_status\": \"{budget_status}\",\n  \"measurement_schema\": \"fory-matrix-v2\",\n  \"warmup_iterations\": {},\n  \"measured_samples\": {},\n  \"canonical_source_digest\": \"{}\",\n  \"fixture_manifest_digest\": \"{}\"\n}}\n",
         metadata.benchmark_version,
         metadata.fory_version,
+        summary.warmup_iterations,
+        summary.measured_samples,
         metadata.canonical_source_digest,
         metadata.fixture_manifest_digest,
+        reason = summary.reason,
+        native_status = summary.native_status,
+        xlang_status = summary.xlang_status,
+        idl_status = summary.idl_status,
+        budget_status = summary.budget_status,
     )
 }
 

@@ -37,8 +37,8 @@ pub use modes::{
     validate_registrations,
 };
 pub use output::{
-    BLOCKED_ARTIFACT_STATUS, CSV_HEADER, EvaluationSummary, render_blocked_csv, render_blocked_raw,
-    render_blocked_report, render_evaluation_manifest, render_evaluation_raw,
+    BLOCKED_ARTIFACT_STATUS, CSV_HEADER, EvaluationSummary, MeasurementSample, render_blocked_csv,
+    render_blocked_raw, render_blocked_report, render_evaluation_manifest, render_evaluation_raw,
     render_evaluation_report, render_matrix_csv, render_matrix_row,
 };
 pub use provenance::{ArtifactPaths, RunMetadata};

@@ -1,5 +1,6 @@
 use fory_evaluation::{
-    EvaluationMode, FixtureCatalog, FixtureDirection, MatrixRow, render_matrix_row,
+    CSV_HEADER, EvaluationMode, FixtureCatalog, FixtureDirection, MatrixRow, render_matrix_csv,
+    render_matrix_row,
 };
 
 #[test]
@@ -18,4 +19,7 @@ fn matrix_has_three_modes_and_two_directions_for_each_fixture() {
     assert_eq!(rows[0].direction, FixtureDirection::Encode);
     assert_eq!(rows[1].direction, FixtureDirection::Decode);
     assert!(render_matrix_row(&rows[0]).starts_with("bluetape-rs,fory,native_rust"));
+    assert!(CSV_HEADER.contains("iterations,total_ns,ns_op,throughput_mib_s,setup_ns"));
+    let csv = render_matrix_csv(&rows);
+    assert_eq!(csv.lines().count(), 37);
 }

@@ -28,6 +28,27 @@ fn typed_native_and_xlang_roundtrips_pass() {
 }
 
 #[test]
+fn per_fixture_probe_exposes_only_typed_payload_boundaries() {
+    let probe = native_fory().expect("native probe should compile");
+    for fixture_id in [
+        "small_nested_dto",
+        "collection_list",
+        "unicode_text_heavy",
+        "numeric_heavy",
+        "optional_null_like",
+        "medium_cache_payload",
+    ] {
+        let payload = probe
+            .encode_fixture(fixture_id)
+            .expect("fixture encode should pass");
+        assert!(!payload.is_empty());
+        probe
+            .decode_fixture(fixture_id, &payload)
+            .expect("fixture decode should preserve typed value");
+    }
+}
+
+#[test]
 fn registration_freezes_after_first_root_operation() {
     assert_eq!(
         registration_freeze_probe(),

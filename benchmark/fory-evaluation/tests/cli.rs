@@ -38,11 +38,10 @@ fn run_command_writes_explicit_blocked_artifacts() {
             .unwrap()
             .contains("\"status\": \"BLOCKED\"")
     );
-    assert!(
-        fs::read_to_string(&report)
-            .unwrap()
-            .contains("native_rust_status: PASS")
-    );
+    let report_contents = fs::read_to_string(&report).unwrap();
+    assert!(report_contents.contains("native_rust_status: BLOCKED_DECODE_BUDGET_UNENFORCED"));
+    assert!(report_contents.contains("budget_status: BLOCKED_DECODE_BUDGET_UNENFORCED"));
+    assert!(report_contents.contains("total_ns,ns_op,throughput_mib_s,setup_ns"));
     assert!(
         fs::read_to_string(&manifest)
             .unwrap()

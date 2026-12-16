@@ -84,6 +84,38 @@ pub struct BudgetObservation {
 }
 
 impl ResourceBudget {
+    /// 실제 runner에서 관측 가능한 차원만 검증합니다.
+    ///
+    /// Fory 1.7.8은 decoded allocation, graph depth/reference count, child
+    /// memory와 temp storage를 public API로 노출하지 않습니다. 이 메서드는
+    /// 그 값을 `0`으로 위장하지 않고, ingress/output/time/parallelism처럼
+    /// 실제로 측정한 값만 cap에 연결합니다. 미관측 차원은 호출자가 별도의
+    /// `BLOCKED_DECODE_BUDGET_UNENFORCED` 상태로 보존해야 합니다.
+    pub fn validate_observed(&self, observation: BudgetObservation) -> Result<(), EvaluationError> {
+        if observation.input_bytes > self.max_input_bytes {
+            return Err(EvaluationError::BudgetExceeded(BudgetViolation::InputBytes));
+        }
+        if observation.runner_output_bytes > self.max_runner_output_bytes {
+            return Err(EvaluationError::BudgetExceeded(
+                BudgetViolation::RunnerOutput,
+            ));
+        }
+        if observation.wall_time > self.max_runner_wall_time {
+            return Err(EvaluationError::BudgetExceeded(BudgetViolation::WallTime));
+        }
+        if observation.generation_wall_time > self.max_generation_wall_time {
+            return Err(EvaluationError::BudgetExceeded(
+                BudgetViolation::GenerationWallTime,
+            ));
+        }
+        if observation.runner_parallelism > self.runner_parallelism {
+            return Err(EvaluationError::BudgetExceeded(
+                BudgetViolation::Parallelism,
+            ));
+        }
+        Ok(())
+    }
+
     /// 승인된 precedence 순서로 관측치를 검증합니다.
     pub fn validate(&self, observation: BudgetObservation) -> Result<(), EvaluationError> {
         if observation.input_bytes > self.max_input_bytes {

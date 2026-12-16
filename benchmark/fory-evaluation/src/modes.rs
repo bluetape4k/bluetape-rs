@@ -367,6 +367,16 @@ pub struct MatrixRow {
     pub direction: FixtureDirection,
     /// 측정된 payload bytes입니다.
     pub encoded_bytes: Option<u64>,
+    /// steady-state loop의 반복 횟수입니다.
+    pub iterations: u32,
+    /// 반복 loop 전체의 nanoseconds입니다.
+    pub total_ns: Option<u128>,
+    /// builder와 registration setup의 nanoseconds입니다.
+    pub setup_ns: Option<u128>,
+    /// allocator 계측 여부를 설명하는 provenance입니다.
+    pub allocation_note: String,
+    /// timing 측정 방법과 sample 정책입니다.
+    pub timing_provenance: String,
 }
 
 impl MatrixRow {
@@ -382,6 +392,11 @@ impl MatrixRow {
             fixture_size: fixture.size.clone(),
             direction,
             encoded_bytes: None,
+            iterations: fixture.iterations,
+            total_ns: None,
+            setup_ns: None,
+            allocation_note: "allocations-not-instrumented".to_owned(),
+            timing_provenance: "rust-instant-loop".to_owned(),
         }
     }
 }
