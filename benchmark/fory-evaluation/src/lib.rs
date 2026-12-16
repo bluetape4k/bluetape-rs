@@ -18,21 +18,29 @@ mod runner;
 use fory as _;
 
 pub use error::{BudgetViolation, EvaluationError};
-pub use fixtures::{FixtureCatalog, FixtureSpec, fnv1a64};
+pub use fixtures::{
+    FixtureCatalog, FixtureSpec, MAX_CANONICAL_SOURCE_BYTES, MAX_FIXTURE_MANIFEST_BYTES,
+    TRUSTED_CANONICAL_SOURCE_DIGEST, TRUSTED_FIXTURE_MANIFEST_DIGEST, fnv1a64,
+};
 pub use fory_probe::{
     BLOCKED_DECODE_BUDGET_UNENFORCED, CacheRecord, CircularNode, CollectionItem, CollectionList,
-    MediumCachePayload, NestedChild, NumericHeavy, OptionalNullLike, OptionalValue, ProbeError,
-    ProbeStatus, SmallNestedDto, UnicodeTextHeavy, XLANG_ROOT_LOGICAL_NAMES,
-    XLANG_SUPPORT_LOGICAL_NAMES, canonical_values, circular_reference_probe, decode_budget_status,
-    native_fory, native_roundtrip, probe_status, registration_freeze_probe,
-    validate_canonical_shape, xlang_fory, xlang_roundtrip,
+    FORY_IDL_DEFERRED_REASON, ForyProbe, MediumCachePayload, NestedChild, NumericHeavy,
+    OptionalNullLike, OptionalValue, ProbeError, ProbeStatus, SmallNestedDto, UnicodeTextHeavy,
+    XLANG_ROOT_LOGICAL_NAMES, XLANG_SUPPORT_LOGICAL_NAMES, canonical_values,
+    circular_reference_probe, decode_budget_status, encoded_payload_sizes, native_fory,
+    native_roundtrip, probe_status, registration_freeze_probe, validate_canonical_shape,
+    xlang_fory, xlang_roundtrip,
 };
 pub use modes::{
     EvaluationMode, FixtureDirection, MatrixRow, ModeContract, Registration, RegistrationKind,
     RegistryEntry, RegistryManifest, validate_logical_name, validate_namespace,
     validate_registrations,
 };
-pub use output::{CSV_HEADER, render_matrix_row};
+pub use output::{
+    BLOCKED_ARTIFACT_STATUS, CSV_HEADER, EvaluationSummary, render_blocked_csv, render_blocked_raw,
+    render_blocked_report, render_evaluation_manifest, render_evaluation_raw,
+    render_evaluation_report, render_matrix_csv, render_matrix_row,
+};
 pub use provenance::{ArtifactPaths, RunMetadata};
 pub use runner::{BudgetObservation, ResourceBudget};
 

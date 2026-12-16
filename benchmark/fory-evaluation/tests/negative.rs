@@ -23,9 +23,12 @@ fn exact_budget_boundaries_pass() {
             references: budget.max_references,
             records: budget.max_records,
             process_count: budget.max_runner_processes,
+            runner_memory_bytes: budget.max_runner_memory_bytes,
             runner_output_bytes: budget.max_runner_output_bytes,
             temp_bytes: budget.max_temp_bytes,
             wall_time: budget.max_runner_wall_time,
+            generation_wall_time: budget.max_generation_wall_time,
+            runner_parallelism: budget.runner_parallelism,
         })
         .expect("exact boundaries are allowed");
 }
@@ -91,6 +94,13 @@ fn plus_one_budget_boundaries_follow_precedence() {
     );
     assert_violation(
         BudgetObservation {
+            runner_memory_bytes: budget.max_runner_memory_bytes + 1,
+            ..BudgetObservation::default()
+        },
+        BudgetViolation::RunnerMemory,
+    );
+    assert_violation(
+        BudgetObservation {
             runner_output_bytes: budget.max_runner_output_bytes + 1,
             temp_bytes: budget.max_temp_bytes + 1,
             ..BudgetObservation::default()
@@ -111,5 +121,19 @@ fn plus_one_budget_boundaries_follow_precedence() {
             ..BudgetObservation::default()
         },
         BudgetViolation::WallTime,
+    );
+    assert_violation(
+        BudgetObservation {
+            generation_wall_time: budget.max_generation_wall_time + Duration::from_nanos(1),
+            ..BudgetObservation::default()
+        },
+        BudgetViolation::GenerationWallTime,
+    );
+    assert_violation(
+        BudgetObservation {
+            runner_parallelism: budget.runner_parallelism + 1,
+            ..BudgetObservation::default()
+        },
+        BudgetViolation::Parallelism,
     );
 }

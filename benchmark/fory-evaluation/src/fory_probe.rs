@@ -38,6 +38,8 @@ pub enum ProbeStatus {
     Failed,
     /// API가 승인 설계의 capability를 제공하지 않습니다.
     BlockedApiUnsupported,
+    /// 해당 capability는 별도 API/compiler probe가 끝날 때까지 평가하지 않습니다.
+    Deferred,
     /// decode 전에 전체 decoded-byte/reference budget을 입증할 수 없습니다.
     BlockedDecodeBudgetUnenforced,
 }
@@ -48,6 +50,7 @@ impl Display for ProbeStatus {
             Self::Pass => "PASS",
             Self::Failed => "FAILED",
             Self::BlockedApiUnsupported => "BLOCKED_API_UNSUPPORTED",
+            Self::Deferred => "DEFERRED_NOT_PROBED",
             Self::BlockedDecodeBudgetUnenforced => "BLOCKED_DECODE_BUDGET_UNENFORCED",
         })
     }
@@ -55,6 +58,55 @@ impl Display for ProbeStatus {
 
 /// 승인된 decode budget 판정 문자열입니다.
 pub const BLOCKED_DECODE_BUDGET_UNENFORCED: &str = "BLOCKED_DECODE_BUDGET_UNENFORCED";
+/// Fory 1.7.8 IDL compiler surface는 별도 source/API probe로 평가할 대상입니다.
+pub const FORY_IDL_DEFERRED_REASON: &str =
+    "Fory 1.7.8 IDL compiler API requires a dedicated source-backed probe";
+
+/// 내부 Fory 객체를 외부에 노출하지 않는 평가 probe입니다.
+pub struct ForyProbe {
+    fory: Fory,
+    mode: EvaluationMode,
+}
+
+impl ForyProbe {
+    /// probe가 사용하는 평가 mode입니다.
+    pub const fn mode(&self) -> EvaluationMode {
+        self.mode
+    }
+
+    /// xlang 호환 mode인지 반환합니다.
+    pub const fn is_xlang(&self) -> bool {
+        matches!(self.mode, EvaluationMode::XlangObject)
+    }
+
+    /// schema compatibility flag입니다.
+    pub const fn is_compatible(&self) -> bool {
+        matches!(self.mode, EvaluationMode::XlangObject)
+    }
+
+    /// reference tracking 사용 여부입니다.
+    pub const fn tracks_references(&self) -> bool {
+        matches!(self.mode, EvaluationMode::NativeRust)
+    }
+
+    /// canonical fixture의 encode payload 크기를 반환합니다.
+    pub fn encoded_payload_sizes(&self) -> Result<[u64; 6], ProbeError> {
+        encoded_sizes(self)
+    }
+
+    /// canonical six fixture의 typed encode/decode roundtrip을 수행합니다.
+    pub fn roundtrip(&self) -> Result<(), ProbeError> {
+        typed_roundtrip(self)
+    }
+
+    fn inner(&self) -> &Fory {
+        &self.fory
+    }
+
+    fn inner_mut(&mut self) -> &mut Fory {
+        &mut self.fory
+    }
+}
 
 /// Fory native/xlang probe용 `small_nested_dto` child입니다.
 #[derive(Debug, Clone, PartialEq, ForyStruct)]
@@ -314,25 +366,31 @@ fn register_xlang_medium_cache_payload(fory: &mut Fory, name: &str) -> Result<()
 }
 
 /// Native Rust cache 후보의 Fory instance를 생성합니다.
-pub fn native_fory() -> Result<Fory, ProbeError> {
+pub fn native_fory() -> Result<ForyProbe, ProbeError> {
     let mut fory = Fory::builder()
         .xlang(false)
         .compatible(false)
         .track_ref(true)
         .build();
     register_native_types(&mut fory)?;
-    Ok(fory)
+    Ok(ForyProbe {
+        fory,
+        mode: EvaluationMode::NativeRust,
+    })
 }
 
 /// Xlang object 후보의 Fory instance를 생성합니다.
-pub fn xlang_fory() -> Result<Fory, ProbeError> {
+pub fn xlang_fory() -> Result<ForyProbe, ProbeError> {
     let mut fory = Fory::builder()
         .xlang(true)
         .compatible(true)
         .track_ref(false)
         .build();
     register_xlang_types(&mut fory)?;
-    Ok(fory)
+    Ok(ForyProbe {
+        fory,
+        mode: EvaluationMode::XlangObject,
+    })
 }
 
 /// canonical fixture six 행을 실제 typed Fory 값으로 만듭니다.
@@ -411,6 +469,106 @@ pub fn canonical_values() -> (
     )
 }
 
+fn canonical_payloads(
+    values: &(
+        SmallNestedDto,
+        CollectionList,
+        UnicodeTextHeavy,
+        NumericHeavy,
+        OptionalNullLike,
+        MediumCachePayload,
+    ),
+) -> [String; 6] {
+    let (small, collection, unicode, numeric, optional, cache) = values;
+    let collection_items = collection
+        .items
+        .iter()
+        .map(|item| format!("{}:{}", item.id, item.value))
+        .collect::<Vec<_>>()
+        .join("|");
+    let signed = numeric
+        .signed
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join("|");
+    let unsigned = numeric
+        .unsigned
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join("|");
+    let ratios = numeric
+        .ratios
+        .iter()
+        .map(|ratio| {
+            if ratio.fract() == 0.0 {
+                format!("{ratio:.1}")
+            } else {
+                ratio.to_string()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("|");
+    let mixed = optional
+        .mixed
+        .iter()
+        .map(|item| item.value.as_deref().unwrap_or("null"))
+        .collect::<Vec<_>>()
+        .join("|");
+    let tags = cache.tags.join("|");
+    [
+        format!(
+            "id={};name={};child.enabled={};child.tags={}",
+            small.id,
+            small.name,
+            small.child.enabled,
+            small.child.tags.join("|")
+        ),
+        format!("items={collection_items}"),
+        format!(
+            "title={};paragraph={};paragraph_count={}",
+            unicode.title,
+            unicode
+                .paragraphs
+                .first()
+                .map(String::as_str)
+                .unwrap_or_default(),
+            unicode.paragraphs.len()
+        ),
+        format!("signed={signed};unsigned={unsigned};ratios={ratios}"),
+        format!(
+            "present={};absent={};mixed={mixed};nested.enabled={};nested.tags={}",
+            optional.present.as_deref().unwrap_or("null"),
+            optional
+                .absent
+                .map_or_else(|| "null".to_owned(), |value| value.to_string()),
+            optional
+                .nested
+                .as_ref()
+                .map(|nested| nested.enabled)
+                .unwrap_or(false),
+            optional
+                .nested
+                .as_ref()
+                .map(|nested| nested.tags.join("|"))
+                .unwrap_or_default()
+        ),
+        format!(
+            "namespace={};cache_key={};tags={};record_count={};record_key_template=field-{{index:03}};record_value_template=value-{{index:03}}-deterministic-payload;record_version={}",
+            cache.namespace,
+            cache.cache_key,
+            tags,
+            cache.records.len(),
+            cache
+                .records
+                .first()
+                .map(|record| record.version)
+                .unwrap_or_default()
+        ),
+    ]
+}
+
 /// 모든 canonical fixture 값이 source catalog의 six ID와 대응하는지 확인합니다.
 pub fn validate_canonical_shape(catalog: &FixtureCatalog) -> Result<(), EvaluationError> {
     let expected = [
@@ -427,6 +585,31 @@ pub fn validate_canonical_shape(catalog: &FixtureCatalog) -> Result<(), Evaluati
         .map(|fixture| fixture.id.as_str())
         .eq(expected)
     {
+        let values = canonical_values();
+        let (_, collection, unicode, _, optional, cache) = &values;
+        if collection
+            .items
+            .iter()
+            .enumerate()
+            .any(|(index, item)| item.id as usize != index || item.value != format!("item-{index:02}"))
+            || unicode.paragraphs.iter().any(|paragraph| {
+                paragraph != "캐시 데이터와 Unicode boundary를 함께 검증합니다: 日本語、中文、emoji 🚀🦀, café."
+            })
+            || cache.records.iter().enumerate().any(|(index, record)| {
+                record.key != format!("field-{index:03}")
+                    || record.value != format!("value-{index:03}-deterministic-payload")
+                    || record.version != 1
+            })
+            || optional.mixed.len() != 4
+        {
+            return Err(EvaluationError::InvalidFixtureField);
+        }
+        let payloads = canonical_payloads(&values);
+        for (fixture, expected_payload) in catalog.fixtures().iter().zip(payloads) {
+            if fixture.canonical_payload != expected_payload {
+                return Err(EvaluationError::InvalidFixtureField);
+            }
+        }
         Ok(())
     } else {
         Err(EvaluationError::UnknownFixture)
@@ -435,68 +618,18 @@ pub fn validate_canonical_shape(catalog: &FixtureCatalog) -> Result<(), Evaluati
 
 /// Native mode에서 six typed fixture를 encode/decode합니다.
 pub fn native_roundtrip() -> Result<(), ProbeError> {
-    let fory = native_fory()?;
-    let (small, collection, unicode, numeric, optional, cache) = canonical_values();
-    let small_bytes = fory
-        .serialize(&small)
-        .map_err(|_| ProbeError::Serialization)?;
-    let decoded: SmallNestedDto = fory
-        .deserialize(&small_bytes)
-        .map_err(|_| ProbeError::Deserialization)?;
-    if decoded != small {
-        return Err(ProbeError::Deserialization);
-    }
-    let collection_bytes = fory
-        .serialize(&collection)
-        .map_err(|_| ProbeError::Serialization)?;
-    let decoded: CollectionList = fory
-        .deserialize(&collection_bytes)
-        .map_err(|_| ProbeError::Deserialization)?;
-    if decoded != collection {
-        return Err(ProbeError::Deserialization);
-    }
-    let unicode_bytes = fory
-        .serialize(&unicode)
-        .map_err(|_| ProbeError::Serialization)?;
-    let decoded: UnicodeTextHeavy = fory
-        .deserialize(&unicode_bytes)
-        .map_err(|_| ProbeError::Deserialization)?;
-    if decoded != unicode {
-        return Err(ProbeError::Deserialization);
-    }
-    let numeric_bytes = fory
-        .serialize(&numeric)
-        .map_err(|_| ProbeError::Serialization)?;
-    let decoded: NumericHeavy = fory
-        .deserialize(&numeric_bytes)
-        .map_err(|_| ProbeError::Deserialization)?;
-    if decoded != numeric {
-        return Err(ProbeError::Deserialization);
-    }
-    let optional_bytes = fory
-        .serialize(&optional)
-        .map_err(|_| ProbeError::Serialization)?;
-    let decoded: OptionalNullLike = fory
-        .deserialize(&optional_bytes)
-        .map_err(|_| ProbeError::Deserialization)?;
-    if decoded != optional {
-        return Err(ProbeError::Deserialization);
-    }
-    let cache_bytes = fory
-        .serialize(&cache)
-        .map_err(|_| ProbeError::Serialization)?;
-    let decoded: MediumCachePayload = fory
-        .deserialize(&cache_bytes)
-        .map_err(|_| ProbeError::Deserialization)?;
-    if decoded != cache {
-        return Err(ProbeError::Deserialization);
-    }
-    Ok(())
+    let probe = native_fory()?;
+    typed_roundtrip(&probe)
 }
 
 /// Xlang mode에서 six typed fixture를 encode/decode합니다.
 pub fn xlang_roundtrip() -> Result<(), ProbeError> {
-    let fory = xlang_fory()?;
+    let probe = xlang_fory()?;
+    typed_roundtrip(&probe)
+}
+
+fn typed_roundtrip(probe: &ForyProbe) -> Result<(), ProbeError> {
+    let fory = probe.inner();
     let (small, collection, unicode, numeric, optional, cache) = canonical_values();
     let small_bytes = fory
         .serialize(&small)
@@ -555,9 +688,48 @@ pub fn xlang_roundtrip() -> Result<(), ProbeError> {
     Ok(())
 }
 
+fn encoded_sizes(probe: &ForyProbe) -> Result<[u64; 6], ProbeError> {
+    let fory = probe.inner();
+    let (small, collection, unicode, numeric, optional, cache) = canonical_values();
+    Ok([
+        fory.serialize(&small)
+            .map_err(|_| ProbeError::Serialization)?
+            .len() as u64,
+        fory.serialize(&collection)
+            .map_err(|_| ProbeError::Serialization)?
+            .len() as u64,
+        fory.serialize(&unicode)
+            .map_err(|_| ProbeError::Serialization)?
+            .len() as u64,
+        fory.serialize(&numeric)
+            .map_err(|_| ProbeError::Serialization)?
+            .len() as u64,
+        fory.serialize(&optional)
+            .map_err(|_| ProbeError::Serialization)?
+            .len() as u64,
+        fory.serialize(&cache)
+            .map_err(|_| ProbeError::Serialization)?
+            .len() as u64,
+    ])
+}
+
+/// native 또는 xlang typed fixture의 encode payload 크기만 반환합니다.
+///
+/// 내부 `fory::Fory` 객체는 반환하지 않으므로 호출자가 registration이나
+/// decode 경계를 우회할 수 없습니다.
+pub fn encoded_payload_sizes(mode: EvaluationMode) -> Result<[u64; 6], ProbeError> {
+    let probe = match mode {
+        EvaluationMode::NativeRust => native_fory()?,
+        EvaluationMode::XlangObject => xlang_fory()?,
+        EvaluationMode::ForyIdl => return Err(ProbeError::Registration),
+    };
+    probe.encoded_payload_sizes()
+}
+
 /// 첫 root operation 뒤 registration freeze가 실제 API에서 enforced 되는지 확인합니다.
 pub fn registration_freeze_probe() -> Result<(), ProbeError> {
-    let mut fory = native_fory()?;
+    let mut probe = native_fory()?;
+    let fory = probe.inner_mut();
     let value = SmallNestedDto {
         id: 1,
         name: "freeze".to_owned(),
@@ -588,7 +760,8 @@ fn is_circular_api_unsupported(error: &fory::Error) -> bool {
 
 /// Native reference tracking의 shared/circular compile/API probe입니다.
 pub fn circular_reference_probe() -> Result<ProbeStatus, ProbeError> {
-    let mut fory = native_fory()?;
+    let mut probe = native_fory()?;
+    let fory = probe.inner_mut();
     match fory.register::<CircularNode>(0x1150_2001) {
         Ok(()) => {}
         Err(error) if is_circular_api_unsupported(&error) => {
@@ -651,6 +824,6 @@ pub fn probe_status(mode: EvaluationMode) -> ProbeStatus {
             Ok(()) => ProbeStatus::Pass,
             Err(_) => ProbeStatus::Failed,
         },
-        EvaluationMode::ForyIdl => ProbeStatus::BlockedApiUnsupported,
+        EvaluationMode::ForyIdl => ProbeStatus::Deferred,
     }
 }
