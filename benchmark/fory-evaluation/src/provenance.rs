@@ -1,5 +1,7 @@
 use crate::{EvaluationError, FixtureCatalog, ResourceBudget};
 use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 /// 한 evaluation 실행의 source와 budget provenance입니다.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -18,6 +20,20 @@ pub struct RunMetadata {
     pub fixture_manifest_digest: String,
     /// fixture cardinality입니다.
     pub fixture_count: usize,
+    /// 실행한 repository commit입니다.
+    pub repository_commit: String,
+    /// Rust compiler 상세 버전입니다.
+    pub rustc: String,
+    /// Cargo 버전입니다.
+    pub cargo: String,
+    /// 실행 platform과 architecture입니다.
+    pub platform: String,
+    /// 실행 CPU 식별자입니다.
+    pub cpu_model: String,
+    /// 실행 시각의 Unix seconds입니다.
+    pub timestamp_unix: u64,
+    /// 실제 실행 command입니다.
+    pub command: String,
     /// 적용한 고정 resource budget입니다.
     pub resource_budget: ResourceBudget,
 }
@@ -33,9 +49,40 @@ impl RunMetadata {
             canonical_source_digest: catalog.source_digest().to_owned(),
             fixture_manifest_digest: catalog.manifest_digest().to_owned(),
             fixture_count: catalog.fixtures().len(),
+            repository_commit: command_output("git", &["rev-parse", "HEAD"]),
+            rustc: command_output("rustc", &["-Vv"]),
+            cargo: command_output("cargo", &["-V"]),
+            platform: format!("{}/{}", std::env::consts::OS, std::env::consts::ARCH),
+            cpu_model: cpu_model(),
+            timestamp_unix: SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_or(0, |duration| duration.as_secs()),
+            command: std::env::args()
+                .map(|argument| argument.replace('\n', " "))
+                .collect::<Vec<_>>()
+                .join(" "),
             resource_budget: ResourceBudget::default(),
         }
     }
+}
+
+fn command_output(program: &str, arguments: &[&str]) -> String {
+    Command::new(program)
+        .args(arguments)
+        .output()
+        .ok()
+        .filter(|output| output.status.success())
+        .map(|output| {
+            String::from_utf8_lossy(&output.stdout)
+                .trim()
+                .replace('\n', " | ")
+        })
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| "unknown".to_owned())
+}
+
+fn cpu_model() -> String {
+    command_output("sysctl", &["-n", "machdep.cpu.brand_string"])
 }
 
 /// 결과 writer가 사용하는 generation-root 상대 artifact 경로입니다.

@@ -158,4 +158,19 @@ fn observed_runner_budget_checks_only_measured_dimensions() {
     budget
         .validate_observed(BudgetObservation::default())
         .expect("unobserved decoded dimensions must not be treated as non-zero");
+
+    let budget = ResourceBudget {
+        max_temp_bytes: 8,
+        ..ResourceBudget::default()
+    };
+    let error = budget
+        .validate_observed(BudgetObservation {
+            temp_bytes: 9,
+            ..BudgetObservation::default()
+        })
+        .expect_err("artifact staging bytes must remain capped");
+    assert_eq!(
+        error,
+        EvaluationError::BudgetExceeded(BudgetViolation::TempBytes)
+    );
 }

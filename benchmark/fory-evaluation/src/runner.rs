@@ -100,6 +100,9 @@ impl ResourceBudget {
                 BudgetViolation::RunnerOutput,
             ));
         }
+        if observation.temp_bytes > self.max_temp_bytes {
+            return Err(EvaluationError::BudgetExceeded(BudgetViolation::TempBytes));
+        }
         if observation.wall_time > self.max_runner_wall_time {
             return Err(EvaluationError::BudgetExceeded(BudgetViolation::WallTime));
         }

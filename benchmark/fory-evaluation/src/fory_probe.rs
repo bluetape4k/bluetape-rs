@@ -65,6 +65,32 @@ pub const FORY_IDL_DEFERRED_REASON: &str = "Fory 1.7.8 IDL compiler는 별도 Py
 pub struct ForyProbe {
     fory: Fory,
     mode: EvaluationMode,
+    fixtures: CanonicalFixtures,
+}
+
+/// timed loop에서 재생성하지 않는 canonical typed 값 집합입니다.
+#[derive(Debug)]
+struct CanonicalFixtures {
+    small: SmallNestedDto,
+    collection: CollectionList,
+    unicode: UnicodeTextHeavy,
+    numeric: NumericHeavy,
+    optional: OptionalNullLike,
+    cache: MediumCachePayload,
+}
+
+impl CanonicalFixtures {
+    fn new() -> Self {
+        let (small, collection, unicode, numeric, optional, cache) = canonical_values();
+        Self {
+            small,
+            collection,
+            unicode,
+            numeric,
+            optional,
+            cache,
+        }
+    }
 }
 
 impl ForyProbe {
@@ -106,6 +132,19 @@ impl ForyProbe {
     /// canonical fixture 하나의 payload를 typed value로 decode하고 equality를 확인합니다.
     pub fn decode_fixture(&self, fixture_id: &str, payload: &[u8]) -> Result<(), ProbeError> {
         decode_fixture(self, fixture_id, payload)
+    }
+
+    /// canonical equality 검증을 제외한 typed decode만 수행합니다.
+    ///
+    /// preflight에서는 [`Self::decode_fixture`]로 canonical equality를
+    /// 확인하고, 이 메서드는 그 검증 비용이 steady-state timing에 섞이지
+    /// 않도록 benchmark loop에서만 사용합니다.
+    pub fn decode_fixture_payload(
+        &self,
+        fixture_id: &str,
+        payload: &[u8],
+    ) -> Result<(), ProbeError> {
+        decode_fixture_payload(self, fixture_id, payload)
     }
 
     fn inner(&self) -> &Fory {
@@ -385,6 +424,7 @@ pub fn native_fory() -> Result<ForyProbe, ProbeError> {
     Ok(ForyProbe {
         fory,
         mode: EvaluationMode::NativeRust,
+        fixtures: CanonicalFixtures::new(),
     })
 }
 
@@ -399,6 +439,7 @@ pub fn xlang_fory() -> Result<ForyProbe, ProbeError> {
     Ok(ForyProbe {
         fory,
         mode: EvaluationMode::XlangObject,
+        fixtures: CanonicalFixtures::new(),
     })
 }
 
@@ -654,25 +695,24 @@ fn typed_roundtrip(probe: &ForyProbe) -> Result<(), ProbeError> {
 
 fn encode_fixture(probe: &ForyProbe, fixture_id: &str) -> Result<Vec<u8>, ProbeError> {
     let fory = probe.inner();
-    let values = canonical_values();
     match fixture_id {
         "small_nested_dto" => fory
-            .serialize(&values.0)
+            .serialize(&probe.fixtures.small)
             .map_err(|_| ProbeError::Serialization),
         "collection_list" => fory
-            .serialize(&values.1)
+            .serialize(&probe.fixtures.collection)
             .map_err(|_| ProbeError::Serialization),
         "unicode_text_heavy" => fory
-            .serialize(&values.2)
+            .serialize(&probe.fixtures.unicode)
             .map_err(|_| ProbeError::Serialization),
         "numeric_heavy" => fory
-            .serialize(&values.3)
+            .serialize(&probe.fixtures.numeric)
             .map_err(|_| ProbeError::Serialization),
         "optional_null_like" => fory
-            .serialize(&values.4)
+            .serialize(&probe.fixtures.optional)
             .map_err(|_| ProbeError::Serialization),
         "medium_cache_payload" => fory
-            .serialize(&values.5)
+            .serialize(&probe.fixtures.cache)
             .map_err(|_| ProbeError::Serialization),
         _ => Err(ProbeError::Serialization),
     }
@@ -680,26 +720,25 @@ fn encode_fixture(probe: &ForyProbe, fixture_id: &str) -> Result<Vec<u8>, ProbeE
 
 fn decode_fixture(probe: &ForyProbe, fixture_id: &str, payload: &[u8]) -> Result<(), ProbeError> {
     let fory = probe.inner();
-    let values = canonical_values();
     let matches = match fixture_id {
         "small_nested_dto" => fory
             .deserialize::<SmallNestedDto>(payload)
-            .map(|value| value == values.0),
+            .map(|value| value == probe.fixtures.small),
         "collection_list" => fory
             .deserialize::<CollectionList>(payload)
-            .map(|value| value == values.1),
+            .map(|value| value == probe.fixtures.collection),
         "unicode_text_heavy" => fory
             .deserialize::<UnicodeTextHeavy>(payload)
-            .map(|value| value == values.2),
+            .map(|value| value == probe.fixtures.unicode),
         "numeric_heavy" => fory
             .deserialize::<NumericHeavy>(payload)
-            .map(|value| value == values.3),
+            .map(|value| value == probe.fixtures.numeric),
         "optional_null_like" => fory
             .deserialize::<OptionalNullLike>(payload)
-            .map(|value| value == values.4),
+            .map(|value| value == probe.fixtures.optional),
         "medium_cache_payload" => fory
             .deserialize::<MediumCachePayload>(payload)
-            .map(|value| value == values.5),
+            .map(|value| value == probe.fixtures.cache),
         _ => return Err(ProbeError::Deserialization),
     }
     .map_err(|_| ProbeError::Deserialization)?;
@@ -708,6 +747,24 @@ fn decode_fixture(probe: &ForyProbe, fixture_id: &str, payload: &[u8]) -> Result
     } else {
         Err(ProbeError::Deserialization)
     }
+}
+
+fn decode_fixture_payload(
+    probe: &ForyProbe,
+    fixture_id: &str,
+    payload: &[u8],
+) -> Result<(), ProbeError> {
+    let fory = probe.inner();
+    match fixture_id {
+        "small_nested_dto" => fory.deserialize::<SmallNestedDto>(payload).map(|_| ()),
+        "collection_list" => fory.deserialize::<CollectionList>(payload).map(|_| ()),
+        "unicode_text_heavy" => fory.deserialize::<UnicodeTextHeavy>(payload).map(|_| ()),
+        "numeric_heavy" => fory.deserialize::<NumericHeavy>(payload).map(|_| ()),
+        "optional_null_like" => fory.deserialize::<OptionalNullLike>(payload).map(|_| ()),
+        "medium_cache_payload" => fory.deserialize::<MediumCachePayload>(payload).map(|_| ()),
+        _ => return Err(ProbeError::Deserialization),
+    }
+    .map_err(|_| ProbeError::Deserialization)
 }
 
 fn encoded_sizes(probe: &ForyProbe) -> Result<[u64; 6], ProbeError> {

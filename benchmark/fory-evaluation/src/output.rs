@@ -77,24 +77,66 @@ pub fn render_matrix_row(row: &MatrixRow) -> String {
     let setup_ns = row
         .setup_ns
         .map_or_else(String::new, |setup_ns| setup_ns.to_string());
+    let fields = [
+        row.ecosystem.as_str(),
+        row.format.as_str(),
+        row.adapter.as_str(),
+        &row.mode.to_string(),
+        row.fixture_id.as_str(),
+        row.fixture_kind.as_str(),
+        row.fixture_size.as_str(),
+        &row.direction.to_string(),
+        encoded_bytes.as_str(),
+        &row.iterations.to_string(),
+        total_ns.as_str(),
+        ns_op.as_str(),
+        throughput.as_str(),
+        setup_ns.as_str(),
+        row.allocation_note.as_str(),
+        row.timing_provenance.as_str(),
+    ];
+    fields
+        .iter()
+        .map(|field| csv_field(field))
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+fn csv_field(field: &str) -> String {
+    if field
+        .chars()
+        .any(|character| matches!(character, ',' | '"' | '\n' | '\r'))
+    {
+        format!("\"{}\"", field.replace('"', "\"\""))
+    } else {
+        field.to_owned()
+    }
+}
+
+fn json_string(value: &str) -> String {
+    value
+        .chars()
+        .flat_map(|character| match character {
+            '"' => ['\\', '"'].into_iter().collect::<Vec<_>>(),
+            '\\' => ['\\', '\\'].into_iter().collect::<Vec<_>>(),
+            '\n' => ['\\', 'n'].into_iter().collect::<Vec<_>>(),
+            '\r' => ['\\', 'r'].into_iter().collect::<Vec<_>>(),
+            '\t' => ['\\', 't'].into_iter().collect::<Vec<_>>(),
+            character => [character].into_iter().collect::<Vec<_>>(),
+        })
+        .collect()
+}
+
+fn render_provenance_lines(metadata: &RunMetadata) -> String {
     format!(
-        "{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}",
-        row.ecosystem,
-        row.format,
-        row.adapter,
-        row.mode,
-        row.fixture_id,
-        row.fixture_kind,
-        row.fixture_size,
-        row.direction,
-        encoded_bytes,
-        row.iterations,
-        total_ns,
-        ns_op,
-        throughput,
-        setup_ns,
-        row.allocation_note,
-        row.timing_provenance,
+        "repository_commit: {}\nrustc: {}\ncargo: {}\nplatform: {}\ncpu_model: {}\ntimestamp_unix: {}\ncommand: {}\n",
+        metadata.repository_commit.replace('\n', " | "),
+        metadata.rustc.replace('\n', " | "),
+        metadata.cargo.replace('\n', " | "),
+        metadata.platform.replace('\n', " | "),
+        metadata.cpu_model.replace('\n', " | "),
+        metadata.timestamp_unix,
+        metadata.command.replace('\n', " | "),
     )
 }
 
@@ -112,12 +154,13 @@ pub fn render_matrix_csv(rows: &[MatrixRow]) -> String {
 /// native/xlang 측정과 IDL deferred 판정을 함께 기록하는 report입니다.
 pub fn render_evaluation_report(metadata: &RunMetadata, summary: &EvaluationSummary<'_>) -> String {
     format!(
-        "# Fory evaluation\n\nstatus: BLOCKED\nreason: {reason}\nbenchmark_version: {}\nfory_version: {}\nfixture_manifest_version: {}\ncanonical_source_digest: {}\nfixture_manifest_digest: {}\nnative_rust_status: {native_status}\nxlang_object_status: {xlang_status}\nfory_idl_status: {idl_status}\nbudget_status: {budget_status}\nmeasurement_schema: ecosystem,format,adapter,mode,fixture_id,fixture_kind,fixture_size,direction,encoded_bytes,iterations,total_ns,ns_op,throughput_mib_s,setup_ns,allocation_note,timing_provenance\nwarmup_iterations: {warmup_iterations}\nmeasured_samples: {measured_samples}\ngeneration_ns: {generation_ns}\n",
+        "# Fory evaluation\n\nstatus: BLOCKED\nreason: {reason}\nbenchmark_version: {}\nfory_version: {}\nfixture_manifest_version: {}\ncanonical_source_digest: {}\nfixture_manifest_digest: {}\n{provenance}native_rust_status: {native_status}\nxlang_object_status: {xlang_status}\nfory_idl_status: {idl_status}\nbudget_status: {budget_status}\nmeasurement_schema: ecosystem,format,adapter,mode,fixture_id,fixture_kind,fixture_size,direction,encoded_bytes,iterations,total_ns,ns_op,throughput_mib_s,setup_ns,allocation_note,timing_provenance\nwarmup_iterations: {warmup_iterations}\nmeasured_samples: {measured_samples}\ngeneration_ns: {generation_ns}\n",
         metadata.benchmark_version,
         metadata.fory_version,
         metadata.fixture_manifest_version,
         metadata.canonical_source_digest,
         metadata.fixture_manifest_digest,
+        provenance = render_provenance_lines(metadata),
         reason = summary.reason,
         native_status = summary.native_status,
         xlang_status = summary.xlang_status,
@@ -136,8 +179,10 @@ pub fn render_evaluation_raw(
     reason: &str,
 ) -> String {
     let mut output = format!(
-        "status=BLOCKED\nreason={reason}\nsource_digest={}\nmanifest_digest={}\nmode,fixture_id,direction,sample_index,encoded_bytes,iterations,total_ns,ns_op,throughput_mib_s,setup_ns\n",
-        metadata.canonical_source_digest, metadata.fixture_manifest_digest,
+        "status=BLOCKED\nreason={reason}\nsource_digest={}\nmanifest_digest={}\n{provenance}mode,fixture_id,direction,sample_index,encoded_bytes,iterations,total_ns,ns_op,throughput_mib_s,setup_ns\n",
+        metadata.canonical_source_digest,
+        metadata.fixture_manifest_digest,
+        provenance = render_provenance_lines(metadata),
     );
     for sample in samples {
         output.push_str(&format_sample(sample));
@@ -197,18 +242,25 @@ pub fn render_evaluation_manifest(
     summary: &EvaluationSummary<'_>,
 ) -> String {
     format!(
-        "{{\n  \"status\": \"BLOCKED\",\n  \"reason\": \"{reason}\",\n  \"benchmark_version\": \"{}\",\n  \"fory_version\": \"{}\",\n  \"native_rust_status\": \"{native_status}\",\n  \"xlang_object_status\": \"{xlang_status}\",\n  \"fory_idl_status\": \"{idl_status}\",\n  \"budget_status\": \"{budget_status}\",\n  \"measurement_schema\": \"fory-matrix-v2\",\n  \"warmup_iterations\": {},\n  \"measured_samples\": {},\n  \"canonical_source_digest\": \"{}\",\n  \"fixture_manifest_digest\": \"{}\"\n}}\n",
-        metadata.benchmark_version,
-        metadata.fory_version,
-        summary.warmup_iterations,
-        summary.measured_samples,
-        metadata.canonical_source_digest,
-        metadata.fixture_manifest_digest,
-        reason = summary.reason,
-        native_status = summary.native_status,
-        xlang_status = summary.xlang_status,
-        idl_status = summary.idl_status,
-        budget_status = summary.budget_status,
+        "{{\n  \"status\": \"BLOCKED\",\n  \"reason\": \"{reason}\",\n  \"benchmark_version\": \"{benchmark_version}\",\n  \"fory_version\": \"{fory_version}\",\n  \"native_rust_status\": \"{native_status}\",\n  \"xlang_object_status\": \"{xlang_status}\",\n  \"fory_idl_status\": \"{idl_status}\",\n  \"budget_status\": \"{budget_status}\",\n  \"measurement_schema\": \"fory-matrix-v2\",\n  \"warmup_iterations\": {warmup_iterations},\n  \"measured_samples\": {measured_samples},\n  \"repository_commit\": \"{repository_commit}\",\n  \"rustc\": \"{rustc}\",\n  \"cargo\": \"{cargo}\",\n  \"platform\": \"{platform}\",\n  \"cpu_model\": \"{cpu_model}\",\n  \"timestamp_unix\": {timestamp_unix},\n  \"command\": \"{command}\",\n  \"canonical_source_digest\": \"{source_digest}\",\n  \"fixture_manifest_digest\": \"{manifest_digest}\"\n}}\n",
+        reason = json_string(summary.reason),
+        benchmark_version = json_string(&metadata.benchmark_version),
+        fory_version = json_string(&metadata.fory_version),
+        native_status = json_string(&summary.native_status.to_string()),
+        xlang_status = json_string(&summary.xlang_status.to_string()),
+        idl_status = json_string(&summary.idl_status.to_string()),
+        budget_status = json_string(&summary.budget_status.to_string()),
+        warmup_iterations = summary.warmup_iterations,
+        measured_samples = summary.measured_samples,
+        repository_commit = json_string(&metadata.repository_commit),
+        rustc = json_string(&metadata.rustc),
+        cargo = json_string(&metadata.cargo),
+        platform = json_string(&metadata.platform),
+        cpu_model = json_string(&metadata.cpu_model),
+        timestamp_unix = metadata.timestamp_unix,
+        command = json_string(&metadata.command),
+        source_digest = json_string(&metadata.canonical_source_digest),
+        manifest_digest = json_string(&metadata.fixture_manifest_digest),
     )
 }
 
