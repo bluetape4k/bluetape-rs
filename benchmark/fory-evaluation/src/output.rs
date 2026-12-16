@@ -7,6 +7,23 @@ pub const CSV_HEADER: &str = "ecosystem,format,adapter,mode,fixture_id,fixture_k
 /// 아직 실행하지 않은 capability를 성공으로 오인하지 않는 artifact 상태입니다.
 pub const BLOCKED_ARTIFACT_STATUS: &str = "BLOCKED";
 
+/// 정렬된 표본에서 승인된 nearest-rank percentile을 계산합니다.
+///
+/// `percentile`은 1부터 100 사이의 정수 백분위수이며, rank는
+/// `ceil(percentile * n / 100) - 1` 규칙으로 선택합니다.
+pub fn nearest_rank(values: impl IntoIterator<Item = u128>, percentile: u32) -> Option<u128> {
+    if !(1..=100).contains(&percentile) {
+        return None;
+    }
+    let mut values = values.into_iter().collect::<Vec<_>>();
+    if values.is_empty() {
+        return None;
+    }
+    values.sort_unstable();
+    let rank = (percentile as usize * values.len()).div_ceil(100);
+    values.get(rank.saturating_sub(1)).copied()
+}
+
 /// 한 generation의 mode 상태와 timing provenance입니다.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct EvaluationSummary<'a> {
@@ -207,8 +224,8 @@ pub fn render_evaluation_raw(
             .iter()
             .map(|sample| sample.total_ns)
             .collect::<Vec<_>>();
-        let median = values[values.len() / 2];
-        let p95 = values[((values.len() - 1) * 95) / 100];
+        let median = nearest_rank(values.iter().copied(), 50).expect("non-empty sample group");
+        let p95 = nearest_rank(values.iter().copied(), 95).expect("non-empty sample group");
         let setup_ns = group[0].setup_ns;
         output.push_str(&format!(
             "{mode},{fixture_id},{direction},{},{},{},{},{},{}\n",
@@ -227,10 +244,15 @@ pub fn render_evaluation_raw(
 }
 
 fn format_sample(sample: &MeasurementSample) -> String {
-    let ns_op = sample.total_ns as f64 / f64::from(sample.iterations);
-    let throughput = sample.encoded_bytes as f64 / ns_op * 1_000_000_000.0 / (1024.0 * 1024.0);
+    let (ns_op, throughput) = if sample.iterations == 0 {
+        (String::new(), String::new())
+    } else {
+        let ns_op = sample.total_ns as f64 / f64::from(sample.iterations);
+        let throughput = sample.encoded_bytes as f64 / ns_op * 1_000_000_000.0 / (1024.0 * 1024.0);
+        (format!("{ns_op:.1}"), format!("{throughput:.2}"))
+    };
     format!(
-        "{},{},{},{},{},{},{},{:.1},{:.2},{}\n",
+        "{},{},{},{},{},{},{},{},{},{}\n",
         csv_field(&sample.mode.to_string()),
         csv_field(&sample.fixture_id),
         csv_field(&sample.direction.to_string()),
