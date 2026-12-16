@@ -47,7 +47,7 @@ fn run_evaluation_artifact(mut args: impl Iterator<Item = String>) -> Result<(),
     let output_root = output_root.ok_or("run requires --output <directory>")?;
     let catalog = FixtureCatalog::load().map_err(|error| error.to_string())?;
     validate_canonical_shape(&catalog).map_err(|error| error.to_string())?;
-    let metadata = RunMetadata::from_catalog(&catalog);
+    let metadata = RunMetadata::from_catalog(&catalog).map_err(|error| error.to_string())?;
     let paths =
         ArtifactPaths::for_version(&output_root, &version).map_err(|error| error.to_string())?;
     let native_probe_status = probe_status(EvaluationMode::NativeRust);
@@ -83,8 +83,8 @@ fn run_evaluation_artifact(mut args: impl Iterator<Item = String>) -> Result<(),
             EvaluationMode::XlangObject => xlang_fory().map_err(|error| error.to_string())?,
             EvaluationMode::ForyIdl => unreachable!("IDL is intentionally deferred"),
         };
-        probe.roundtrip().map_err(|error| error.to_string())?;
         let setup_ns = setup_started.elapsed().as_nanos();
+        probe.roundtrip().map_err(|error| error.to_string())?;
         for fixture in catalog.fixtures() {
             let payload = probe
                 .encode_fixture(&fixture.id)

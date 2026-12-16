@@ -1,4 +1,5 @@
 use crate::{EvaluationError, FixtureCatalog, ResourceBudget};
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -40,8 +41,12 @@ pub struct RunMetadata {
 
 impl RunMetadata {
     /// fixture catalog에서 deterministic metadata를 만듭니다.
-    pub fn from_catalog(catalog: &FixtureCatalog) -> Self {
-        Self {
+    pub fn from_catalog(catalog: &FixtureCatalog) -> Result<Self, EvaluationError> {
+        let timestamp_unix = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_err(|_| EvaluationError::ProvenanceUnavailable)?
+            .as_secs();
+        Ok(Self {
             benchmark_version: env!("CARGO_PKG_VERSION").to_owned(),
             fory_version: crate::FORY_VERSION.to_owned(),
             fixture_manifest_version: catalog.manifest_version().to_owned(),
@@ -49,40 +54,61 @@ impl RunMetadata {
             canonical_source_digest: catalog.source_digest().to_owned(),
             fixture_manifest_digest: catalog.manifest_digest().to_owned(),
             fixture_count: catalog.fixtures().len(),
-            repository_commit: command_output("git", &["rev-parse", "HEAD"]),
-            rustc: command_output("rustc", &["-Vv"]),
-            cargo: command_output("cargo", &["-V"]),
+            repository_commit: command_output("git", &["rev-parse", "HEAD"])?,
+            rustc: command_output("rustc", &["-Vv"])?,
+            cargo: command_output("cargo", &["-V"])?,
             platform: format!("{}/{}", std::env::consts::OS, std::env::consts::ARCH),
-            cpu_model: cpu_model(),
-            timestamp_unix: SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .map_or(0, |duration| duration.as_secs()),
+            cpu_model: cpu_model()?,
+            timestamp_unix,
             command: std::env::args()
                 .map(|argument| argument.replace('\n', " "))
                 .collect::<Vec<_>>()
                 .join(" "),
             resource_budget: ResourceBudget::default(),
-        }
+        })
     }
 }
 
-fn command_output(program: &str, arguments: &[&str]) -> String {
+fn command_output(program: &str, arguments: &[&str]) -> Result<String, EvaluationError> {
     Command::new(program)
         .args(arguments)
         .output()
-        .ok()
-        .filter(|output| output.status.success())
-        .map(|output| {
-            String::from_utf8_lossy(&output.stdout)
+        .map_err(|_| EvaluationError::ProvenanceUnavailable)
+        .and_then(|output| {
+            if !output.status.success() {
+                return Err(EvaluationError::ProvenanceUnavailable);
+            }
+            let value = String::from_utf8_lossy(&output.stdout)
                 .trim()
-                .replace('\n', " | ")
+                .replace('\n', " | ");
+            if value.is_empty() {
+                return Err(EvaluationError::ProvenanceUnavailable);
+            }
+            Ok(value)
         })
-        .filter(|value| !value.is_empty())
-        .unwrap_or_else(|| "unknown".to_owned())
 }
 
-fn cpu_model() -> String {
-    command_output("sysctl", &["-n", "machdep.cpu.brand_string"])
+fn cpu_model() -> Result<String, EvaluationError> {
+    if cfg!(target_os = "macos") {
+        return command_output("sysctl", &["-n", "machdep.cpu.brand_string"]);
+    }
+    if cfg!(target_os = "linux") {
+        let content = fs::read_to_string("/proc/cpuinfo")
+            .map_err(|_| EvaluationError::ProvenanceUnavailable)?;
+        return content
+            .lines()
+            .find_map(|line| line.strip_prefix("model name\t: "))
+            .or_else(|| {
+                content
+                    .lines()
+                    .find_map(|line| line.strip_prefix("Hardware\t: "))
+            })
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_owned)
+            .ok_or(EvaluationError::ProvenanceUnavailable);
+    }
+    command_output("sysctl", &["-n", "hw.model"])
 }
 
 /// 결과 writer가 사용하는 generation-root 상대 artifact 경로입니다.
