@@ -387,6 +387,7 @@ name = "fory-evaluation"
 version = "0.5.4"
 dependencies = [
  "fory",
+ "thiserror 2.0.18",
 ]
 
 [[package]]

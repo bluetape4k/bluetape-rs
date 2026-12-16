@@ -1,0 +1,115 @@
+use std::time::Duration;
+
+use fory_evaluation::{BudgetObservation, BudgetViolation, EvaluationError, ResourceBudget};
+
+fn assert_violation(observation: BudgetObservation, expected: BudgetViolation) {
+    let error = ResourceBudget::default()
+        .validate(observation)
+        .expect_err("budget boundary should fail");
+    assert_eq!(error, EvaluationError::BudgetExceeded(expected));
+    assert!(!error.to_string().contains("sentinel-payload"));
+    assert!(!format!("{error:?}").contains("sentinel-payload"));
+}
+
+#[test]
+fn exact_budget_boundaries_pass() {
+    let budget = ResourceBudget::default();
+    budget
+        .validate(BudgetObservation {
+            input_bytes: budget.max_input_bytes,
+            schema_bytes: budget.max_schema_bytes,
+            decoded_bytes: budget.max_decoded_bytes,
+            depth: budget.max_depth,
+            references: budget.max_references,
+            records: budget.max_records,
+            process_count: budget.max_runner_processes,
+            runner_output_bytes: budget.max_runner_output_bytes,
+            temp_bytes: budget.max_temp_bytes,
+            wall_time: budget.max_runner_wall_time,
+        })
+        .expect("exact boundaries are allowed");
+}
+
+#[test]
+fn plus_one_budget_boundaries_follow_precedence() {
+    let budget = ResourceBudget::default();
+    assert_violation(
+        BudgetObservation {
+            input_bytes: budget.max_input_bytes + 1,
+            schema_bytes: budget.max_schema_bytes + 1,
+            ..BudgetObservation::default()
+        },
+        BudgetViolation::InputBytes,
+    );
+    assert_violation(
+        BudgetObservation {
+            schema_bytes: budget.max_schema_bytes + 1,
+            decoded_bytes: budget.max_decoded_bytes + 1,
+            ..BudgetObservation::default()
+        },
+        BudgetViolation::SchemaBytes,
+    );
+    assert_violation(
+        BudgetObservation {
+            decoded_bytes: budget.max_decoded_bytes + 1,
+            depth: budget.max_depth + 1,
+            ..BudgetObservation::default()
+        },
+        BudgetViolation::DecodedBytes,
+    );
+    assert_violation(
+        BudgetObservation {
+            depth: budget.max_depth + 1,
+            references: budget.max_references + 1,
+            ..BudgetObservation::default()
+        },
+        BudgetViolation::Depth,
+    );
+    assert_violation(
+        BudgetObservation {
+            references: budget.max_references + 1,
+            records: budget.max_records + 1,
+            ..BudgetObservation::default()
+        },
+        BudgetViolation::References,
+    );
+    assert_violation(
+        BudgetObservation {
+            records: budget.max_records + 1,
+            process_count: budget.max_runner_processes + 1,
+            ..BudgetObservation::default()
+        },
+        BudgetViolation::Records,
+    );
+    assert_violation(
+        BudgetObservation {
+            process_count: budget.max_runner_processes + 1,
+            runner_output_bytes: budget.max_runner_output_bytes + 1,
+            ..BudgetObservation::default()
+        },
+        BudgetViolation::ProcessCount,
+    );
+    assert_violation(
+        BudgetObservation {
+            runner_output_bytes: budget.max_runner_output_bytes + 1,
+            temp_bytes: budget.max_temp_bytes + 1,
+            ..BudgetObservation::default()
+        },
+        BudgetViolation::RunnerOutput,
+    );
+    assert_violation(
+        BudgetObservation {
+            temp_bytes: budget.max_temp_bytes + 1,
+            wall_time: budget.max_runner_wall_time + Duration::from_nanos(1),
+            ..BudgetObservation::default()
+        },
+        BudgetViolation::TempBytes,
+    );
+    assert_violation(
+        BudgetObservation {
+            wall_time: budget.max_runner_wall_time + Duration::from_nanos(1),
+            ..BudgetObservation::default()
+        },
+        BudgetViolation::WallTime,
+    );
+}
