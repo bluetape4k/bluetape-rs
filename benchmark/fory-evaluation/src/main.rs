@@ -83,6 +83,7 @@ fn run_evaluation_artifact(mut args: impl Iterator<Item = String>) -> Result<(),
             EvaluationMode::XlangObject => xlang_fory().map_err(|error| error.to_string())?,
             EvaluationMode::ForyIdl => unreachable!("IDL is intentionally deferred"),
         };
+        probe.roundtrip().map_err(|error| error.to_string())?;
         let setup_ns = setup_started.elapsed().as_nanos();
         for fixture in catalog.fixtures() {
             let payload = probe
@@ -152,11 +153,6 @@ fn run_evaluation_artifact(mut args: impl Iterator<Item = String>) -> Result<(),
         }
     }
 
-    fs::create_dir_all(&paths.generation_root).map_err(|_| "cannot create generation root")?;
-    if let Some(raw_root) = paths.raw.parent() {
-        fs::create_dir_all(raw_root).map_err(|_| "cannot create raw artifact root")?;
-    }
-    fs::write(&paths.csv, render_matrix_csv(&rows)).map_err(|_| "cannot write matrix csv")?;
     let summary = EvaluationSummary {
         native_status,
         xlang_status,
@@ -167,18 +163,36 @@ fn run_evaluation_artifact(mut args: impl Iterator<Item = String>) -> Result<(),
         generation_ns: generation_started.elapsed().as_nanos(),
         reason: FORY_IDL_DEFERRED_REASON,
     };
-    fs::write(&paths.report, render_evaluation_report(&metadata, &summary))
-        .map_err(|_| "cannot write evaluation report")?;
-    fs::write(
-        &paths.raw,
-        render_evaluation_raw(&metadata, &samples, FORY_IDL_DEFERRED_REASON),
-    )
-    .map_err(|_| "cannot write evaluation raw artifact")?;
-    fs::write(
-        &paths.manifest,
-        render_evaluation_manifest(&metadata, &summary),
-    )
-    .map_err(|_| "cannot write evaluation manifest")?;
+    let csv = render_matrix_csv(&rows);
+    let report = render_evaluation_report(&metadata, &summary);
+    let raw = render_evaluation_raw(&metadata, &samples, FORY_IDL_DEFERRED_REASON);
+    let manifest = render_evaluation_manifest(&metadata, &summary);
+    let artifact_bytes = [csv.len(), report.len(), raw.len(), manifest.len()]
+        .into_iter()
+        .map(|size| size as u64)
+        .sum::<u64>();
+    budget
+        .validate_observed(BudgetObservation {
+            runner_output_bytes: csv
+                .len()
+                .max(report.len())
+                .max(raw.len())
+                .max(manifest.len()) as u64,
+            temp_bytes: artifact_bytes,
+            generation_wall_time: generation_started.elapsed(),
+            runner_parallelism: 1,
+            ..BudgetObservation::default()
+        })
+        .map_err(|error| error.to_string())?;
+
+    fs::create_dir_all(&paths.generation_root).map_err(|_| "cannot create generation root")?;
+    if let Some(raw_root) = paths.raw.parent() {
+        fs::create_dir_all(raw_root).map_err(|_| "cannot create raw artifact root")?;
+    }
+    fs::write(&paths.csv, csv).map_err(|_| "cannot write matrix csv")?;
+    fs::write(&paths.report, report).map_err(|_| "cannot write evaluation report")?;
+    fs::write(&paths.raw, raw).map_err(|_| "cannot write evaluation raw artifact")?;
+    fs::write(&paths.manifest, manifest).map_err(|_| "cannot write evaluation manifest")?;
     println!(
         "status=BLOCKED native={native_status} xlang={xlang_status} idl={idl_status} report={}",
         paths.report.display()
@@ -205,7 +219,7 @@ fn measure_direction(
             }
             FixtureDirection::Decode => {
                 probe
-                    .decode_fixture(fixture_id, payload)
+                    .decode_fixture_payload(fixture_id, payload)
                     .map_err(|error| error.to_string())?;
                 sink = sink.wrapping_add(black_box(payload.len()));
             }
