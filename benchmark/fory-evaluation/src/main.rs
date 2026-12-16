@@ -6,9 +6,9 @@ use std::time::Instant;
 use fory_evaluation::{
     ArtifactPaths, BudgetObservation, EvaluationMode, EvaluationSummary, FORY_IDL_DEFERRED_REASON,
     FixtureCatalog, FixtureDirection, MatrixRow, MeasurementSample, ProbeStatus, ResourceBudget,
-    RunMetadata, decode_budget_status, native_fory, probe_status, render_evaluation_manifest,
-    render_evaluation_raw, render_evaluation_report, render_matrix_csv, validate_canonical_shape,
-    xlang_fory,
+    RunMetadata, decode_budget_status, native_fory, nearest_rank, probe_status,
+    render_evaluation_manifest, render_evaluation_raw, render_evaluation_report, render_matrix_csv,
+    validate_canonical_shape, xlang_fory,
 };
 
 const WARMUP_ITERATIONS: u32 = 10;
@@ -139,7 +139,7 @@ fn run_evaluation_artifact(mut args: impl Iterator<Item = String>) -> Result<(),
                             && sample.direction == direction
                     })
                     .collect::<Vec<_>>();
-                let total_ns = median(row_samples.iter().map(|sample| sample.total_ns))
+                let total_ns = nearest_rank(row_samples.iter().map(|sample| sample.total_ns), 50)
                     .ok_or("measured sample set is empty")?;
                 let mut row = MatrixRow::new(fixture, mode, direction);
                 row.encoded_bytes = Some(encoded_bytes);
@@ -227,13 +227,4 @@ fn measure_direction(
     }
     black_box(sink);
     Ok(started.elapsed().as_nanos())
-}
-
-fn median(values: impl Iterator<Item = u128>) -> Option<u128> {
-    let mut values = values.collect::<Vec<_>>();
-    if values.is_empty() {
-        return None;
-    }
-    values.sort_unstable();
-    Some(values[values.len() / 2])
 }
