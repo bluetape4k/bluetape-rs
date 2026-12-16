@@ -137,3 +137,25 @@ fn plus_one_budget_boundaries_follow_precedence() {
         BudgetViolation::Parallelism,
     );
 }
+
+#[test]
+fn observed_runner_budget_checks_only_measured_dimensions() {
+    let budget = ResourceBudget {
+        max_runner_output_bytes: 8,
+        ..ResourceBudget::default()
+    };
+    let error = budget
+        .validate_observed(BudgetObservation {
+            runner_output_bytes: 9,
+            ..BudgetObservation::default()
+        })
+        .expect_err("observed output must remain capped");
+    assert_eq!(
+        error,
+        EvaluationError::BudgetExceeded(BudgetViolation::RunnerOutput)
+    );
+
+    budget
+        .validate_observed(BudgetObservation::default())
+        .expect("unobserved decoded dimensions must not be treated as non-zero");
+}

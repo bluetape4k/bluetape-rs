@@ -47,6 +47,8 @@ pub struct FixtureSpec {
 pub struct FixtureCatalog {
     manifest_version: String,
     source_path: String,
+    source_bytes: u64,
+    manifest_bytes: u64,
     source_digest: String,
     manifest_digest: String,
     fixtures: Vec<FixtureSpec>,
@@ -154,6 +156,8 @@ impl FixtureCatalog {
         Ok(Self {
             manifest_version: FIXTURE_MANIFEST_VERSION.to_owned(),
             source_path: CANONICAL_FIXTURE_SOURCE.to_owned(),
+            source_bytes: source.len() as u64,
+            manifest_bytes: manifest.len() as u64,
             source_digest: digest(source),
             manifest_digest: digest(manifest),
             fixtures,
@@ -168,6 +172,16 @@ impl FixtureCatalog {
     /// canonical source 경로를 반환합니다.
     pub fn source_path(&self) -> &str {
         &self.source_path
+    }
+
+    /// canonical TSV source의 실제 byte 수를 반환합니다.
+    pub const fn source_bytes(&self) -> u64 {
+        self.source_bytes
+    }
+
+    /// fixture manifest의 실제 byte 수를 반환합니다.
+    pub const fn manifest_bytes(&self) -> u64 {
+        self.manifest_bytes
     }
 
     /// canonical TSV source의 독립 digest를 반환합니다.

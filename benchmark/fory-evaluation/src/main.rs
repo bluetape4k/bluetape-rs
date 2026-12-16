@@ -1,12 +1,14 @@
 use std::fs;
+use std::hint::black_box;
 use std::path::PathBuf;
 use std::time::Instant;
 
 use fory_evaluation::{
     ArtifactPaths, BudgetObservation, EvaluationMode, EvaluationSummary, FORY_IDL_DEFERRED_REASON,
-    FixtureCatalog, FixtureDirection, MatrixRow, ProbeStatus, ResourceBudget, RunMetadata,
-    native_fory, probe_status, render_evaluation_manifest, render_evaluation_raw,
-    render_evaluation_report, render_matrix_csv, validate_canonical_shape, xlang_fory,
+    FixtureCatalog, FixtureDirection, MatrixRow, MeasurementSample, ProbeStatus, ResourceBudget,
+    RunMetadata, decode_budget_status, native_fory, probe_status, render_evaluation_manifest,
+    render_evaluation_raw, render_evaluation_report, render_matrix_csv, validate_canonical_shape,
+    xlang_fory,
 };
 
 const WARMUP_ITERATIONS: u32 = 10;
@@ -48,63 +50,103 @@ fn run_evaluation_artifact(mut args: impl Iterator<Item = String>) -> Result<(),
     let metadata = RunMetadata::from_catalog(&catalog);
     let paths =
         ArtifactPaths::for_version(&output_root, &version).map_err(|error| error.to_string())?;
-    let native_status = probe_status(EvaluationMode::NativeRust);
-    let xlang_status = probe_status(EvaluationMode::XlangObject);
+    let native_probe_status = probe_status(EvaluationMode::NativeRust);
+    let xlang_probe_status = probe_status(EvaluationMode::XlangObject);
     let idl_status = probe_status(EvaluationMode::ForyIdl);
     if idl_status != ProbeStatus::Deferred {
         return Err("Fory IDL probe did not remain deferred".to_owned());
     }
-    if native_status != ProbeStatus::Pass || xlang_status != ProbeStatus::Pass {
+    if native_probe_status != ProbeStatus::Pass || xlang_probe_status != ProbeStatus::Pass {
         return Err("native/xlang probe did not pass".to_owned());
     }
+    let budget_status = decode_budget_status();
+    let native_status = if budget_status == ProbeStatus::Pass {
+        native_probe_status
+    } else {
+        budget_status
+    };
+    let xlang_status = if budget_status == ProbeStatus::Pass {
+        xlang_probe_status
+    } else {
+        budget_status
+    };
 
     let budget = ResourceBudget::default();
     let generation_started = Instant::now();
     let mut rows = Vec::with_capacity(catalog.fixtures().len() * 4);
-    let mut samples = Vec::with_capacity(MEASURED_SAMPLES as usize * 2);
-    let source_bytes = catalog
-        .fixtures()
-        .iter()
-        .map(|fixture| fixture.canonical_payload.len() as u64)
-        .sum::<u64>();
+    let mut samples = Vec::with_capacity(MEASURED_SAMPLES as usize * catalog.fixtures().len() * 4);
+    let source_bytes = catalog.source_bytes();
     for mode in [EvaluationMode::NativeRust, EvaluationMode::XlangObject] {
+        let setup_started = Instant::now();
         let probe = match mode {
             EvaluationMode::NativeRust => native_fory().map_err(|error| error.to_string())?,
             EvaluationMode::XlangObject => xlang_fory().map_err(|error| error.to_string())?,
             EvaluationMode::ForyIdl => unreachable!("IDL is intentionally deferred"),
         };
-        for _ in 0..WARMUP_ITERATIONS {
-            probe
-                .encoded_payload_sizes()
+        let setup_ns = setup_started.elapsed().as_nanos();
+        for fixture in catalog.fixtures() {
+            let payload = probe
+                .encode_fixture(&fixture.id)
                 .map_err(|error| error.to_string())?;
-        }
-        let mut last_sizes = None;
-        for _ in 0..MEASURED_SAMPLES {
-            let sample_started = Instant::now();
-            let sizes = probe
-                .encoded_payload_sizes()
-                .map_err(|error| error.to_string())?;
-            probe.roundtrip().map_err(|error| error.to_string())?;
-            let elapsed = sample_started.elapsed();
-            budget
-                .validate(BudgetObservation {
-                    input_bytes: source_bytes,
-                    decoded_bytes: source_bytes,
-                    runner_output_bytes: sizes.iter().sum(),
-                    wall_time: elapsed,
-                    generation_wall_time: generation_started.elapsed(),
-                    runner_parallelism: 1,
-                    ..BudgetObservation::default()
-                })
-                .map_err(|error| error.to_string())?;
-            samples.push((mode, elapsed.as_nanos()));
-            last_sizes = Some(sizes);
-        }
-        let sizes = last_sizes.ok_or("measured sample set is empty")?;
-        for (fixture, size) in catalog.fixtures().iter().zip(sizes) {
+            let encoded_bytes = payload.len() as u64;
             for direction in [FixtureDirection::Encode, FixtureDirection::Decode] {
+                for _ in 0..WARMUP_ITERATIONS {
+                    measure_direction(
+                        &probe,
+                        &fixture.id,
+                        direction,
+                        &payload,
+                        fixture.iterations,
+                    )?;
+                }
+                for sample_index in 0..MEASURED_SAMPLES {
+                    let total_ns = measure_direction(
+                        &probe,
+                        &fixture.id,
+                        direction,
+                        &payload,
+                        fixture.iterations,
+                    )?;
+                    budget
+                        .validate_observed(BudgetObservation {
+                            input_bytes: source_bytes,
+                            runner_output_bytes: encoded_bytes,
+                            wall_time: std::time::Duration::from_nanos(
+                                total_ns.min(u64::MAX as u128) as u64,
+                            ),
+                            generation_wall_time: generation_started.elapsed(),
+                            runner_parallelism: 1,
+                            ..BudgetObservation::default()
+                        })
+                        .map_err(|error| error.to_string())?;
+                    samples.push(MeasurementSample {
+                        mode,
+                        fixture_id: fixture.id.clone(),
+                        direction,
+                        encoded_bytes,
+                        iterations: fixture.iterations,
+                        sample_index,
+                        total_ns,
+                        setup_ns,
+                    });
+                }
+                let row_samples = samples
+                    .iter()
+                    .filter(|sample| {
+                        sample.mode == mode
+                            && sample.fixture_id == fixture.id
+                            && sample.direction == direction
+                    })
+                    .collect::<Vec<_>>();
+                let total_ns = median(row_samples.iter().map(|sample| sample.total_ns))
+                    .ok_or("measured sample set is empty")?;
                 let mut row = MatrixRow::new(fixture, mode, direction);
-                row.encoded_bytes = Some(size);
+                row.encoded_bytes = Some(encoded_bytes);
+                row.total_ns = Some(total_ns);
+                row.setup_ns = Some(setup_ns);
+                row.timing_provenance = format!(
+                    "rust-instant-loop;warmup={WARMUP_ITERATIONS};samples={MEASURED_SAMPLES}"
+                );
                 rows.push(row);
             }
         }
@@ -119,6 +161,7 @@ fn run_evaluation_artifact(mut args: impl Iterator<Item = String>) -> Result<(),
         native_status,
         xlang_status,
         idl_status,
+        budget_status,
         warmup_iterations: WARMUP_ITERATIONS,
         measured_samples: MEASURED_SAMPLES,
         generation_ns: generation_started.elapsed().as_nanos(),
@@ -133,13 +176,7 @@ fn run_evaluation_artifact(mut args: impl Iterator<Item = String>) -> Result<(),
     .map_err(|_| "cannot write evaluation raw artifact")?;
     fs::write(
         &paths.manifest,
-        render_evaluation_manifest(
-            &metadata,
-            native_status,
-            xlang_status,
-            idl_status,
-            FORY_IDL_DEFERRED_REASON,
-        ),
+        render_evaluation_manifest(&metadata, &summary),
     )
     .map_err(|_| "cannot write evaluation manifest")?;
     println!(
@@ -147,4 +184,42 @@ fn run_evaluation_artifact(mut args: impl Iterator<Item = String>) -> Result<(),
         paths.report.display()
     );
     Ok(())
+}
+
+fn measure_direction(
+    probe: &fory_evaluation::ForyProbe,
+    fixture_id: &str,
+    direction: FixtureDirection,
+    payload: &[u8],
+    iterations: u32,
+) -> Result<u128, String> {
+    let started = Instant::now();
+    let mut sink = 0usize;
+    for _ in 0..iterations {
+        match direction {
+            FixtureDirection::Encode => {
+                let encoded = probe
+                    .encode_fixture(fixture_id)
+                    .map_err(|error| error.to_string())?;
+                sink = sink.wrapping_add(black_box(encoded).len());
+            }
+            FixtureDirection::Decode => {
+                probe
+                    .decode_fixture(fixture_id, payload)
+                    .map_err(|error| error.to_string())?;
+                sink = sink.wrapping_add(black_box(payload.len()));
+            }
+        }
+    }
+    black_box(sink);
+    Ok(started.elapsed().as_nanos())
+}
+
+fn median(values: impl Iterator<Item = u128>) -> Option<u128> {
+    let mut values = values.collect::<Vec<_>>();
+    if values.is_empty() {
+        return None;
+    }
+    values.sort_unstable();
+    Some(values[values.len() / 2])
 }
