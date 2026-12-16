@@ -1,6 +1,8 @@
 use std::path::Path;
 
-use fory_evaluation::{ArtifactPaths, FixtureCatalog, ResourceBudget, RunMetadata};
+use fory_evaluation::{
+    ArtifactPaths, EvaluationError, FixtureCatalog, ResourceBudget, RunMetadata,
+};
 
 #[test]
 fn run_metadata_and_artifact_paths_are_deterministic() {
@@ -9,8 +11,15 @@ fn run_metadata_and_artifact_paths_are_deterministic() {
     assert_eq!(metadata.fory_version, "1.7.8");
     assert_eq!(metadata.fixture_count, 6);
     assert_eq!(metadata.resource_budget, ResourceBudget::default());
+    assert!(metadata.canonical_source_digest.starts_with("fnv1a64:"));
+    assert!(metadata.fixture_manifest_digest.starts_with("fnv1a64:"));
+    assert_ne!(
+        metadata.canonical_source_digest,
+        metadata.fixture_manifest_digest
+    );
 
-    let paths = ArtifactPaths::for_version("target/fory-runs/run-1", "0.5.4");
+    let paths = ArtifactPaths::for_version("target/fory-runs/run-1", "0.5.4")
+        .expect("safe version should produce bounded paths");
     assert_eq!(paths.generation_root, Path::new("target/fory-runs/run-1"));
     assert_eq!(
         paths.csv,
@@ -19,6 +28,14 @@ fn run_metadata_and_artifact_paths_are_deterministic() {
     assert_eq!(
         paths.raw,
         Path::new("target/fory-runs/run-1/raw/fory-0.5.4-rust.txt")
+    );
+}
+
+#[test]
+fn artifact_version_rejects_path_traversal() {
+    assert_eq!(
+        ArtifactPaths::for_version("target/fory-runs/run-1", "../escape"),
+        Err(EvaluationError::InvalidArtifactVersion)
     );
 }
 

@@ -24,6 +24,9 @@ pub enum BudgetViolation {
     /// child process 수 예산 초과입니다.
     #[error("runner process count exceeds the configured budget")]
     ProcessCount,
+    /// child resident memory 예산 초과입니다.
+    #[error("runner memory exceeds the configured budget")]
+    RunnerMemory,
     /// child output byte 예산 초과입니다.
     #[error("runner output bytes exceed the configured budget")]
     RunnerOutput,
@@ -33,6 +36,12 @@ pub enum BudgetViolation {
     /// child wall-time 예산 초과입니다.
     #[error("runner wall time exceeds the configured budget")]
     WallTime,
+    /// generation 전체 wall-time 예산 초과입니다.
+    #[error("generation wall time exceeds the configured budget")]
+    GenerationWallTime,
+    /// 동시 runner 수 예산 초과입니다.
+    #[error("runner parallelism exceeds the configured budget")]
+    Parallelism,
 }
 
 /// 평가 입력과 checked-in 계약을 검증할 때 사용하는 payload-free 오류입니다.
@@ -48,6 +57,12 @@ pub enum EvaluationError {
     /// fixture manifest CSV 형식이 잘못되었습니다.
     #[error("fixture manifest is malformed")]
     ManifestMalformed,
+    /// canonical fixture source가 입력 byte 예산을 초과했습니다.
+    #[error("canonical fixture source exceeds the input limit")]
+    FixtureSourceTooLarge,
+    /// fixture manifest가 입력 byte 예산을 초과했습니다.
+    #[error("fixture manifest exceeds the input limit")]
+    ManifestTooLarge,
     /// fixture 집합의 cardinality가 계약과 다릅니다.
     #[error("fixture catalog cardinality is invalid")]
     FixtureCatalogCardinality,
@@ -63,6 +78,9 @@ pub enum EvaluationError {
     /// canonical checksum이 일치하지 않습니다.
     #[error("fixture checksum does not match the canonical source")]
     FixtureChecksumMismatch,
+    /// checked-in source/manifest digest가 trusted 값과 일치하지 않습니다.
+    #[error("fixture source or manifest digest is not trusted")]
+    FixtureDigestMismatch,
     /// manifest와 canonical source의 mapping이 어긋났습니다.
     #[error("fixture manifest does not match the canonical source")]
     ManifestMismatch,
@@ -84,6 +102,9 @@ pub enum EvaluationError {
     /// 입력이 비어 있습니다.
     #[error("evaluation input is empty")]
     EmptyInput,
+    /// artifact version이 안전한 단일 path segment가 아닙니다.
+    #[error("artifact version is invalid")]
+    InvalidArtifactVersion,
     /// 고정 resource budget의 어느 한계를 넘었습니다.
     #[error("evaluation resource budget was exceeded")]
     BudgetExceeded(#[source] BudgetViolation),

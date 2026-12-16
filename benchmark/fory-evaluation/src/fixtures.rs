@@ -1,13 +1,21 @@
-use crate::EvaluationError;
+use crate::{EvaluationError, ResourceBudget};
 use std::collections::BTreeMap;
 
 /// 기존 0.5.0 serialization benchmark가 공유하는 canonical source 경로입니다.
 pub const CANONICAL_FIXTURE_SOURCE: &str = "docs/benchmark/serialization-fixtures.tsv";
 /// 기존 0.5.0 fixture manifest의 고정 revision입니다.
 pub const FIXTURE_MANIFEST_VERSION: &str = "serialization-0.5.0-v1";
+/// checked-in canonical TSV에 대한 trusted digest입니다.
+pub const TRUSTED_CANONICAL_SOURCE_DIGEST: &str = "fnv1a64:9c8463ee8a12742e";
+/// checked-in fixture manifest에 대한 trusted digest입니다.
+pub const TRUSTED_FIXTURE_MANIFEST_DIGEST: &str = "fnv1a64:283ce88456c93704";
 const FIXTURE_HEADER: &str =
     "fixture_id\tfixture_kind\tfixture_size\titerations\tcanonical_payload";
 const MANIFEST_HEADER: &str = "manifest_version,fixture_id,fixture_kind,fixture_size,description,iterations,canonical_source,canonical_checksum";
+/// canonical TSV 입력의 최대 크기입니다.
+pub const MAX_CANONICAL_SOURCE_BYTES: usize = 1024 * 1024;
+/// canonical manifest 입력의 최대 크기입니다.
+pub const MAX_FIXTURE_MANIFEST_BYTES: usize = 1024 * 1024;
 const EXPECTED_FIXTURE_IDS: [&str; 6] = [
     "small_nested_dto",
     "collection_list",
@@ -39,13 +47,15 @@ pub struct FixtureSpec {
 pub struct FixtureCatalog {
     manifest_version: String,
     source_path: String,
+    source_digest: String,
+    manifest_digest: String,
     fixtures: Vec<FixtureSpec>,
 }
 
 impl FixtureCatalog {
     /// 저장소에 checked-in 된 0.5.0 source와 manifest를 읽습니다.
     pub fn load() -> Result<Self, EvaluationError> {
-        Self::from_sources(
+        let catalog = Self::from_sources(
             include_str!(concat!(
                 env!("CARGO_MANIFEST_DIR"),
                 "/../../docs/benchmark/serialization-fixtures.tsv"
@@ -54,11 +64,45 @@ impl FixtureCatalog {
                 env!("CARGO_MANIFEST_DIR"),
                 "/../../docs/benchmark/serialization-fixtures-manifest.csv"
             )),
-        )
+        )?;
+        if catalog.source_digest != TRUSTED_CANONICAL_SOURCE_DIGEST
+            || catalog.manifest_digest != TRUSTED_FIXTURE_MANIFEST_DIGEST
+        {
+            return Err(EvaluationError::FixtureDigestMismatch);
+        }
+        Ok(catalog)
     }
 
     /// 테스트나 재현 도구가 제공한 source/manifest 쌍을 검증합니다.
     pub fn from_sources(source: &str, manifest: &str) -> Result<Self, EvaluationError> {
+        Self::from_sources_with_budget(source, manifest, ResourceBudget::default())
+    }
+
+    /// 고정 resource budget을 parser ingress에 적용해 source/manifest 쌍을 검증합니다.
+    pub fn from_sources_with_budget(
+        source: &str,
+        manifest: &str,
+        budget: ResourceBudget,
+    ) -> Result<Self, EvaluationError> {
+        if source.is_empty() || manifest.is_empty() {
+            return Err(EvaluationError::EmptyInput);
+        }
+        if source.len() > MAX_CANONICAL_SOURCE_BYTES {
+            return Err(EvaluationError::FixtureSourceTooLarge);
+        }
+        if manifest.len() > MAX_FIXTURE_MANIFEST_BYTES {
+            return Err(EvaluationError::ManifestTooLarge);
+        }
+        if source.len() as u64 > budget.max_input_bytes {
+            return Err(EvaluationError::BudgetExceeded(
+                crate::BudgetViolation::InputBytes,
+            ));
+        }
+        if manifest.len() as u64 > budget.max_schema_bytes {
+            return Err(EvaluationError::BudgetExceeded(
+                crate::BudgetViolation::SchemaBytes,
+            ));
+        }
         let source_rows = parse_source(source)?;
         let manifest_rows = parse_manifest(manifest)?;
         if source_rows.len() != EXPECTED_FIXTURE_IDS.len()
@@ -110,6 +154,8 @@ impl FixtureCatalog {
         Ok(Self {
             manifest_version: FIXTURE_MANIFEST_VERSION.to_owned(),
             source_path: CANONICAL_FIXTURE_SOURCE.to_owned(),
+            source_digest: digest(source),
+            manifest_digest: digest(manifest),
             fixtures,
         })
     }
@@ -122,6 +168,16 @@ impl FixtureCatalog {
     /// canonical source 경로를 반환합니다.
     pub fn source_path(&self) -> &str {
         &self.source_path
+    }
+
+    /// canonical TSV source의 독립 digest를 반환합니다.
+    pub fn source_digest(&self) -> &str {
+        &self.source_digest
+    }
+
+    /// fixture manifest의 독립 digest를 반환합니다.
+    pub fn manifest_digest(&self) -> &str {
+        &self.manifest_digest
     }
 
     /// canonical fixture를 선언 순서대로 반환합니다.
@@ -255,6 +311,10 @@ fn parse_csv_line(line: &str) -> Result<Vec<String>, EvaluationError> {
     }
     columns.push(current);
     Ok(columns)
+}
+
+fn digest(value: &str) -> String {
+    format!("fnv1a64:{:016x}", fnv1a64(value))
 }
 
 /// canonical payload에 사용하는 FNV-1a 64-bit hash입니다.

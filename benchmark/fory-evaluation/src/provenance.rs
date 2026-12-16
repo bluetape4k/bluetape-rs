@@ -1,4 +1,4 @@
-use crate::{FixtureCatalog, ResourceBudget};
+use crate::{EvaluationError, FixtureCatalog, ResourceBudget};
 use std::path::{Path, PathBuf};
 
 /// 한 evaluation 실행의 source와 budget provenance입니다.
@@ -12,6 +12,10 @@ pub struct RunMetadata {
     pub fixture_manifest_version: String,
     /// canonical source 경로입니다.
     pub canonical_source: String,
+    /// canonical TSV source의 독립 digest입니다.
+    pub canonical_source_digest: String,
+    /// fixture manifest의 독립 digest입니다.
+    pub fixture_manifest_digest: String,
     /// fixture cardinality입니다.
     pub fixture_count: usize,
     /// 적용한 고정 resource budget입니다.
@@ -26,6 +30,8 @@ impl RunMetadata {
             fory_version: crate::FORY_VERSION.to_owned(),
             fixture_manifest_version: catalog.manifest_version().to_owned(),
             canonical_source: catalog.source_path().to_owned(),
+            canonical_source_digest: catalog.source_digest().to_owned(),
+            fixture_manifest_digest: catalog.manifest_digest().to_owned(),
             fixture_count: catalog.fixtures().len(),
             resource_budget: ResourceBudget::default(),
         }
@@ -49,15 +55,26 @@ pub struct ArtifactPaths {
 
 impl ArtifactPaths {
     /// generation root와 release version으로 deterministic 경로를 구성합니다.
-    pub fn for_version(root: impl AsRef<Path>, version: &str) -> Self {
+    pub fn for_version(root: impl AsRef<Path>, version: &str) -> Result<Self, EvaluationError> {
+        if version.is_empty()
+            || version == "."
+            || version == ".."
+            || version.contains('/')
+            || version.contains('\\')
+            || !version.chars().all(|character| {
+                character.is_ascii_alphanumeric() || matches!(character, '.' | '-' | '_')
+            })
+        {
+            return Err(EvaluationError::InvalidArtifactVersion);
+        }
         let generation_root = root.as_ref().to_path_buf();
         let stem = format!("fory-{version}-rust");
-        Self {
+        Ok(Self {
             csv: generation_root.join(format!("{stem}.csv")),
             report: generation_root.join(format!("{stem}.md")),
             raw: generation_root.join("raw").join(format!("{stem}.txt")),
             manifest: generation_root.join(format!("{stem}.manifest.json")),
             generation_root,
-        }
+        })
     }
 }

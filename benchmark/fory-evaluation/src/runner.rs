@@ -69,12 +69,18 @@ pub struct BudgetObservation {
     pub records: u64,
     /// child process/task 수입니다.
     pub process_count: u64,
+    /// child resident memory byte 수입니다.
+    pub runner_memory_bytes: u64,
     /// child output byte 수입니다.
     pub runner_output_bytes: u64,
     /// temporary storage byte 수입니다.
     pub temp_bytes: u64,
     /// child wall-time입니다.
     pub wall_time: Duration,
+    /// 전체 harness generation wall-time입니다.
+    pub generation_wall_time: Duration,
+    /// 동시에 실행된 sandbox 수입니다.
+    pub runner_parallelism: u64,
 }
 
 impl ResourceBudget {
@@ -107,6 +113,11 @@ impl ResourceBudget {
                 BudgetViolation::ProcessCount,
             ));
         }
+        if observation.runner_memory_bytes > self.max_runner_memory_bytes {
+            return Err(EvaluationError::BudgetExceeded(
+                BudgetViolation::RunnerMemory,
+            ));
+        }
         if observation.runner_output_bytes > self.max_runner_output_bytes {
             return Err(EvaluationError::BudgetExceeded(
                 BudgetViolation::RunnerOutput,
@@ -117,6 +128,16 @@ impl ResourceBudget {
         }
         if observation.wall_time > self.max_runner_wall_time {
             return Err(EvaluationError::BudgetExceeded(BudgetViolation::WallTime));
+        }
+        if observation.generation_wall_time > self.max_generation_wall_time {
+            return Err(EvaluationError::BudgetExceeded(
+                BudgetViolation::GenerationWallTime,
+            ));
+        }
+        if observation.runner_parallelism > self.runner_parallelism {
+            return Err(EvaluationError::BudgetExceeded(
+                BudgetViolation::Parallelism,
+            ));
         }
         Ok(())
     }

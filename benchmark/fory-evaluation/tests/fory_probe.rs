@@ -10,12 +10,12 @@ fn native_and_xlang_builder_contracts_are_explicit() {
     let native = native_fory().expect("native registration should compile");
     assert!(!native.is_xlang());
     assert!(!native.is_compatible());
-    assert!(native.config().is_track_ref());
+    assert!(native.tracks_references());
 
     let xlang = xlang_fory().expect("xlang registration should compile");
     assert!(xlang.is_xlang());
     assert!(xlang.is_compatible());
-    assert!(!xlang.config().is_track_ref());
+    assert!(!xlang.tracks_references());
 }
 
 #[test]
@@ -24,10 +24,7 @@ fn typed_native_and_xlang_roundtrips_pass() {
     xlang_roundtrip().expect("xlang typed roundtrip should pass");
     assert_eq!(probe_status(EvaluationMode::NativeRust), ProbeStatus::Pass);
     assert_eq!(probe_status(EvaluationMode::XlangObject), ProbeStatus::Pass);
-    assert_eq!(
-        probe_status(EvaluationMode::ForyIdl),
-        ProbeStatus::BlockedApiUnsupported
-    );
+    assert_eq!(probe_status(EvaluationMode::ForyIdl), ProbeStatus::Deferred);
 }
 
 #[test]
