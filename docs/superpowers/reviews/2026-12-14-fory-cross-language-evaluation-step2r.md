@@ -1,9 +1,9 @@
 # Issue #115 Apache Fory 평가 설계 Step 2-R 통합 리뷰
 
-날짜: 2026-12-14 KST  
-대상: `docs/superpowers/specs/2026-12-14-fory-cross-language-evaluation-design.md`  
-기준 범위: `origin/develop` `c6347ccbfd34556aea8ad71225c635484dbbfd6c`에서 작성된 설계  
-결정: evaluation-first, production Fory adapter 보류  
+날짜: 2026-12-14 KST
+대상: `docs/superpowers/specs/2026-12-14-fory-cross-language-evaluation-design.md`
+기준 범위: `origin/develop` `c6347ccbfd34556aea8ad71225c635484dbbfd6c`에서 작성된 설계
+결정: evaluation-first, production Fory adapter 보류
 
 ## 리뷰 실행과 fallback 경계
 

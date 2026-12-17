@@ -1,7 +1,7 @@
 # Apache Fory cross-language 평가 설계
 
-날짜: 2026-12-14 KST  
-상태: 승인된 evaluation-first 설계, Step 2-R 통합 fallback review PASS (P0=0, P1=0)  
+날짜: 2026-12-14 KST
+상태: 승인된 evaluation-first 설계, Step 2-R 통합 fallback review PASS (P0=0, P1=0)
 범위: Issue #115, milestone `0.5.4`, `bluetape4k/bluetape-rs`
 
 ## 결정 요약
