@@ -327,3 +327,22 @@ pub fn render_blocked_raw(metadata: &RunMetadata, reason: &str) -> String {
         provenance = render_provenance_lines(metadata),
     )
 }
+
+/// 실행 단계에서 오류가 발생해도 재현 가능한 blocked manifest를 남깁니다.
+pub fn render_blocked_manifest(metadata: &RunMetadata, reason: &str) -> String {
+    format!(
+        "{{\n  \"status\": \"{BLOCKED_ARTIFACT_STATUS}\",\n  \"reason\": \"{reason}\",\n  \"benchmark_version\": \"{benchmark_version}\",\n  \"fory_version\": \"{fory_version}\",\n  \"native_rust_status\": \"FAILED\",\n  \"xlang_object_status\": \"FAILED\",\n  \"fory_idl_status\": \"DEFERRED_NOT_PROBED\",\n  \"budget_status\": \"FAILED\",\n  \"warmup_iterations\": 0,\n  \"measured_samples\": 0,\n  \"generation_ns\": 0,\n  \"repository_commit\": \"{repository_commit}\",\n  \"rustc\": \"{rustc}\",\n  \"cargo\": \"{cargo}\",\n  \"platform\": \"{platform}\",\n  \"cpu_model\": \"{cpu_model}\",\n  \"timestamp_unix\": {timestamp_unix},\n  \"command\": \"{command}\",\n  \"canonical_source_digest\": \"{source_digest}\",\n  \"fixture_manifest_digest\": \"{manifest_digest}\"\n}}\n",
+        reason = json_string(reason),
+        benchmark_version = json_string(&metadata.benchmark_version),
+        fory_version = json_string(&metadata.fory_version),
+        repository_commit = json_string(&metadata.repository_commit),
+        rustc = json_string(&metadata.rustc),
+        cargo = json_string(&metadata.cargo),
+        platform = json_string(&metadata.platform),
+        cpu_model = json_string(&metadata.cpu_model),
+        timestamp_unix = metadata.timestamp_unix,
+        command = json_string(&metadata.command),
+        source_digest = json_string(&metadata.canonical_source_digest),
+        manifest_digest = json_string(&metadata.fixture_manifest_digest),
+    )
+}
