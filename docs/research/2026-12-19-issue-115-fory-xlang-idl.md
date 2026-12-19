@@ -1,9 +1,9 @@
 # Issue #115 Fory xlang/IDL 후속 평가
 
-기준일: 2026-12-19 KST  
-Issue: #115 `Apache Fory cross-language serialization adapter 평가`  
-작업 branch: `feat/issue-115-xlang-idl`  
-기준 head: `ff5a2a85f523271d0dfd9d1a568fce4217237fae`  
+기준일: 2026-12-19 KST
+Issue: #115 `Apache Fory cross-language serialization adapter 평가`
+작업 branch: `feat/issue-115-xlang-idl`
+기준 head: `33a889273a22d2d7f23db14fa8c330d17b5abf69`
 범위: benchmark-only xlang/IDL evidence와 정확한 blocker materialization
 
 ## 결론

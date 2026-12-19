@@ -1,7 +1,7 @@
 # Issue #115 xlang/IDL 구현 lesson
 
 기준일: 2026-12-19 KST
-대상 commit: `9af8f65b6701f26219c5335cddd20bfcad386230`
+대상 commit: `33a889273a22d2d7f23db14fa8c330d17b5abf69`
 범위: benchmark-only Fory xlang/IDL evidence
 
 ## 배경
@@ -27,11 +27,11 @@ ambient toolchain 경계가 충분히 고정되지 않았다는 P1을 받았다.
 
 ## 결과와 검증
 
-수리 후 `cargo test --workspace --locked`, Clippy, Rustdoc, format/diff check,
-source checksum과 CLI smoke가 통과했다. CLI는 600개 unique row key와 evidence
-digest를 출력하고, IDL receipt는 `available=true`이지만 모든 언어 runner가
-`not-provisioned`라 matrix 상태는 `BLOCKED`로 유지한다. production
-serialization graph는 변경하지 않았다.
+사전 PR exact head에서 `cargo test --workspace --locked`, Clippy, Rustdoc,
+format/diff check, source checksum과 CLI smoke가 통과했다. CLI는 600개 unique
+row key와 evidence digest를 출력하고, IDL receipt는 `available=true`이지만 모든
+언어 runner가 `not-provisioned`라 matrix 상태는 `BLOCKED`로 유지한다.
+production serialization graph는 변경하지 않았다.
 
 ## 놓친 점과 다음 guard
 
@@ -49,6 +49,17 @@ serialization graph는 변경하지 않았다.
 실제 runner가 없는 상태에서는 `PASS`를 만들 수 없는 테스트를 추가한다. 실제
 runner provision 단계에서는 private staging directory와 atomic rename을
 추가해 artifact partial write 위험도 함께 줄인다.
+
+## PR에서 드러난 추가 miss와 guard
+
+PR #150의 exact head `33a889273a22d2d7f23db14fa8c330d17b5abf69`에서 로컬 Clippy가
+통과했더라도 GitHub의 required `Clippy` job은
+`benchmark/fory-evaluation/src/matrix.rs:574`의 `clippy::format_collect`를
+`-D warnings`로 실패시켰다. 로컬 toolchain과 hosted runner의 lint set이 다를 수
+있음을 확인했으므로, digest 문자열은 iterator `format!` 수집 대신 `String`에
+직접 기록하도록 수리하고 exact head CI를 다시 확인한다. 앞으로는 PR 생성 직후
+required check 결론을 반드시 read-back하고, `git diff --check origin/develop...HEAD`
+도 committed range에 대해 실행한다.
 
 ## Lesson DoD
 

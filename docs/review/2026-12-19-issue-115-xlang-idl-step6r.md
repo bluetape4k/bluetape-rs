@@ -4,7 +4,7 @@ Inline verdict: PASS; P0=0, P1=0.
 
 기준일: 2026-12-19 KST
 작업 유형: Type A Full Feature, benchmark-only 평가 harness
-리뷰 대상 exact head: `9af8f65b6701f26219c5335cddd20bfcad386230`
+리뷰 대상 exact head: `33a889273a22d2d7f23db14fa8c330d17b5abf69`
 비교 기준선: `ff5a2a85f523271d0dfd9d1a568fce4217237fae`
 작업 worktree: `.worktrees/feat-issue-115-xlang-idl`
 Issue: #115 `Apache Fory cross-language serialization adapter 평가`
@@ -143,7 +143,7 @@ developer lane)`은 maintainer 범위에 따른 human-review subgate에만 적�
 | `cargo test --workspace --locked` | PASS |
 | `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings` | PASS |
 | `RUSTDOCFLAGS='-D warnings' cargo doc --workspace --no-deps --locked` | PASS |
-| `cargo fmt --all -- --check && git diff --check` | PASS |
+| `cargo fmt --all -- --check && git diff --check origin/develop...HEAD` | PASS |
 | `shasum -a 256 --check benchmark/fory-evaluation/provenance/expected-sources.sha256` | PASS |
 | `cargo run -p fory-evaluation --locked -- run --output <smoke-dir> --version 0.5.4` + manifest assertions | PASS; 600 rows, mode별 300, unique evidence 600 |
 
@@ -165,5 +165,6 @@ KO-01~KO-07: PASS. 변경된 한국어 문서에 대해 사실·숫자·명령·
 
 현재 worktree는 exact commit에서 보존한다. 다음 작업은 다섯 언어의 locked/offline
 runner, generated registration과 payload round-trip을 provision한 뒤 동일한
-600-row inventory와 5개 security probe를 재실행하는 것이다. PR 생성과 Step 7-R은
-별도 사용자 승인 이후에만 진행한다.
+600-row inventory와 5개 security probe를 재실행하는 것이다. 이 pre-PR 증거를
+기준으로 PR #150이 `develop`에 생성되었고, Step 7-R은 실제 PR diff와 live CI를
+대상으로 별도 수행한다. merge와 release는 여전히 이 문서의 범위 밖이다.
