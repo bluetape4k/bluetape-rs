@@ -24,6 +24,7 @@ fn run_command_writes_explicit_blocked_artifacts() {
     let matrix_report = root.join("fory-0.5.4-xlang-idl.md");
     let matrix_manifest = root.join("fory-0.5.4-xlang-idl.manifest.json");
     let matrix_raw = root.join("raw/fory-0.5.4-xlang-idl.txt");
+    let evidence = root.join("benchmark/evidence.json");
     for path in [
         &report,
         &csv,
@@ -34,6 +35,7 @@ fn run_command_writes_explicit_blocked_artifacts() {
         &matrix_report,
         &matrix_manifest,
         &matrix_raw,
+        &evidence,
     ] {
         assert!(path.is_file(), "missing artifact: {}", path.display());
     }
@@ -79,6 +81,27 @@ fn run_command_writes_explicit_blocked_artifacts() {
             .unwrap()
             .contains("\"evidence_inventory_sha256\"")
     );
+    let matrix_manifest_json: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&matrix_manifest).unwrap())
+            .expect("matrix manifest JSON");
+    assert_eq!(
+        matrix_manifest_json["expected_evidence_keys"]
+            .as_array()
+            .unwrap()
+            .len(),
+        973
+    );
+    assert_eq!(
+        matrix_manifest_json["evidence_rows"]
+            .as_array()
+            .unwrap()
+            .len(),
+        373
+    );
+    let evidence_contents = fs::read_to_string(&evidence).unwrap();
+    let evidence_json: serde_json::Value =
+        serde_json::from_str(&evidence_contents).expect("evidence JSON");
+    assert_eq!(evidence_json["rows"].as_object().unwrap().len(), 973);
     assert!(
         fs::read_to_string(&matrix_raw)
             .unwrap()

@@ -157,6 +157,8 @@ pub struct MatrixArtifactPaths {
     pub manifest: PathBuf,
     /// raw matrix provenance입니다.
     pub raw: PathBuf,
+    /// canonical metric/non-metric evidence document입니다.
+    pub evidence: PathBuf,
 }
 
 impl MatrixArtifactPaths {
@@ -172,6 +174,7 @@ impl MatrixArtifactPaths {
             raw: generation_root
                 .join("raw")
                 .join(format!("fory-{version}-xlang-idl.txt")),
+            evidence: generation_root.join("benchmark").join("evidence.json"),
             generation_root,
         })
     }

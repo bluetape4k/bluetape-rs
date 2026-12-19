@@ -7,6 +7,7 @@
 
 use crate::{EvaluationError, FixtureCatalog, RunMetadata};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::{Display, Formatter, Write as _};
@@ -47,6 +48,10 @@ const FDL_SOURCE: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/schema/fory-fixtures.fdl"
 ));
+const FDL_V2_SOURCE: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/schema/fory-fixtures-v2.fdl"
+));
 const EXPECTED_LANGUAGES: [Language; 5] = [
     Language::Rust,
     Language::Go,
@@ -62,6 +67,315 @@ const EXPECTED_FIXTURES: [&str; 6] = [
     "numeric_heavy",
     "optional_null_like",
     "medium_cache_payload",
+];
+const EXPECTED_MALFORMED_ROWS: [(&str, &str, &str, &str, &str, &str, &str); 32] = [
+    (
+        "zero",
+        "all",
+        "0-byte input",
+        "empty_input",
+        "EmptyInput",
+        "reject",
+        "empty_input",
+    ),
+    (
+        "input-exact",
+        "all",
+        "exactly max_input_bytes",
+        "none",
+        "None",
+        "accept",
+        "none",
+    ),
+    (
+        "input-plus-one",
+        "all",
+        "max_input_bytes+1 before parse",
+        "input_bytes",
+        "PayloadTooLarge",
+        "reject",
+        "input_bytes",
+    ),
+    (
+        "schema-exact",
+        "all",
+        "exactly max_schema_bytes",
+        "none",
+        "None",
+        "accept",
+        "none",
+    ),
+    (
+        "schema-plus-one",
+        "all",
+        "max_schema_bytes+1 before registration",
+        "schema_bytes",
+        "SchemaTooLarge",
+        "reject",
+        "schema_bytes",
+    ),
+    (
+        "decoded-exact",
+        "all",
+        "preflight metadata exactly max_decoded_bytes",
+        "none",
+        "None",
+        "accept",
+        "none",
+    ),
+    (
+        "decoded-plus-one",
+        "all",
+        "preflight metadata max_decoded_bytes+1",
+        "decoded_bytes",
+        "ResourceLimit",
+        "reject",
+        "decoded_bytes",
+    ),
+    (
+        "depth-exact",
+        "all",
+        "root depth 0 and max edge depth exactly max_depth",
+        "none",
+        "None",
+        "accept",
+        "none",
+    ),
+    (
+        "depth-plus-one",
+        "all",
+        "one edge beyond max_depth",
+        "depth",
+        "ResourceLimit",
+        "reject",
+        "depth",
+    ),
+    (
+        "reference-exact",
+        "all",
+        "unique reference IDs exactly max_references",
+        "none",
+        "None",
+        "accept",
+        "none",
+    ),
+    (
+        "reference-plus-one",
+        "all",
+        "one new unique reference beyond limit",
+        "references",
+        "ResourceLimit",
+        "reject",
+        "references",
+    ),
+    (
+        "record-exact",
+        "all",
+        "logical records emitted exactly max_records",
+        "none",
+        "None",
+        "accept",
+        "none",
+    ),
+    (
+        "record-plus-one",
+        "all",
+        "one logical record beyond max_records",
+        "records",
+        "ResourceLimit",
+        "reject",
+        "records",
+    ),
+    (
+        "output-exact",
+        "runner",
+        "bytes written exactly max_runner_output_bytes",
+        "none",
+        "None",
+        "accept",
+        "none",
+    ),
+    (
+        "output-plus-one",
+        "runner",
+        "one byte beyond output budget before write",
+        "output",
+        "ResourceLimit",
+        "reject",
+        "output",
+    ),
+    (
+        "temp-exact",
+        "runner",
+        "bytes staged exactly max_temp_bytes",
+        "none",
+        "None",
+        "accept",
+        "none",
+    ),
+    (
+        "temp-plus-one",
+        "runner",
+        "one byte beyond temp budget before write",
+        "temp",
+        "ResourceLimit",
+        "reject",
+        "temp",
+    ),
+    (
+        "wall-time-exact",
+        "runner",
+        "fake child clock exactly 30_000 ms",
+        "none",
+        "None",
+        "accept",
+        "none",
+    ),
+    (
+        "wall-time-plus-one",
+        "runner",
+        "fake child clock at 30_001 ms",
+        "wall_time",
+        "Timeout",
+        "reject",
+        "wall_time",
+    ),
+    (
+        "truncated-first",
+        "all",
+        "truncate first framed byte",
+        "truncated",
+        "InvalidData",
+        "reject",
+        "truncated",
+    ),
+    (
+        "truncated-middle",
+        "all",
+        "truncate middle framed byte",
+        "truncated",
+        "InvalidData",
+        "reject",
+        "truncated",
+    ),
+    (
+        "truncated-last",
+        "all",
+        "truncate final framed byte",
+        "truncated",
+        "InvalidData",
+        "reject",
+        "truncated",
+    ),
+    (
+        "random-bytes",
+        "all",
+        "deterministic seeded random bytes",
+        "random_bytes",
+        "InvalidData",
+        "reject",
+        "random_bytes",
+    ),
+    (
+        "wrong-mode",
+        "all",
+        "valid payload with another mode tuple",
+        "wrong_mode",
+        "TypeMismatch",
+        "reject",
+        "wrong_mode",
+    ),
+    (
+        "wrong-type",
+        "all",
+        "valid envelope with another logical type",
+        "wrong_type",
+        "TypeMismatch",
+        "reject",
+        "wrong_type",
+    ),
+    (
+        "unknown-namespace",
+        "all",
+        "valid type under non-allowlisted namespace",
+        "registration",
+        "RegistrationDenied",
+        "reject",
+        "unknown_namespace",
+    ),
+    (
+        "depth-bomb",
+        "all",
+        "deterministic nesting one edge beyond max_depth",
+        "depth",
+        "ResourceLimit",
+        "reject",
+        "depth",
+    ),
+    (
+        "huge-record",
+        "all",
+        "deterministic records one beyond max_records",
+        "records",
+        "ResourceLimit",
+        "reject",
+        "records",
+    ),
+    (
+        "huge-reference",
+        "all",
+        "deterministic refs one beyond max_references",
+        "references",
+        "ResourceLimit",
+        "reject",
+        "references",
+    ),
+    (
+        "symlink-input",
+        "runner",
+        "input path is a symlink",
+        "symlink",
+        "InputRejected",
+        "reject",
+        "symlink",
+    ),
+    (
+        "output-flood",
+        "runner",
+        "child attempts max_runner_output_bytes+1",
+        "output",
+        "ResourceLimit",
+        "reject",
+        "output",
+    ),
+    (
+        "timeout-child",
+        "runner",
+        "deterministic child exceeds fake wall clock",
+        "wall_time",
+        "Timeout",
+        "reject",
+        "wall_time",
+    ),
+];
+const EXPECTED_PRECEDENCE_STAGES: [&str; 17] = [
+    "empty_input",
+    "input_bytes",
+    "schema_bytes",
+    "decoded_bytes",
+    "depth",
+    "references",
+    "records",
+    "output",
+    "temp",
+    "wall_time",
+    "truncated",
+    "random_bytes",
+    "wrong_mode",
+    "wrong_type",
+    "registration",
+    "symlink",
+    "none",
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -339,7 +653,7 @@ impl EvidenceInventory {
         {
             return Err(EvaluationError::EvidenceInventoryInvalid);
         }
-        if self.source_artifacts.len() != 5
+        if self.source_artifacts.len() != 6
             || self.non_metric.evolution_rows != 48
             || self.non_metric.reference_rows != 12
             || self.non_metric.malformed_rows != 32
@@ -373,6 +687,7 @@ impl EvidenceInventory {
                 "benchmark/fory-evaluation/schema/malformed-vectors.tsv" => (MALFORMED_SOURCE, 32),
                 "benchmark/fory-evaluation/schema/security-probes.tsv" => (SECURITY_SOURCE, 5),
                 "benchmark/fory-evaluation/schema/fory-fixtures.fdl" => (FDL_SOURCE, 0),
+                "benchmark/fory-evaluation/schema/fory-fixtures-v2.fdl" => (FDL_V2_SOURCE, 0),
                 _ => return Err(EvaluationError::EvidenceInventoryInvalid),
             };
             if artifact.data_rows != expected_rows
@@ -399,6 +714,8 @@ impl EvidenceInventory {
 }
 
 fn validate_evolution_source() -> Result<(), EvaluationError> {
+    let fdl_v1_hash = sha256_hex(FDL_SOURCE.as_bytes());
+    let fdl_v2_hash = sha256_hex(FDL_V2_SOURCE.as_bytes());
     let mut rows = 0usize;
     for line in EVOLUTION_SOURCE.lines().skip(1) {
         let fields = line.split('\t').collect::<Vec<_>>();
@@ -408,7 +725,7 @@ fn validate_evolution_source() -> Result<(), EvaluationError> {
             || !["writer_to_reader", "reader_to_writer"].contains(&fields[2])
             || fields[5].len() != 64
             || fields[6].len() != 64
-            || fields[7] != "canonical_value_or_exact_unsupported"
+            || fields[7] != "EXACT_UNSUPPORTED:BLOCKED_IDL_COMPILER_UNAVAILABLE"
             || fields[8] != "BLOCKED_IDL_COMPILER_UNAVAILABLE"
         {
             return Err(EvaluationError::EvidenceInventoryInvalid);
@@ -420,8 +737,18 @@ fn validate_evolution_source() -> Result<(), EvaluationError> {
         };
         if fields[3] != expected.0
             || fields[4] != expected.1
-            || fields[5] != sha256_hex(expected.0.as_bytes())
-            || fields[6] != sha256_hex(expected.1.as_bytes())
+            || fields[5]
+                != if expected.0 == "fdl-v1" {
+                    &fdl_v1_hash
+                } else {
+                    &fdl_v2_hash
+                }
+            || fields[6]
+                != if expected.1 == "fdl-v1" {
+                    &fdl_v1_hash
+                } else {
+                    &fdl_v2_hash
+                }
         {
             return Err(EvaluationError::EvidenceInventoryInvalid);
         }
@@ -469,61 +796,20 @@ fn validate_reference_source() -> Result<(), EvaluationError> {
 }
 
 fn validate_malformed_source() -> Result<(), EvaluationError> {
-    let expected_ids = [
-        "zero",
-        "input-exact",
-        "input-plus-one",
-        "schema-exact",
-        "schema-plus-one",
-        "decoded-exact",
-        "decoded-plus-one",
-        "depth-exact",
-        "depth-plus-one",
-        "reference-exact",
-        "reference-plus-one",
-        "record-exact",
-        "record-plus-one",
-        "output-exact",
-        "output-plus-one",
-        "temp-exact",
-        "temp-plus-one",
-        "wall-time-exact",
-        "wall-time-plus-one",
-        "truncated-first",
-        "truncated-middle",
-        "truncated-last",
-        "random-bytes",
-        "wrong-mode",
-        "wrong-type",
-        "unknown-namespace",
-        "depth-bomb",
-        "huge-record",
-        "huge-reference",
-        "symlink-input",
-        "output-flood",
-        "timeout-child",
-    ];
-    let mut seen = BTreeSet::new();
-    for line in MALFORMED_SOURCE.lines().skip(1) {
+    let actual = MALFORMED_SOURCE.lines().skip(1).collect::<Vec<_>>();
+    if actual.len() != EXPECTED_MALFORMED_ROWS.len() {
+        return Err(EvaluationError::EvidenceInventoryInvalid);
+    }
+    for (line, expected) in actual.iter().zip(EXPECTED_MALFORMED_ROWS) {
         let fields = line.split('\t').collect::<Vec<_>>();
-        if fields.len() != 7
-            || !expected_ids.contains(&fields[0])
-            || !["all", "runner"].contains(&fields[1])
-            || fields[2].is_empty()
-            || fields[3].is_empty()
-            || fields[4].is_empty()
-            || !["accept", "reject"].contains(&fields[5])
-            || fields[6].is_empty()
-            || !seen.insert(fields[0])
-        {
+        let expected_fields = [
+            expected.0, expected.1, expected.2, expected.3, expected.4, expected.5, expected.6,
+        ];
+        if fields.len() != 7 || fields.as_slice() != expected_fields {
             return Err(EvaluationError::EvidenceInventoryInvalid);
         }
     }
-    if seen.len() == expected_ids.len() && seen.iter().all(|id| expected_ids.contains(id)) {
-        Ok(())
-    } else {
-        Err(EvaluationError::EvidenceInventoryInvalid)
-    }
+    Ok(())
 }
 
 fn validate_security_source() -> Result<(), EvaluationError> {
@@ -733,6 +1019,175 @@ impl MatrixEvidenceRow {
     }
 }
 
+const EVIDENCE_DOCUMENT_PATH: &str = "benchmark/evidence.json";
+const NON_METRIC_REPRODUCTION_COMMAND: &str =
+    "cargo run -p fory-evaluation --locked -- run --output <run-dir> --version 0.5.4";
+const EMPTY_STREAM_SHA256: &str =
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct EvidenceObject {
+    status: MatrixRowStatus,
+    blocker_code: Option<String>,
+    reproduction_command: String,
+    exit_code: Option<i32>,
+    stdout_sha256: Option<String>,
+    stderr_sha256: Option<String>,
+    source_ref: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct EvidenceSource {
+    source_key: String,
+    kind: String,
+    mode: String,
+    runner: String,
+    id: String,
+    reproduction_command: String,
+    status: MatrixRowStatus,
+    expected_result: String,
+    observed_result: String,
+    blocker_code: Option<String>,
+    stdout_sha256: String,
+    stderr_sha256: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct EvidenceDocument {
+    schema_version: String,
+    rows: BTreeMap<String, EvidenceObject>,
+    sources: BTreeMap<String, EvidenceSource>,
+}
+
+fn rfc6901_escape(value: &str) -> String {
+    value.replace('~', "~0").replace('/', "~1")
+}
+
+fn pointer_token(value: &str) -> String {
+    percent_encode(&rfc6901_escape(value))
+}
+
+fn evidence_pointer(key: &str) -> String {
+    format!("{EVIDENCE_DOCUMENT_PATH}#/rows/{}", pointer_token(key))
+}
+
+fn source_pointer(key: &str) -> String {
+    format!("{EVIDENCE_DOCUMENT_PATH}#/sources/{}", pointer_token(key))
+}
+
+fn evidence_source_key(kind: &str, mode: &str, runner: &str, id: &str) -> String {
+    format!("evidence-v1|{kind}|{mode}|{runner}|{}", pointer_token(id))
+}
+
+fn canonical_value(value: &Value) -> Value {
+    match value {
+        Value::Object(object) => {
+            let mut entries = object.iter().collect::<Vec<_>>();
+            entries.sort_by(|left, right| left.0.cmp(right.0));
+            let mut sorted = serde_json::Map::new();
+            for (key, value) in entries {
+                sorted.insert(key.clone(), canonical_value(value));
+            }
+            Value::Object(sorted)
+        }
+        Value::Array(values) => Value::Array(values.iter().map(canonical_value).collect()),
+        other => other.clone(),
+    }
+}
+
+fn canonical_json(value: &Value) -> Result<String, EvaluationError> {
+    serde_json::to_string(&canonical_value(value))
+        .map_err(|_| EvaluationError::EvidenceInventoryInvalid)
+}
+
+fn canonical_json_sha256(value: &Value) -> Result<String, EvaluationError> {
+    Ok(sha256_hex(canonical_json(value)?.as_bytes()))
+}
+
+fn metric_evidence_object(row: &MatrixEvidenceRow, source_key: &str) -> EvidenceObject {
+    EvidenceObject {
+        status: row.row_status,
+        blocker_code: row.blocker_code.clone(),
+        reproduction_command: row.reproduction_command.clone(),
+        exit_code: None,
+        stdout_sha256: Some(EMPTY_STREAM_SHA256.to_owned()),
+        stderr_sha256: Some(EMPTY_STREAM_SHA256.to_owned()),
+        source_ref: Some(source_pointer(source_key)),
+    }
+}
+
+fn metric_evidence_source(row: &MatrixEvidenceRow) -> EvidenceSource {
+    let source_key = evidence_source_key(
+        "generation-deadline",
+        &row.mode.to_string(),
+        "none",
+        &row.row_key,
+    );
+    EvidenceSource {
+        source_key,
+        kind: "generation-deadline".to_owned(),
+        mode: row.mode.to_string(),
+        runner: "none".to_owned(),
+        id: row.row_key.clone(),
+        reproduction_command: row.reproduction_command.clone(),
+        status: row.row_status,
+        expected_result: row.row_status.to_string(),
+        observed_result: row
+            .blocker_code
+            .clone()
+            .unwrap_or_else(|| row.row_status.to_string()),
+        blocker_code: row.blocker_code.clone(),
+        stdout_sha256: EMPTY_STREAM_SHA256.to_owned(),
+        stderr_sha256: EMPTY_STREAM_SHA256.to_owned(),
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn insert_non_metric_evidence(
+    rows: &mut BTreeMap<String, EvidenceObject>,
+    sources: &mut BTreeMap<String, EvidenceSource>,
+    kind: &str,
+    mode: &str,
+    runner: &str,
+    id: String,
+    expected_result: String,
+    blocker_code: &str,
+) -> Result<(), EvaluationError> {
+    let source_key = evidence_source_key(kind, mode, runner, &id);
+    let source = EvidenceSource {
+        source_key: source_key.clone(),
+        kind: kind.to_owned(),
+        mode: mode.to_owned(),
+        runner: runner.to_owned(),
+        id,
+        reproduction_command: NON_METRIC_REPRODUCTION_COMMAND.to_owned(),
+        status: MatrixRowStatus::Blocked,
+        expected_result,
+        observed_result: "BLOCKED".to_owned(),
+        blocker_code: Some(blocker_code.to_owned()),
+        stdout_sha256: EMPTY_STREAM_SHA256.to_owned(),
+        stderr_sha256: EMPTY_STREAM_SHA256.to_owned(),
+    };
+    let evidence = EvidenceObject {
+        status: MatrixRowStatus::Blocked,
+        blocker_code: Some(blocker_code.to_owned()),
+        reproduction_command: NON_METRIC_REPRODUCTION_COMMAND.to_owned(),
+        exit_code: None,
+        stdout_sha256: Some(EMPTY_STREAM_SHA256.to_owned()),
+        stderr_sha256: Some(EMPTY_STREAM_SHA256.to_owned()),
+        source_ref: Some(source_pointer(&source_key)),
+    };
+    if rows.insert(source_key.clone(), evidence).is_some()
+        || sources.insert(source_key, source).is_some()
+    {
+        return Err(EvaluationError::EvidenceInventoryInvalid);
+    }
+    Ok(())
+}
+
 /// matrix 산출물에 결합하는 실행 provenance입니다.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MatrixProvenance {
@@ -831,23 +1286,6 @@ fn canonical_row_key(fields: &[String; 7]) -> String {
     format!("row-v1|7|{encoded}")
 }
 
-fn blocker_evidence_sha256(
-    row_key: &str,
-    blocker_code: &str,
-    source_ref: &str,
-    evidence_ref: &str,
-    provenance: &MatrixProvenance,
-) -> String {
-    let projection = format!(
-        "row_key={row_key}\nblocker_code={blocker_code}\nsource_ref={source_ref}\nevidence_ref={evidence_ref}\ninventory_sha256={}\nrunner_manifest_sha256={}\ngenerated_output_manifest_sha256={}\ngenerated_output_sha256={}\n",
-        provenance.inventory_sha256,
-        provenance.runner_manifest_sha256,
-        provenance.generated_output_manifest_sha256,
-        provenance.generated_output_sha256,
-    );
-    sha256_hex(projection.as_bytes())
-}
-
 /// xlang와 Fory IDL matrix의 deterministic row 집합입니다.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CrossLanguageMatrix {
@@ -918,14 +1356,6 @@ impl CrossLanguageMatrix {
                                 "benchmark/fory-evaluation/provenance/expected-runner-digests.json"
                                     .to_owned()
                             };
-                            let evidence_ref = format!("{source_ref}#{row_key}");
-                            let evidence_sha256 = blocker_evidence_sha256(
-                                &row_key,
-                                blocker_code,
-                                &source_ref,
-                                &evidence_ref,
-                                &provenance,
-                            );
                             rows.push(MatrixEvidenceRow {
                                 mode: mode.mode,
                                 producer,
@@ -939,23 +1369,222 @@ impl CrossLanguageMatrix {
                                 blocker_code: Some(blocker_code.to_owned()),
                                 reproduction_command: "cargo run -p fory-evaluation --locked -- run --output <run-dir> --version 0.5.4".to_owned(),
                                 source_ref,
-                                evidence_ref,
-                                evidence_sha256,
+                                evidence_ref: String::new(),
+                                evidence_sha256: String::new(),
                             });
                         }
                     }
                 }
             }
         }
-        let matrix = Self {
+        let mut matrix = Self {
             inventory,
             capabilities,
             idl_compiler,
             provenance,
             rows,
         };
+        matrix.bind_metric_evidence()?;
         matrix.validate()?;
         Ok(matrix)
+    }
+
+    fn bind_metric_evidence(&mut self) -> Result<(), EvaluationError> {
+        for row in &mut self.rows {
+            let source = metric_evidence_source(row);
+            let object = metric_evidence_object(row, &source.source_key);
+            let value = serde_json::to_value(object)
+                .map_err(|_| EvaluationError::EvidenceInventoryInvalid)?;
+            row.evidence_ref = evidence_pointer(&row.row_key);
+            row.evidence_sha256 = canonical_json_sha256(&value)?;
+        }
+        Ok(())
+    }
+
+    fn evidence_document(&self) -> Result<EvidenceDocument, EvaluationError> {
+        let mut rows = BTreeMap::new();
+        let mut sources = BTreeMap::new();
+        for row in &self.rows {
+            let source = metric_evidence_source(row);
+            let row_key = row.row_key.clone();
+            if rows
+                .insert(row_key, metric_evidence_object(row, &source.source_key))
+                .is_some()
+                || sources.insert(source.source_key.clone(), source).is_some()
+            {
+                return Err(EvaluationError::EvidenceInventoryInvalid);
+            }
+        }
+
+        for line in EVOLUTION_SOURCE.lines().skip(1) {
+            let fields = line.split('\t').collect::<Vec<_>>();
+            for mode in [MatrixMode::XlangObject, MatrixMode::ForyIdl] {
+                insert_non_metric_evidence(
+                    &mut rows,
+                    &mut sources,
+                    "evolution",
+                    &mode.to_string(),
+                    "none",
+                    format!("{}|{}|{}", fields[0], fields[1], fields[2]),
+                    fields[7].to_owned(),
+                    fields[8],
+                )?;
+            }
+        }
+        for line in REFERENCE_SOURCE.lines().skip(1) {
+            let fields = line.split('\t').collect::<Vec<_>>();
+            insert_non_metric_evidence(
+                &mut rows,
+                &mut sources,
+                "reference",
+                fields[0],
+                "none",
+                format!("{}|{}", fields[1], fields[2]),
+                fields[3].to_owned(),
+                fields[4],
+            )?;
+        }
+        for line in MALFORMED_SOURCE.lines().skip(1) {
+            let fields = line.split('\t').collect::<Vec<_>>();
+            let expected_result = format!(
+                "category={};first_failure_code={};precedence_stage={};outcome={}",
+                fields[4],
+                fields[6],
+                fields[3],
+                fields[5].to_ascii_uppercase()
+            );
+            let blocker_code = if fields[1] == "runner" {
+                "BLOCKED_RUNNER_NOT_PROVISIONED"
+            } else {
+                "BLOCKED_NON_METRIC_ORACLE_NOT_EXECUTED"
+            };
+            if fields[1] == "all" {
+                for mode in [
+                    "native_rust".to_owned(),
+                    MatrixMode::XlangObject.to_string(),
+                    MatrixMode::ForyIdl.to_string(),
+                ] {
+                    insert_non_metric_evidence(
+                        &mut rows,
+                        &mut sources,
+                        "malformed",
+                        &mode,
+                        "none",
+                        fields[0].to_owned(),
+                        expected_result.clone(),
+                        blocker_code,
+                    )?;
+                }
+            } else {
+                for mode in [MatrixMode::XlangObject, MatrixMode::ForyIdl] {
+                    for language in EXPECTED_LANGUAGES {
+                        insert_non_metric_evidence(
+                            &mut rows,
+                            &mut sources,
+                            "malformed",
+                            &mode.to_string(),
+                            &language.to_string(),
+                            fields[0].to_owned(),
+                            expected_result.clone(),
+                            blocker_code,
+                        )?;
+                    }
+                }
+            }
+        }
+        for stage in EXPECTED_PRECEDENCE_STAGES {
+            for mode in ["native_rust", "xlang_object", "fory_idl"] {
+                insert_non_metric_evidence(
+                    &mut rows,
+                    &mut sources,
+                    "precedence",
+                    mode,
+                    "none",
+                    stage.to_owned(),
+                    format!("exact_precedence={stage}"),
+                    "BLOCKED_PRECEDENCE_ORACLE_NOT_EXECUTED",
+                )?;
+            }
+        }
+        for line in SECURITY_SOURCE.lines().skip(1) {
+            let fields = line.split('\t').collect::<Vec<_>>();
+            insert_non_metric_evidence(
+                &mut rows,
+                &mut sources,
+                "security",
+                "native_rust",
+                "rust",
+                fields[0].to_owned(),
+                fields[2].to_owned(),
+                fields[3],
+            )?;
+            for mode in [MatrixMode::XlangObject, MatrixMode::ForyIdl] {
+                for language in EXPECTED_LANGUAGES {
+                    insert_non_metric_evidence(
+                        &mut rows,
+                        &mut sources,
+                        "security",
+                        &mode.to_string(),
+                        &language.to_string(),
+                        fields[0].to_owned(),
+                        fields[2].to_owned(),
+                        fields[3],
+                    )?;
+                }
+            }
+        }
+        if rows.len() != 973 || sources.len() != 973 {
+            return Err(EvaluationError::EvidenceInventoryInvalid);
+        }
+        Ok(EvidenceDocument {
+            schema_version: "evidence-v1".to_owned(),
+            rows,
+            sources,
+        })
+    }
+
+    /// canonical-json-v1 규칙으로 전체 metric/non-metric 증거를 렌더링합니다.
+    pub fn render_evidence_json(&self) -> Result<String, EvaluationError> {
+        let document = self.evidence_document()?;
+        let value = serde_json::to_value(document)
+            .map_err(|_| EvaluationError::EvidenceInventoryInvalid)?;
+        canonical_json(&value)
+    }
+
+    /// evidence 문서와 row/source pointer·digest binding을 독립적으로 검증합니다.
+    pub fn validate_evidence_json(&self, json: &str) -> Result<(), EvaluationError> {
+        let value = serde_json::from_str::<Value>(json)
+            .map_err(|_| EvaluationError::EvidenceInventoryInvalid)?;
+        let document = serde_json::from_value::<EvidenceDocument>(value.clone())
+            .map_err(|_| EvaluationError::EvidenceInventoryInvalid)?;
+        if canonical_json(&value)? != json {
+            return Err(EvaluationError::EvidenceInventoryInvalid);
+        }
+        for row in &self.rows {
+            let source = metric_evidence_source(row);
+            let object = document
+                .rows
+                .get(&row.row_key)
+                .ok_or(EvaluationError::EvidenceInventoryInvalid)?;
+            if object.source_ref.as_deref() != Some(source_pointer(&source.source_key).as_str())
+                || row.evidence_ref != evidence_pointer(&row.row_key)
+                || row.evidence_sha256
+                    != canonical_json_sha256(
+                        &serde_json::to_value(object)
+                            .map_err(|_| EvaluationError::EvidenceInventoryInvalid)?,
+                    )?
+            {
+                return Err(EvaluationError::EvidenceInventoryInvalid);
+            }
+            if document.sources.get(&source.source_key) != Some(&source) {
+                return Err(EvaluationError::EvidenceInventoryInvalid);
+            }
+        }
+        let expected = self.evidence_document()?;
+        if document != expected {
+            return Err(EvaluationError::EvidenceInventoryInvalid);
+        }
+        Ok(())
     }
 
     /// row cardinality, unique key, and status binding을 검증합니다.
@@ -1002,15 +1631,7 @@ impl CrossLanguageMatrix {
                             }
                         || expected_key != row.row_key
                         || !keys.insert(row.row_key.clone())
-                        || row.evidence_ref.is_empty()
-                        || row.evidence_sha256
-                            != blocker_evidence_sha256(
-                                &row.row_key,
-                                blocker_code,
-                                &row.source_ref,
-                                &row.evidence_ref,
-                                &self.provenance,
-                            )
+                        || row.evidence_ref != evidence_pointer(&row.row_key)
                 })
             {
                 return Err(EvaluationError::EvidenceInventoryInvalid);
@@ -1019,6 +1640,17 @@ impl CrossLanguageMatrix {
         if keys.len() != self.rows.len() {
             return Err(EvaluationError::EvidenceInventoryInvalid);
         }
+        for row in &self.rows {
+            let object = metric_evidence_object(row, &metric_evidence_source(row).source_key);
+            let expected_sha = canonical_json_sha256(
+                &serde_json::to_value(object)
+                    .map_err(|_| EvaluationError::EvidenceInventoryInvalid)?,
+            )?;
+            if row.evidence_sha256 != expected_sha {
+                return Err(EvaluationError::EvidenceInventoryInvalid);
+            }
+        }
+        self.validate_evidence_json(&self.render_evidence_json()?)?;
         Ok(())
     }
 
@@ -1069,6 +1701,31 @@ impl CrossLanguageMatrix {
             let rows = self.rows.iter().filter(|row| row.mode == mode).count();
             by_mode.insert(mode.to_string(), rows);
         }
+        let evidence_document = self.evidence_document()?;
+        let evidence_keys = evidence_document.rows.keys().cloned().collect::<Vec<_>>();
+        let metric_keys = self
+            .rows
+            .iter()
+            .map(|row| row.row_key.clone())
+            .collect::<BTreeSet<_>>();
+        let evidence_rows = evidence_document
+            .rows
+            .iter()
+            .filter(|(key, _)| !metric_keys.contains(*key))
+            .map(|(key, row)| {
+                serde_json::json!({
+                    "key": key,
+                    "status": row.status,
+                    "blocker_code": row.blocker_code,
+                    "reproduction_command": row.reproduction_command,
+                    "evidence_ref": evidence_pointer(key),
+                })
+            })
+            .collect::<Vec<_>>();
+        let evidence_sha256 = canonical_json_sha256(
+            &serde_json::to_value(&evidence_document)
+                .map_err(|_| EvaluationError::EvidenceInventoryInvalid)?,
+        )?;
         serde_json::to_string_pretty(&serde_json::json!({
             "schema_version": 1,
             "status": "BLOCKED",
@@ -1090,9 +1747,16 @@ impl CrossLanguageMatrix {
             },
             "expected_rows": self.rows.len(),
             "observed_rows": self.rows.len(),
+            "expected_metric_rows": self.rows.len(),
+            "observed_metric_rows": self.rows.len(),
+            "evidence_document": EVIDENCE_DOCUMENT_PATH,
+            "expected_evidence_rows": 973,
+            "observed_evidence_rows": 973,
             "expected_by_mode": by_mode,
-            "expected_evidence_keys": self.rows.iter().map(|row| row.evidence_ref.clone()).collect::<Vec<_>>(),
-            "observed_evidence_keys": self.rows.iter().map(|row| row.evidence_ref.clone()).collect::<Vec<_>>(),
+            "evidence_sha256": evidence_sha256,
+            "expected_evidence_keys": evidence_keys,
+            "observed_evidence_keys": evidence_document.rows.keys().cloned().collect::<Vec<_>>(),
+            "evidence_rows": evidence_rows,
             "capabilities": self.capabilities,
             "idl_compiler": self.idl_compiler,
             "rows": self.rows,
