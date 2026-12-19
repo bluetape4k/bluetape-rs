@@ -78,7 +78,6 @@ fn run_evaluation_artifact(mut args: impl Iterator<Item = String>) -> Result<(),
         let mut rows = Vec::with_capacity(catalog.fixtures().len() * 4);
         let mut samples =
             Vec::with_capacity(MEASURED_SAMPLES as usize * catalog.fixtures().len() * 4);
-        let source_bytes = catalog.source_bytes();
         for mode in [EvaluationMode::NativeRust, EvaluationMode::XlangObject] {
             let setup_started = Instant::now();
             let probe = match mode {
@@ -94,6 +93,11 @@ fn run_evaluation_artifact(mut args: impl Iterator<Item = String>) -> Result<(),
                     .map_err(|error| error.to_string())?;
                 let encoded_bytes = payload.len() as u64;
                 for direction in [FixtureDirection::Encode, FixtureDirection::Decode] {
+                    if direction == FixtureDirection::Decode {
+                        budget
+                            .validate_input_bytes(encoded_bytes)
+                            .map_err(|error| error.to_string())?;
+                    }
                     for _ in 0..WARMUP_ITERATIONS {
                         measure_direction(
                             &probe,
@@ -101,6 +105,7 @@ fn run_evaluation_artifact(mut args: impl Iterator<Item = String>) -> Result<(),
                             direction,
                             &payload,
                             fixture.iterations,
+                            &budget,
                         )?;
                     }
                     for sample_index in 0..MEASURED_SAMPLES {
@@ -110,10 +115,15 @@ fn run_evaluation_artifact(mut args: impl Iterator<Item = String>) -> Result<(),
                             direction,
                             &payload,
                             fixture.iterations,
+                            &budget,
                         )?;
                         budget
                             .validate_observed(BudgetObservation {
-                                input_bytes: source_bytes,
+                                input_bytes: if direction == FixtureDirection::Decode {
+                                    encoded_bytes
+                                } else {
+                                    0
+                                },
                                 runner_output_bytes: encoded_bytes,
                                 wall_time: std::time::Duration::from_nanos(
                                     total_ns.min(u64::MAX as u128) as u64,
@@ -250,6 +260,7 @@ fn measure_direction(
     direction: FixtureDirection,
     payload: &[u8],
     iterations: u32,
+    budget: &ResourceBudget,
 ) -> Result<u128, String> {
     let started = Instant::now();
     let mut sink = 0usize;
@@ -263,7 +274,7 @@ fn measure_direction(
             }
             FixtureDirection::Decode => {
                 probe
-                    .decode_fixture_payload(fixture_id, payload)
+                    .decode_fixture_payload_with_budget(fixture_id, payload, budget)
                     .map_err(|error| error.to_string())?;
                 sink = sink.wrapping_add(black_box(payload.len()));
             }

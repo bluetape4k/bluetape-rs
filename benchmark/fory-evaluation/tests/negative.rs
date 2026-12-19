@@ -174,3 +174,18 @@ fn observed_runner_budget_checks_only_measured_dimensions() {
         EvaluationError::BudgetExceeded(BudgetViolation::TempBytes)
     );
 }
+
+#[test]
+fn encoded_input_cap_has_exact_and_plus_one_precedence() {
+    let budget = ResourceBudget {
+        max_input_bytes: 8,
+        ..ResourceBudget::default()
+    };
+    budget
+        .validate_input_bytes(8)
+        .expect("exact encoded input cap should pass");
+    assert_eq!(
+        budget.validate_input_bytes(9),
+        Err(EvaluationError::BudgetExceeded(BudgetViolation::InputBytes))
+    );
+}

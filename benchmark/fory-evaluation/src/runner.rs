@@ -84,6 +84,14 @@ pub struct BudgetObservation {
 }
 
 impl ResourceBudget {
+    /// decode 전에 실제 encoded ingress byte를 cap과 비교합니다.
+    pub fn validate_input_bytes(&self, input_bytes: u64) -> Result<(), EvaluationError> {
+        if input_bytes > self.max_input_bytes {
+            return Err(EvaluationError::BudgetExceeded(BudgetViolation::InputBytes));
+        }
+        Ok(())
+    }
+
     /// 실제 runner에서 관측 가능한 차원만 검증합니다.
     ///
     /// Fory 1.7.8은 decoded allocation, graph depth/reference count, child
