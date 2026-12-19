@@ -5,7 +5,7 @@
 //! Fory가 입증하지 못하는 decoded-byte/reference-count budget은 성공으로
 //! 바꾸지 않고 `BLOCKED_DECODE_BUDGET_UNENFORCED`로 유지합니다.
 
-use crate::{EvaluationError, EvaluationMode, FixtureCatalog};
+use crate::{EvaluationError, EvaluationMode, FixtureCatalog, ResourceBudget};
 use fory::{Fory, ForyStruct, RcWeak};
 use std::cell::RefCell;
 use std::fmt::{Display, Formatter};
@@ -28,6 +28,9 @@ pub enum ProbeError {
     /// 첫 root operation 이후 등록을 시도했습니다.
     #[error("Fory registration is frozen after the first root operation")]
     RegistrationFrozen,
+    /// decode ingress가 configured raw-input cap을 초과했습니다.
+    #[error("Fory decode input exceeds the configured cap: {actual} > {max}")]
+    InputBytesExceeded { actual: u64, max: u64 },
 }
 
 /// 실제 Fory API가 증명한 probe 결과와 fail-closed 판정입니다.
@@ -60,7 +63,23 @@ impl Display for ProbeStatus {
 /// 승인된 decode budget 판정 문자열입니다.
 pub const BLOCKED_DECODE_BUDGET_UNENFORCED: &str = "BLOCKED_DECODE_BUDGET_UNENFORCED";
 /// Fory 1.7.8 IDL compiler surface는 별도 source/API probe로 평가할 대상입니다.
-pub const FORY_IDL_DEFERRED_REASON: &str = "Fory 1.7.8 IDL compiler는 별도 Python fory-compiler/foryc 도구이며, 이 runtime probe에서는 설치·실행하지 않았습니다.";
+pub const FORY_IDL_DEFERRED_REASON: &str = "Fory 1.7.8 IDL compiler는 별도 Python fory-compiler==1.7.8/foryc 도구이며, pinned provenance만 기록했고 이 runtime probe에서는 compiler 설치·실행과 generated output hash 검증을 하지 않았습니다.";
+
+/// Fory 1.7.8 public builder가 실제로 read-back할 수 있는 decode guard입니다.
+///
+/// 이 값들은 decoded allocation·container·dynamic depth를 제한하는 runtime guard이지,
+/// 전체 decoded-byte/reference/record telemetry를 제공하는 계약이 아닙니다. 따라서
+/// [`decode_budget_status`]는 이 구조체가 채워져도 `BLOCKED_DECODE_BUDGET_UNENFORCED`를
+/// 유지합니다.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DecodeGuardConfiguration {
+    /// materialized graph memory의 근사 cap입니다.
+    pub max_graph_memory_bytes: u64,
+    /// 새 input byte로 뒷받침되지 않는 collection item의 root allowance입니다.
+    pub max_unbacked_container_items: u64,
+    /// dynamic object nesting depth cap입니다.
+    pub max_dyn_depth: u64,
+}
 
 /// 내부 Fory 객체를 외부에 노출하지 않는 평가 probe입니다.
 pub struct ForyProbe {
@@ -132,7 +151,17 @@ impl ForyProbe {
 
     /// canonical fixture 하나의 payload를 typed value로 decode하고 equality를 확인합니다.
     pub fn decode_fixture(&self, fixture_id: &str, payload: &[u8]) -> Result<(), ProbeError> {
-        decode_fixture(self, fixture_id, payload)
+        self.decode_fixture_with_budget(fixture_id, payload, &ResourceBudget::default())
+    }
+
+    /// configured raw-input cap을 먼저 적용한 뒤 canonical typed value를 decode합니다.
+    pub fn decode_fixture_with_budget(
+        &self,
+        fixture_id: &str,
+        payload: &[u8],
+        budget: &ResourceBudget,
+    ) -> Result<(), ProbeError> {
+        decode_fixture(self, fixture_id, payload, budget)
     }
 
     /// canonical equality 검증을 제외한 typed decode만 수행합니다.
@@ -145,7 +174,26 @@ impl ForyProbe {
         fixture_id: &str,
         payload: &[u8],
     ) -> Result<(), ProbeError> {
-        decode_fixture_payload(self, fixture_id, payload)
+        self.decode_fixture_payload_with_budget(fixture_id, payload, &ResourceBudget::default())
+    }
+
+    /// configured raw-input cap을 먼저 적용한 뒤 equality 없는 steady-state decode를 수행합니다.
+    pub fn decode_fixture_payload_with_budget(
+        &self,
+        fixture_id: &str,
+        payload: &[u8],
+        budget: &ResourceBudget,
+    ) -> Result<(), ProbeError> {
+        decode_fixture_payload(self, fixture_id, payload, budget)
+    }
+
+    /// Fory builder에 적용된 공개 decode guard를 read-back합니다.
+    pub fn decode_guard_configuration(&self) -> DecodeGuardConfiguration {
+        DecodeGuardConfiguration {
+            max_graph_memory_bytes: self.fory.config().max_graph_memory_bytes() as u64,
+            max_unbacked_container_items: self.fory.config().max_unbacked_container_items() as u64,
+            max_dyn_depth: self.fory.get_max_dyn_depth() as u64,
+        }
     }
 
     fn inner(&self) -> &Fory {
@@ -416,11 +464,7 @@ fn register_xlang_medium_cache_payload(fory: &mut Fory, name: &str) -> Result<()
 
 /// Native Rust cache 후보의 Fory instance를 생성합니다.
 pub fn native_fory() -> Result<ForyProbe, ProbeError> {
-    let mut fory = Fory::builder()
-        .xlang(false)
-        .compatible(false)
-        .track_ref(true)
-        .build();
+    let mut fory = build_fory(false, false, true);
     register_native_types(&mut fory)?;
     Ok(ForyProbe {
         fory,
@@ -431,17 +475,30 @@ pub fn native_fory() -> Result<ForyProbe, ProbeError> {
 
 /// Xlang object 후보의 Fory instance를 생성합니다.
 pub fn xlang_fory() -> Result<ForyProbe, ProbeError> {
-    let mut fory = Fory::builder()
-        .xlang(true)
-        .compatible(true)
-        .track_ref(false)
-        .build();
+    let mut fory = build_fory(true, true, false);
     register_xlang_types(&mut fory)?;
     Ok(ForyProbe {
         fory,
         mode: EvaluationMode::XlangObject,
         fixtures: CanonicalFixtures::new(),
     })
+}
+
+fn build_fory(xlang: bool, compatible: bool, track_ref: bool) -> Fory {
+    let budget = ResourceBudget::default();
+    Fory::builder()
+        .xlang(xlang)
+        .compatible(compatible)
+        .track_ref(track_ref)
+        .max_graph_memory_bytes(
+            usize::try_from(budget.max_decoded_bytes)
+                .expect("default decoded budget must fit usize"),
+        )
+        .max_unbacked_container_items(
+            usize::try_from(budget.max_records).expect("default record budget must fit usize"),
+        )
+        .max_dyn_depth(u32::try_from(budget.max_depth).expect("default depth budget must fit u32"))
+        .build()
 }
 
 /// canonical fixture six 행을 실제 typed Fory 값으로 만듭니다.
@@ -689,7 +746,7 @@ fn typed_roundtrip(probe: &ForyProbe) -> Result<(), ProbeError> {
         "medium_cache_payload",
     ] {
         let payload = encode_fixture(probe, fixture_id)?;
-        decode_fixture(probe, fixture_id, &payload)?;
+        decode_fixture(probe, fixture_id, &payload, &ResourceBudget::default())?;
     }
     Ok(())
 }
@@ -719,7 +776,13 @@ fn encode_fixture(probe: &ForyProbe, fixture_id: &str) -> Result<Vec<u8>, ProbeE
     }
 }
 
-fn decode_fixture(probe: &ForyProbe, fixture_id: &str, payload: &[u8]) -> Result<(), ProbeError> {
+fn decode_fixture(
+    probe: &ForyProbe,
+    fixture_id: &str,
+    payload: &[u8],
+    budget: &ResourceBudget,
+) -> Result<(), ProbeError> {
+    ensure_decode_input(payload, budget)?;
     let fory = probe.inner();
     let matches = match fixture_id {
         "small_nested_dto" => fory
@@ -754,7 +817,9 @@ fn decode_fixture_payload(
     probe: &ForyProbe,
     fixture_id: &str,
     payload: &[u8],
+    budget: &ResourceBudget,
 ) -> Result<(), ProbeError> {
+    ensure_decode_input(payload, budget)?;
     let fory = probe.inner();
     match fixture_id {
         "small_nested_dto" => fory.deserialize::<SmallNestedDto>(payload).map(|value| {
@@ -780,6 +845,17 @@ fn decode_fixture_payload(
         _ => return Err(ProbeError::Deserialization),
     }
     .map_err(|_| ProbeError::Deserialization)
+}
+
+fn ensure_decode_input(payload: &[u8], budget: &ResourceBudget) -> Result<(), ProbeError> {
+    let actual = payload.len() as u64;
+    if actual > budget.max_input_bytes {
+        return Err(ProbeError::InputBytesExceeded {
+            actual,
+            max: budget.max_input_bytes,
+        });
+    }
+    Ok(())
 }
 
 fn encoded_sizes(probe: &ForyProbe) -> Result<[u64; 6], ProbeError> {

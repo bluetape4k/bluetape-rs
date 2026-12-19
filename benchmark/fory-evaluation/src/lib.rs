@@ -24,9 +24,9 @@ pub use fixtures::{
 };
 pub use fory_probe::{
     BLOCKED_DECODE_BUDGET_UNENFORCED, CacheRecord, CircularNode, CollectionItem, CollectionList,
-    FORY_IDL_DEFERRED_REASON, ForyProbe, MediumCachePayload, NestedChild, NumericHeavy,
-    OptionalNullLike, OptionalValue, ProbeError, ProbeStatus, SmallNestedDto, UnicodeTextHeavy,
-    XLANG_ROOT_LOGICAL_NAMES, XLANG_SUPPORT_LOGICAL_NAMES, canonical_values,
+    DecodeGuardConfiguration, FORY_IDL_DEFERRED_REASON, ForyProbe, MediumCachePayload, NestedChild,
+    NumericHeavy, OptionalNullLike, OptionalValue, ProbeError, ProbeStatus, SmallNestedDto,
+    UnicodeTextHeavy, XLANG_ROOT_LOGICAL_NAMES, XLANG_SUPPORT_LOGICAL_NAMES, canonical_values,
     circular_reference_probe, decode_budget_status, encoded_payload_sizes, native_fory,
     native_roundtrip, probe_status, registration_freeze_probe, validate_canonical_shape,
     xlang_fory, xlang_roundtrip,

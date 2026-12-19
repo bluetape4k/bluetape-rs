@@ -16,6 +16,21 @@
       "workspace_msrv": "1.85",
       "compile_status": "pass",
       "verified_at": "2026-12-16"
+    },
+    {
+      "kind": "python-package",
+      "name": "fory-compiler",
+      "version": "1.7.8",
+      "source": "pypi",
+      "console_script": "foryc",
+      "wheel_sha256": "48fbfcd214ea4d8aa8ea002b94602034c9902d617d82fd4c2d99ca24d01602d1",
+      "source_revision": "6f67e5b4978f909d614b990482063e332019f015",
+      "schema_path": "benchmark/fory-evaluation/schema/fory-fixtures.fdl",
+      "schema_sha256": "ebe0494d0dac56e60990183b6f5b45d5023c77ba56264197100d203b125acf46",
+      "generated_output_sha256": null,
+      "command": "foryc benchmark/fory-evaluation/schema/fory-fixtures.fdl --rust_out <generated>",
+      "compile_status": "deferred_tool_unavailable",
+      "verified_at": "2026-12-19"
     }
   ]
 }

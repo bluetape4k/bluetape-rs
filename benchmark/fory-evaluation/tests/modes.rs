@@ -62,3 +62,40 @@ fn identifier_validation_rejects_unsafe_names() {
     assert!(!validate_namespace("postcard-v1"));
     assert!(!validate_namespace("bluetape.fory.evaluation/postcard-v1"));
 }
+
+#[test]
+fn idl_source_is_checked_in_but_compilation_remains_deferred() {
+    let source = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/schema/fory-fixtures.fdl"
+    ));
+    assert!(source.contains("package bluetape.fory.evaluation.idl.v1;"));
+    for message in [
+        "CollectionItem",
+        "NestedChild",
+        "SmallNestedDto",
+        "CollectionList",
+        "UnicodeTextHeavy",
+        "NumericHeavy",
+        "OptionalValue",
+        "OptionalNullLike",
+        "CacheRecord",
+        "MediumCachePayload",
+    ] {
+        assert!(source.contains(&format!("message {message}")));
+    }
+    for field_type in [
+        "uint32 id = 1",
+        "optional string value = 1",
+        "optional uint64 absent = 2",
+        "list<OptionalValue> mixed = 3",
+        "optional NestedChild nested = 4",
+        "uint32 version = 3",
+    ] {
+        assert!(
+            source.contains(field_type),
+            "missing FDL contract token: {field_type}"
+        );
+    }
+    assert!(!source.contains("import "));
+}

@@ -1,6 +1,6 @@
 use fory_evaluation::{
     BLOCKED_DECODE_BUDGET_UNENFORCED, EvaluationMode, FixtureCatalog, ProbeError, ProbeStatus,
-    RegistryManifest, XLANG_ROOT_LOGICAL_NAMES, XLANG_SUPPORT_LOGICAL_NAMES,
+    RegistryManifest, ResourceBudget, XLANG_ROOT_LOGICAL_NAMES, XLANG_SUPPORT_LOGICAL_NAMES,
     circular_reference_probe, decode_budget_status, native_fory, native_roundtrip, probe_status,
     registration_freeze_probe, validate_canonical_shape, xlang_fory, xlang_roundtrip,
 };
@@ -46,6 +46,51 @@ fn per_fixture_probe_exposes_only_typed_payload_boundaries() {
             .decode_fixture(fixture_id, &payload)
             .expect("fixture decode should preserve typed value");
     }
+}
+
+#[test]
+fn decode_guard_rejects_encoded_input_before_fory_deserialize() {
+    let probe = native_fory().expect("native probe should compile");
+    let payload = probe
+        .encode_fixture("small_nested_dto")
+        .expect("fixture encode should pass");
+    let exact_budget = ResourceBudget {
+        max_input_bytes: payload.len() as u64,
+        ..ResourceBudget::default()
+    };
+    probe
+        .decode_fixture_payload_with_budget("small_nested_dto", &payload, &exact_budget)
+        .expect("exact encoded input boundary should pass");
+
+    let plus_one_budget = ResourceBudget {
+        max_input_bytes: payload.len() as u64 - 1,
+        ..ResourceBudget::default()
+    };
+    assert_eq!(
+        probe.decode_fixture_payload_with_budget("small_nested_dto", &payload, &plus_one_budget),
+        Err(ProbeError::InputBytesExceeded {
+            actual: payload.len() as u64,
+            max: plus_one_budget.max_input_bytes,
+        })
+    );
+}
+
+#[test]
+fn supported_fory_guards_are_read_back_without_lifting_decode_blocker() {
+    let budget = ResourceBudget::default();
+    for probe in [
+        native_fory().expect("native probe should compile"),
+        xlang_fory().expect("xlang probe should compile"),
+    ] {
+        let guards = probe.decode_guard_configuration();
+        assert_eq!(guards.max_graph_memory_bytes, budget.max_decoded_bytes);
+        assert_eq!(guards.max_unbacked_container_items, budget.max_records);
+        assert_eq!(guards.max_dyn_depth, budget.max_depth);
+    }
+    assert_eq!(
+        decode_budget_status(),
+        ProbeStatus::BlockedDecodeBudgetUnenforced
+    );
 }
 
 #[test]

@@ -52,6 +52,14 @@ fn source_ledger_records_exact_fory_metadata() {
         "\"workspace_msrv\": \"1.85\"",
         "0f9a05b3bfe0d011f924068841cec0213172b217c93dec3d4019154603a5f2c3",
         "\"compile_status\": \"pass\"",
+        "\"name\": \"fory-compiler\"",
+        "\"version\": \"1.7.8\"",
+        "\"console_script\": \"foryc\"",
+        "48fbfcd214ea4d8aa8ea002b94602034c9902d617d82fd4c2d99ca24d01602d1",
+        "6f67e5b4978f909d614b990482063e332019f015",
+        "benchmark/fory-evaluation/schema/fory-fixtures.fdl",
+        "ebe0494d0dac56e60990183b6f5b45d5023c77ba56264197100d203b125acf46",
+        "\"compile_status\": \"deferred_tool_unavailable\"",
     ] {
         assert!(ledger.contains(token), "missing ledger token: {token}");
     }
