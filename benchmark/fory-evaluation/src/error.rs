@@ -111,4 +111,7 @@ pub enum EvaluationError {
     /// 필수 실행 provenance를 수집하지 못했습니다.
     #[error("required evaluation provenance is unavailable")]
     ProvenanceUnavailable,
+    /// checked-in cross-language evidence inventory가 잘못되었습니다.
+    #[error("cross-language evidence inventory is invalid")]
+    EvidenceInventoryInvalid,
 }

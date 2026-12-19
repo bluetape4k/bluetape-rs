@@ -129,17 +129,7 @@ pub struct ArtifactPaths {
 impl ArtifactPaths {
     /// generation root와 release version으로 deterministic 경로를 구성합니다.
     pub fn for_version(root: impl AsRef<Path>, version: &str) -> Result<Self, EvaluationError> {
-        if version.is_empty()
-            || version == "."
-            || version == ".."
-            || version.contains('/')
-            || version.contains('\\')
-            || !version.chars().all(|character| {
-                character.is_ascii_alphanumeric() || matches!(character, '.' | '-' | '_')
-            })
-        {
-            return Err(EvaluationError::InvalidArtifactVersion);
-        }
+        validate_artifact_version(version)?;
         let generation_root = root.as_ref().to_path_buf();
         let stem = format!("fory-{version}-rust");
         Ok(Self {
@@ -150,4 +140,54 @@ impl ArtifactPaths {
             generation_root,
         })
     }
+}
+
+/// xlang/IDL matrix가 Rust baseline과 섞이지 않도록 분리한 artifact 경로입니다.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MatrixArtifactPaths {
+    /// generation root입니다.
+    pub generation_root: PathBuf,
+    /// xlang object matrix CSV입니다.
+    pub xlang_csv: PathBuf,
+    /// Fory IDL matrix CSV입니다.
+    pub idl_csv: PathBuf,
+    /// 두 mode의 row와 capability를 함께 설명하는 report입니다.
+    pub report: PathBuf,
+    /// 600-row matrix manifest입니다.
+    pub manifest: PathBuf,
+    /// raw matrix provenance입니다.
+    pub raw: PathBuf,
+}
+
+impl MatrixArtifactPaths {
+    /// generation root와 release version으로 분리된 matrix 경로를 구성합니다.
+    pub fn for_version(root: impl AsRef<Path>, version: &str) -> Result<Self, EvaluationError> {
+        validate_artifact_version(version)?;
+        let generation_root = root.as_ref().to_path_buf();
+        Ok(Self {
+            xlang_csv: generation_root.join(format!("fory-{version}-xlang.csv")),
+            idl_csv: generation_root.join(format!("fory-{version}-idl.csv")),
+            report: generation_root.join(format!("fory-{version}-xlang-idl.md")),
+            manifest: generation_root.join(format!("fory-{version}-xlang-idl.manifest.json")),
+            raw: generation_root
+                .join("raw")
+                .join(format!("fory-{version}-xlang-idl.txt")),
+            generation_root,
+        })
+    }
+}
+
+fn validate_artifact_version(version: &str) -> Result<(), EvaluationError> {
+    if version.is_empty()
+        || version == "."
+        || version == ".."
+        || version.contains('/')
+        || version.contains('\\')
+        || !version.chars().all(|character| {
+            character.is_ascii_alphanumeric() || matches!(character, '.' | '-' | '_')
+        })
+    {
+        return Err(EvaluationError::InvalidArtifactVersion);
+    }
+    Ok(())
 }

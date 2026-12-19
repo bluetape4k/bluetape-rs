@@ -1,7 +1,8 @@
 use std::path::Path;
 
 use fory_evaluation::{
-    ArtifactPaths, EvaluationError, FixtureCatalog, ResourceBudget, RunMetadata,
+    ArtifactPaths, EvaluationError, FixtureCatalog, MatrixArtifactPaths, ResourceBudget,
+    RunMetadata,
 };
 
 #[test]
@@ -29,12 +30,26 @@ fn run_metadata_and_artifact_paths_are_deterministic() {
         paths.raw,
         Path::new("target/fory-runs/run-1/raw/fory-0.5.4-rust.txt")
     );
+    let matrix_paths = MatrixArtifactPaths::for_version("target/fory-runs/run-1", "0.5.4")
+        .expect("safe matrix version should produce bounded paths");
+    assert_eq!(
+        matrix_paths.xlang_csv,
+        Path::new("target/fory-runs/run-1/fory-0.5.4-xlang.csv")
+    );
+    assert_eq!(
+        matrix_paths.idl_csv,
+        Path::new("target/fory-runs/run-1/fory-0.5.4-idl.csv")
+    );
 }
 
 #[test]
 fn artifact_version_rejects_path_traversal() {
     assert_eq!(
         ArtifactPaths::for_version("target/fory-runs/run-1", "../escape"),
+        Err(EvaluationError::InvalidArtifactVersion)
+    );
+    assert_eq!(
+        MatrixArtifactPaths::for_version("target/fory-runs/run-1", "../escape"),
         Err(EvaluationError::InvalidArtifactVersion)
     );
 }
@@ -58,8 +73,10 @@ fn source_ledger_records_exact_fory_metadata() {
         "48fbfcd214ea4d8aa8ea002b94602034c9902d617d82fd4c2d99ca24d01602d1",
         "6f67e5b4978f909d614b990482063e332019f015",
         "benchmark/fory-evaluation/schema/fory-fixtures.fdl",
-        "ebe0494d0dac56e60990183b6f5b45d5023c77ba56264197100d203b125acf46",
-        "\"compile_status\": \"deferred_tool_unavailable\"",
+        "520ed504ffb68c2c2890a86efb9e2a4e8966698e4379bd2288e93f3b2258343a",
+        "f01cf9447d8350155474d6bde37b38bfc22bca2b326cdce32cb9727818bb7644",
+        "generated-output-v1.json",
+        "\"compile_status\": \"pass\"",
     ] {
         assert!(ledger.contains(token), "missing ledger token: {token}");
     }

@@ -26,11 +26,51 @@
       "wheel_sha256": "48fbfcd214ea4d8aa8ea002b94602034c9902d617d82fd4c2d99ca24d01602d1",
       "source_revision": "6f67e5b4978f909d614b990482063e332019f015",
       "schema_path": "benchmark/fory-evaluation/schema/fory-fixtures.fdl",
-      "schema_sha256": "ebe0494d0dac56e60990183b6f5b45d5023c77ba56264197100d203b125acf46",
-      "generated_output_sha256": null,
-      "command": "foryc benchmark/fory-evaluation/schema/fory-fixtures.fdl --rust_out <generated>",
-      "compile_status": "deferred_tool_unavailable",
+      "schema_sha256": "520ed504ffb68c2c2890a86efb9e2a4e8966698e4379bd2288e93f3b2258343a",
+      "generated_output_sha256": "f01cf9447d8350155474d6bde37b38bfc22bca2b326cdce32cb9727818bb7644",
+      "generated_output_manifest": "benchmark/fory-evaluation/provenance/generated-output-v1.json",
+      "generated_output_manifest_sha256": "1efb5aabd6df795fc55c29a52ef6774c249c62f8df2436d8952ec9148fa9584b",
+      "command": "foryc benchmark/fory-evaluation/schema/fory-fixtures.fdl --lang rust,go,kotlin,java,python --rust_out <run>/rust --go_out <run>/go --kotlin_out <run>/kotlin --java_out <run>/java --python_out <run>/python",
+      "compile_status": "pass",
       "verified_at": "2026-12-19"
+    },
+    {
+      "kind": "runner-policy",
+      "name": "cross-language-runners",
+      "version": "inventory-v1",
+      "source": "checked-in-repository",
+      "schema_path": "benchmark/fory-evaluation/schema/evidence-inventory-v1.json",
+      "schema_sha256": "495d2ec0ecc3453dfeeb4fe7d09367027f881fb2096fa76bd49fef76bc1effd3",
+      "runner_digest_manifest": "benchmark/fory-evaluation/provenance/expected-runner-digests.json",
+      "runner_digest_manifest_sha256": "f621d31a6dc62d7a0631ff1639b7c2ec9dda64ec0c713da26a42e22c359ac771",
+      "compile_status": "blocked_runner_not_provisioned",
+      "verified_at": "2026-12-19"
+    }
+  ],
+  "schema_artifacts": [
+    {
+      "path": "benchmark/fory-evaluation/schema/fory-fixtures.fdl",
+      "sha256": "520ed504ffb68c2c2890a86efb9e2a4e8966698e4379bd2288e93f3b2258343a"
+    },
+    {
+      "path": "benchmark/fory-evaluation/schema/evolution-v1-v2.tsv",
+      "sha256": "be3662d94ed12261f98b80b40b9ae1dd1719f85dfbbd9441241c408f82d4d674"
+    },
+    {
+      "path": "benchmark/fory-evaluation/schema/reference-vectors.tsv",
+      "sha256": "c216239f2f0b104bb7c23965b4f0e7527219fb664922fab770eda3d39c9a0eac"
+    },
+    {
+      "path": "benchmark/fory-evaluation/schema/malformed-vectors.tsv",
+      "sha256": "0ef268ae0c61d4d17fecb2d6beea8ca6775ece5d3591fda9fd52736897c6d644"
+    },
+    {
+      "path": "benchmark/fory-evaluation/schema/security-probes.tsv",
+      "sha256": "d7c76e95e20a7c718f6c3d121011c03fc91ab703e2953732322bb9e896005e7b"
+    },
+    {
+      "path": "benchmark/fory-evaluation/schema/evidence-inventory-v1.json",
+      "sha256": "495d2ec0ecc3453dfeeb4fe7d09367027f881fb2096fa76bd49fef76bc1effd3"
     }
   ]
 }
