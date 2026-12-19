@@ -9,7 +9,7 @@ use crate::{EvaluationError, FixtureCatalog, RunMetadata};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
-use std::fmt::{Display, Formatter};
+use std::fmt::{Display, Formatter, Write as _};
 
 const INVENTORY_SOURCE: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -571,7 +571,11 @@ fn validate_security_source() -> Result<(), EvaluationError> {
 
 fn sha256_hex(bytes: &[u8]) -> String {
     let digest = Sha256::digest(bytes);
-    digest.iter().map(|byte| format!("{byte:02x}")).collect()
+    let mut output = String::with_capacity(digest.len() * 2);
+    for byte in digest {
+        write!(&mut output, "{byte:02x}").expect("writing a digest to String cannot fail");
+    }
+    output
 }
 
 /// 언어 toolchain의 read-only capability probe 결과입니다.
