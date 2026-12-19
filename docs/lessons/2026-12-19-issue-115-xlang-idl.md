@@ -1,0 +1,64 @@
+# Issue #115 xlang/IDL 구현 lesson
+
+기준일: 2026-12-19 KST
+대상 commit: `9af8f65b6701f26219c5335cddd20bfcad386230`
+범위: benchmark-only Fory xlang/IDL evidence
+
+## 배경
+
+Issue #115의 남은 범위는 Fory production adapter가 아니라 다섯 언어
+cross-language/IDL 평가였다. 초기 구현은 checked-in schema와 600-row matrix를
+만들었지만, 수리 전 review에서 provenance·canonical key·non-metric oracle와
+ambient toolchain 경계가 충분히 고정되지 않았다는 P1을 받았다.
+
+## 결정
+
+외부 언어 runner를 추측하거나 현재 `PATH`의 도구를 실행하지 않고, 다음 계약을
+저장소에 고정했다.
+
+- runner executable path, version, source lock과 SHA-256이 없으면
+  `not-provisioned`로 남긴다.
+- FDL compiler는 checked-in source/generated-output receipt만 확인하고,
+  compiler receipt 성공을 runtime round-trip 성공으로 해석하지 않는다.
+- 모든 metric row는 `row-v1` canonical key와 blocker evidence SHA-256을
+  갖고, xlang/IDL 각각 300행을 채우지 못하면 전체 mode를 `BLOCKED`로 둔다.
+- evolution 48행, reference 12행, malformed 32행, security 5개 key는
+  metric ranking과 분리한 exact oracle로 검증한다.
+
+## 결과와 검증
+
+수리 후 `cargo test --workspace --locked`, Clippy, Rustdoc, format/diff check,
+source checksum과 CLI smoke가 통과했다. CLI는 600개 unique row key와 evidence
+digest를 출력하고, IDL receipt는 `available=true`이지만 모든 언어 runner가
+`not-provisioned`라 matrix 상태는 `BLOCKED`로 유지한다. production
+serialization graph는 변경하지 않았다.
+
+## 놓친 점과 다음 guard
+
+수리 전 구현에서 다음 항목을 먼저 검증하지 않아 native reviewer의 P1을
+유발했다.
+
+1. provenance command가 실제 checked-in schema 경로와 일치하는지 확인하지 않았다.
+2. security probe의 exact key set과 matrix raw/manifest provenance를 테스트하지
+   않았다.
+3. row identity와 blocker evidence를 문자열 설명에만 두고 canonical digest로
+   묶지 않았다.
+4. runner/compiler 확인을 ambient `PATH` 실행으로 설계했다.
+
+앞으로는 inventory·runner receipt·artifact manifest를 먼저 schema로 고정하고,
+실제 runner가 없는 상태에서는 `PASS`를 만들 수 없는 테스트를 추가한다. 실제
+runner provision 단계에서는 private staging directory와 atomic rename을
+추가해 artifact partial write 위험도 함께 줄인다.
+
+## Lesson DoD
+
+| 항목 | 결과 | 근거 |
+| --- | --- | --- |
+| SPW-01 | PASS | 배경, 대상 commit, scope와 source-backed blocker를 고정 |
+| SPW-02 | PASS | context, decision, outcome, verification, miss와 future guard를 포함 |
+| SPW-03 | PASS | 한국어 기술 문체와 고정된 상태·식별자 token을 유지 |
+| SPW-04 | PASS | 수리 전 native findings와 수리 후 테스트/CLI 결과를 대조 |
+| SPW-05 | PASS | 최종 Markdown read-back과 남은 위험을 기록 |
+
+KO-01~KO-07: PASS. 사실·명령·숫자·식별자를 보존하고 자연스러움 및
+terminology audit을 통과했다.
