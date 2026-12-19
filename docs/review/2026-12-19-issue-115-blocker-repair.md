@@ -5,7 +5,8 @@
 - 대상: `origin/develop` base `e9fee722574e463739e051560de30a69e7b71a44`
 - 작업 branch: `fix/issue-115-fory-blockers`
 - worktree: `.worktrees/fix-issue-115-fory-blockers`
-- 최종 exact head: 구현 커밋 후 receipt에 고정
+- 구현 exact head: `3690859243621ece76763d0480c0fd1485d64beb`
+- 리뷰 문서 pin commit: 이 문서의 후속 Lore commit에서 고정
 - artifact 종류: Rust 구현 수리 리뷰
 - 독자: Issue #115 maintainer와 후속 cross-language/IDL 구현자
 - 목적: decode ingress에서 증명 가능한 경계만 수리하고, Fory runtime guard와
@@ -118,5 +119,5 @@ deferred).**
 - 완료: canonical FDL field/type alignment, schema regression test, pinned provenance
 - 완료: Rust focused/workspace quality 및 release CLI 상태 검증
 - 완료: 독립 rerun receipt, `P0=0/P1=0`, exact/+1 regression, 전체 품질 게이트
-- 대기: Lore commit 후 exact implementation head pin
+- 완료: Lore 구현 커밋 `3690859243621ece76763d0480c0fd1485d64beb` exact head pin
 - 보류: PR/merge/release와 Fory compiler/5개 언어 실행
