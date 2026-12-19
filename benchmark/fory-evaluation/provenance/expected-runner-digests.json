@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "status": "BLOCKED",
+  "policy": "runner executable and generated output hashes are required before any cross-language row can be PASS",
+  "runners": [
+    {"language": "rust", "runner": "not-provisioned", "version": null, "executable_abs_path": null, "expected_executable_sha256": null, "source_lock_hash": null, "provenance_revision": "runner-v1"},
+    {"language": "go", "runner": "not-provisioned", "version": null, "executable_abs_path": null, "expected_executable_sha256": null, "source_lock_hash": null, "provenance_revision": "runner-v1"},
+    {"language": "kotlin", "runner": "not-provisioned", "version": null, "executable_abs_path": null, "expected_executable_sha256": null, "source_lock_hash": null, "provenance_revision": "runner-v1"},
+    {"language": "java", "runner": "not-provisioned", "version": null, "executable_abs_path": null, "expected_executable_sha256": null, "source_lock_hash": null, "provenance_revision": "runner-v1"},
+    {"language": "python", "runner": "not-provisioned", "version": null, "executable_abs_path": null, "expected_executable_sha256": null, "source_lock_hash": null, "provenance_revision": "runner-v1"}
+  ],
+  "blocker_code": "BLOCKED_RUNNER_NOT_PROVISIONED",
+  "reproduction_command": "cargo run -p fory-evaluation --locked -- run --output <run-dir> --version 0.5.4"
+}

@@ -28,8 +28,9 @@ workspace의 현재 stable release target입니다.
 - `0.5.0` 구현·문서 child issue와 `0.5.1`/`0.5.2` adapter는 이번 `0.5.3`
   cumulative release에 포함됩니다.
 - benchmark 비교 데이터는 `docs/benchmark`에 보존합니다.
-- 다음 serialization train은 `0.5.x` milestone으로 나뉘며, `0.5.5`에서
-  cross-repository benchmark와 측정된 성능 튜닝을 진행합니다.
+- 다음 serialization train은 `0.5.x` milestone으로 나뉘며, `0.5.4` Issue #115에서
+  Fory xlang/IDL 평가를 먼저 마무리하고 `0.5.5`에서 cross-repository benchmark와
+  측정된 성능 튜닝을 진행합니다.
 - Issue #111에서 `postcard` feature와 root facade의
   `serialization-postcard` feature 뒤에 typed Postcard binary adapter를
   추가했습니다. Metadata 선검증, trailing byte 거부, payload-free error,
@@ -80,6 +81,11 @@ workspace의 현재 stable release target입니다.
   encode/decode loop와 분리한 `serialization-0.5.3-rust.{csv,md}` 및 raw
   artifact로 보존합니다. Cross-repository 비교와 측정된 성능 튜닝은 `0.5.5`
   범위로 남깁니다.
+
+- Issue #115 후속 worktree에서는 `fory-compiler==1.7.8`로 checked-in FDL을
+  검증하고 Rust·Go·Kotlin·Java·Python generated source hash를 고정했습니다.
+  다섯 언어 locked runner와 runtime round-trip이 아직 없으므로 xlang/IDL
+  600-row matrix는 partial success가 아닌 `BLOCKED` evidence로 남깁니다.
 
 ## `0.1.0` 범위
 

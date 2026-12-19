@@ -19,7 +19,22 @@ fn run_command_writes_explicit_blocked_artifacts() {
     let csv = root.join("fory-0.5.4-rust.csv");
     let raw = root.join("raw/fory-0.5.4-rust.txt");
     let manifest = root.join("fory-0.5.4-rust.manifest.json");
-    for path in [&report, &csv, &raw, &manifest] {
+    let xlang = root.join("fory-0.5.4-xlang.csv");
+    let idl = root.join("fory-0.5.4-idl.csv");
+    let matrix_report = root.join("fory-0.5.4-xlang-idl.md");
+    let matrix_manifest = root.join("fory-0.5.4-xlang-idl.manifest.json");
+    let matrix_raw = root.join("raw/fory-0.5.4-xlang-idl.txt");
+    for path in [
+        &report,
+        &csv,
+        &raw,
+        &manifest,
+        &xlang,
+        &idl,
+        &matrix_report,
+        &matrix_manifest,
+        &matrix_raw,
+    ] {
         assert!(path.is_file(), "missing artifact: {}", path.display());
     }
     assert!(
@@ -46,6 +61,33 @@ fn run_command_writes_explicit_blocked_artifacts() {
         fs::read_to_string(&manifest)
             .unwrap()
             .contains("\"fory_idl_status\": \"DEFERRED_NOT_PROBED\"")
+    );
+    assert_eq!(fs::read_to_string(&xlang).unwrap().lines().count(), 301);
+    assert_eq!(fs::read_to_string(&idl).unwrap().lines().count(), 301);
+    assert!(
+        fs::read_to_string(&matrix_report)
+            .unwrap()
+            .contains("status: BLOCKED")
+    );
+    assert!(
+        fs::read_to_string(&matrix_manifest)
+            .unwrap()
+            .contains("\"observed_rows\": 600")
+    );
+    assert!(
+        fs::read_to_string(&matrix_manifest)
+            .unwrap()
+            .contains("\"evidence_inventory_sha256\"")
+    );
+    assert!(
+        fs::read_to_string(&matrix_raw)
+            .unwrap()
+            .contains("xlang_rows=300")
+    );
+    assert!(
+        fs::read_to_string(&matrix_raw)
+            .unwrap()
+            .contains("repository_commit=")
     );
     fs::remove_dir_all(root).expect("temporary artifacts should be cleaned");
 }

@@ -1,0 +1,33 @@
+vector_id	mode_applicability	construction	precedence_stage	expected_category	expected_outcome	first_failure_code
+zero	all	0-byte input	empty_input	EmptyInput	reject	empty_input
+input-exact	all	exactly max_input_bytes	none	None	accept	none
+input-plus-one	all	max_input_bytes+1 before parse	input_bytes	PayloadTooLarge	reject	input_bytes
+schema-exact	all	exactly max_schema_bytes	none	None	accept	none
+schema-plus-one	all	max_schema_bytes+1 before registration	schema_bytes	SchemaTooLarge	reject	schema_bytes
+decoded-exact	all	preflight metadata exactly max_decoded_bytes	none	None	accept	none
+decoded-plus-one	all	preflight metadata max_decoded_bytes+1	decoded_bytes	ResourceLimit	reject	decoded_bytes
+depth-exact	all	root depth 0 and max edge depth exactly max_depth	none	None	accept	none
+depth-plus-one	all	one edge beyond max_depth	depth	ResourceLimit	reject	depth
+reference-exact	all	unique reference IDs exactly max_references	none	None	accept	none
+reference-plus-one	all	one new unique reference beyond limit	references	ResourceLimit	reject	references
+record-exact	all	logical records emitted exactly max_records	none	None	accept	none
+record-plus-one	all	one logical record beyond max_records	records	ResourceLimit	reject	records
+output-exact	runner	bytes written exactly max_runner_output_bytes	none	None	accept	none
+output-plus-one	runner	one byte beyond output budget before write	output	ResourceLimit	reject	output
+temp-exact	runner	bytes staged exactly max_temp_bytes	none	None	accept	none
+temp-plus-one	runner	one byte beyond temp budget before write	temp	ResourceLimit	reject	temp
+wall-time-exact	runner	fake child clock exactly 30_000 ms	none	None	accept	none
+wall-time-plus-one	runner	fake child clock at 30_001 ms	wall_time	Timeout	reject	wall_time
+truncated-first	all	truncate first framed byte	truncated	InvalidData	reject	truncated
+truncated-middle	all	truncate middle framed byte	truncated	InvalidData	reject	truncated
+truncated-last	all	truncate final framed byte	truncated	InvalidData	reject	truncated
+random-bytes	all	deterministic seeded random bytes	random_bytes	InvalidData	reject	random_bytes
+wrong-mode	all	valid payload with another mode tuple	wrong_mode	TypeMismatch	reject	wrong_mode
+wrong-type	all	valid envelope with another logical type	wrong_type	TypeMismatch	reject	wrong_type
+unknown-namespace	all	valid type under non-allowlisted namespace	registration	RegistrationDenied	reject	unknown_namespace
+depth-bomb	all	deterministic nesting one edge beyond max_depth	depth	ResourceLimit	reject	depth
+huge-record	all	deterministic records one beyond max_records	records	ResourceLimit	reject	records
+huge-reference	all	deterministic refs one beyond max_references	references	ResourceLimit	reject	references
+symlink-input	runner	input path is a symlink	symlink	InputRejected	reject	symlink
+output-flood	runner	child attempts max_runner_output_bytes+1	output	ResourceLimit	reject	output
+timeout-child	runner	deterministic child exceeds fake wall clock	wall_time	Timeout	reject	wall_time

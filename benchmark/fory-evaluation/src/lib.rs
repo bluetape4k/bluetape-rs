@@ -10,6 +10,7 @@
 mod error;
 mod fixtures;
 mod fory_probe;
+mod matrix;
 mod modes;
 mod output;
 mod provenance;
@@ -31,6 +32,10 @@ pub use fory_probe::{
     native_roundtrip, probe_status, registration_freeze_probe, validate_canonical_shape,
     xlang_fory, xlang_roundtrip,
 };
+pub use matrix::{
+    CrossLanguageMatrix, EvidenceInventory, Language, LanguageCapability, MatrixEvidenceRow,
+    MatrixMode, MatrixRowStatus, probe_language_capabilities,
+};
 pub use modes::{
     EvaluationMode, FixtureDirection, MatrixRow, ModeContract, Registration, RegistrationKind,
     RegistryEntry, RegistryManifest, validate_logical_name, validate_namespace,
@@ -42,7 +47,7 @@ pub use output::{
     render_evaluation_manifest, render_evaluation_raw, render_evaluation_report, render_matrix_csv,
     render_matrix_row,
 };
-pub use provenance::{ArtifactPaths, RunMetadata};
+pub use provenance::{ArtifactPaths, MatrixArtifactPaths, RunMetadata};
 pub use runner::{BudgetObservation, ResourceBudget};
 
 /// 평가 harness가 고정한 Fory crate 버전입니다.

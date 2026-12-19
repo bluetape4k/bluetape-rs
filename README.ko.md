@@ -96,6 +96,13 @@ release에 포함합니다. Fory와 cross-repository benchmark는 이후 `0.5.x`
   reader compatibility를 검증합니다. Schema registry, dynamic type discovery,
   automatic fallback은 제공하지 않습니다.
 
+Apache Fory는 `0.5.4` Issue #115 평가 line에서 benchmark 전용으로 유지합니다.
+격리된 `fory-evaluation` package는 Fory 1.7.8 Rust probe와 checked-in 다섯 언어
+IDL source contract를 확인하지만 production serialization graph에는 Fory를
+추가하지 않습니다. Locked/offline Go·Kotlin·Java·Python runner, generated-output
+hash, canonical round-trip evidence가 모두 준비될 때까지 cross-language row는
+`BLOCKED`로 남습니다.
+
 crate-level 문서는 `bluetape-rs-serialization`을 직접 사용하고, root facade가
 필요하면 `bluetape-rs`에서 `features = ["serialization-postcard"]`를 활성화하세요.
 Issue #111은 Issue #109의 contract 위에 feature-gated Postcard adapter를 추가하고,

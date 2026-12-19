@@ -34,14 +34,14 @@ message NumericHeavy [id=1006] {
 }
 
 message OptionalValue [id=1007] {
-    optional string value = 1;
+    string value = 1;
 }
 
 message OptionalNullLike [id=1008] {
-    optional string present = 1;
-    optional uint64 absent = 2;
+    string present = 1;
+    uint64 absent = 2;
     list<OptionalValue> mixed = 3;
-    optional NestedChild nested = 4;
+    NestedChild nested = 4;
 }
 
 message CacheRecord [id=1009] {

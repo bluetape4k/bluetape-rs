@@ -100,6 +100,13 @@ The `0.5.3` serialization line is cumulative, binary-first, and cache-oriented:
   before decoding. It does not provide a schema registry, dynamic type
   discovery, or automatic fallback.
 
+Apache Fory remains benchmark-only in the `0.5.4` Issue #115 evaluation line.
+The isolated `fory-evaluation` package verifies the Fory 1.7.8 Rust probe and
+the checked-in five-language IDL source contract without adding Fory to the
+production serialization graph. Cross-language rows remain `BLOCKED` until
+locked/offline Go, Kotlin, Java, and Python runners, generated-output hashes,
+and canonical round-trip evidence are all available.
+
 Use `bluetape-rs-serialization` directly for crate-level docs, or enable
 `features = ["serialization-postcard"]` on `bluetape-rs` for the root facade.
 Issue #111 adds the feature-gated Postcard adapter on top of the contracts from

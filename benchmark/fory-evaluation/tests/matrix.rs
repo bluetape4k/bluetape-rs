@@ -1,6 +1,6 @@
 use fory_evaluation::{
-    CSV_HEADER, EvaluationMode, FixtureCatalog, FixtureDirection, MatrixRow, render_matrix_csv,
-    render_matrix_row,
+    CSV_HEADER, CrossLanguageMatrix, EvaluationMode, FixtureCatalog, FixtureDirection, MatrixMode,
+    MatrixRow, render_matrix_csv, render_matrix_row,
 };
 
 #[test]
@@ -22,4 +22,42 @@ fn matrix_has_three_modes_and_two_directions_for_each_fixture() {
     assert!(CSV_HEADER.contains("iterations,total_ns,ns_op,throughput_mib_s,setup_ns"));
     let csv = render_matrix_csv(&rows);
     assert_eq!(csv.lines().count(), 37);
+}
+
+#[test]
+fn xlang_and_idl_inventory_materialize_exact_blocked_cardinality() {
+    let catalog = FixtureCatalog::load().expect("fixture catalog");
+    let matrix = CrossLanguageMatrix::blocked(&catalog).expect("cross-language matrix");
+    assert_eq!(matrix.rows.len(), 600);
+    assert_eq!(
+        matrix
+            .rows
+            .iter()
+            .filter(|row| row.mode == MatrixMode::XlangObject)
+            .count(),
+        300
+    );
+    assert_eq!(
+        matrix
+            .rows
+            .iter()
+            .filter(|row| row.mode == MatrixMode::ForyIdl)
+            .count(),
+        300
+    );
+    assert!(matrix.rows.iter().all(|row| row.blocker_code.is_some()));
+    assert!(matrix.rows.iter().all(|row| {
+        row.row_key.starts_with("row-v1|7|")
+            && row.evidence_ref.contains(&row.row_key)
+            && row.evidence_sha256.len() == 64
+    }));
+    assert!(
+        matrix
+            .capabilities
+            .iter()
+            .all(|capability| !capability.available)
+    );
+    assert!(matrix.idl_compiler.available);
+    assert!(matrix.idl_compiler.resolved_path.is_none());
+    assert_eq!(matrix.render_csv().lines().count(), 601);
 }

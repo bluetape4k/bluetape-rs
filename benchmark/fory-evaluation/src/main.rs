@@ -4,12 +4,12 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use fory_evaluation::{
-    ArtifactPaths, BudgetObservation, EvaluationMode, EvaluationSummary, FORY_IDL_DEFERRED_REASON,
-    FixtureCatalog, FixtureDirection, MatrixRow, MeasurementSample, ProbeStatus, ResourceBudget,
-    RunMetadata, decode_budget_status, native_fory, nearest_rank, probe_status, render_blocked_csv,
-    render_blocked_manifest, render_blocked_raw, render_blocked_report, render_evaluation_manifest,
-    render_evaluation_raw, render_evaluation_report, render_matrix_csv, validate_canonical_shape,
-    xlang_fory,
+    ArtifactPaths, BudgetObservation, CrossLanguageMatrix, EvaluationMode, EvaluationSummary,
+    FORY_IDL_DEFERRED_REASON, FixtureCatalog, FixtureDirection, MatrixArtifactPaths, MatrixRow,
+    MeasurementSample, ProbeStatus, ResourceBudget, RunMetadata, decode_budget_status, native_fory,
+    nearest_rank, probe_status, render_blocked_csv, render_blocked_manifest, render_blocked_raw,
+    render_blocked_report, render_evaluation_manifest, render_evaluation_raw,
+    render_evaluation_report, render_matrix_csv, validate_canonical_shape, xlang_fory,
 };
 
 const WARMUP_ITERATIONS: u32 = 10;
@@ -51,6 +51,11 @@ fn run_evaluation_artifact(mut args: impl Iterator<Item = String>) -> Result<(),
     let metadata = RunMetadata::from_catalog(&catalog).map_err(|error| error.to_string())?;
     let paths =
         ArtifactPaths::for_version(&output_root, &version).map_err(|error| error.to_string())?;
+    let matrix_paths = MatrixArtifactPaths::for_version(&output_root, &version)
+        .map_err(|error| error.to_string())?;
+    let matrix = CrossLanguageMatrix::blocked_with_metadata(&catalog, &metadata)
+        .map_err(|error| error.to_string())?;
+    write_matrix_artifacts(&matrix_paths, &matrix).map_err(|error| error.to_string())?;
     let generated = (|| -> Result<_, String> {
         let native_probe_status = probe_status(EvaluationMode::NativeRust);
         let xlang_probe_status = probe_status(EvaluationMode::XlangObject);
@@ -228,9 +233,64 @@ fn run_evaluation_artifact(mut args: impl Iterator<Item = String>) -> Result<(),
     fs::write(&paths.raw, raw).map_err(|_| "cannot write evaluation raw artifact")?;
     fs::write(&paths.manifest, manifest).map_err(|_| "cannot write evaluation manifest")?;
     println!(
-        "status=BLOCKED native={native_status} xlang={xlang_status} idl={idl_status} budget={budget_status} report={}",
-        paths.report.display()
+        "status=BLOCKED native={native_status} xlang={xlang_status} idl={idl_status} budget={budget_status} report={} matrix_report={}",
+        paths.report.display(),
+        matrix_paths.report.display()
     );
+    Ok(())
+}
+
+fn write_matrix_artifacts(
+    paths: &MatrixArtifactPaths,
+    matrix: &CrossLanguageMatrix,
+) -> Result<(), &'static str> {
+    fs::create_dir_all(&paths.generation_root)
+        .map_err(|_| "cannot create matrix generation root")?;
+    if let Some(raw_root) = paths.raw.parent() {
+        fs::create_dir_all(raw_root).map_err(|_| "cannot create matrix raw root")?;
+    }
+    let xlang_csv = matrix.render_mode_csv(fory_evaluation::MatrixMode::XlangObject);
+    let idl_csv = matrix.render_mode_csv(fory_evaluation::MatrixMode::ForyIdl);
+    fs::write(&paths.xlang_csv, xlang_csv).map_err(|_| "cannot write xlang matrix")?;
+    fs::write(&paths.idl_csv, idl_csv).map_err(|_| "cannot write IDL matrix")?;
+    fs::write(&paths.report, matrix.render_report()).map_err(|_| "cannot write matrix report")?;
+    fs::write(
+        &paths.manifest,
+        matrix
+            .render_manifest()
+            .map_err(|_| "cannot render matrix manifest")?,
+    )
+    .map_err(|_| "cannot write matrix manifest")?;
+    let raw = format!(
+        "status=BLOCKED\nrepository_commit={}\nfixture_manifest_version={}\nfixture_manifest_digest={}\nrustc={}\ncargo={}\nplatform={}\ncpu_model={}\ntimestamp_unix={}\ncommand={}\ninventory_sha256={}\nrunner_manifest_sha256={}\ngenerated_output_manifest_sha256={}\ngenerated_output_sha256={}\nexpected_rows={}\nobserved_rows={}\nxlang_rows={}\nidl_rows={}\nidl_compiler={}\n",
+        matrix.provenance.repository_commit,
+        matrix.provenance.fixture_manifest_version,
+        matrix.provenance.fixture_manifest_digest,
+        matrix.provenance.rustc.replace('\n', " | "),
+        matrix.provenance.cargo,
+        matrix.provenance.platform,
+        matrix.provenance.cpu_model,
+        matrix.provenance.timestamp_unix,
+        matrix.provenance.command,
+        matrix.provenance.inventory_sha256,
+        matrix.provenance.runner_manifest_sha256,
+        matrix.provenance.generated_output_manifest_sha256,
+        matrix.provenance.generated_output_sha256,
+        matrix.rows.len(),
+        matrix.rows.len(),
+        matrix
+            .rows
+            .iter()
+            .filter(|row| row.mode == fory_evaluation::MatrixMode::XlangObject)
+            .count(),
+        matrix
+            .rows
+            .iter()
+            .filter(|row| row.mode == fory_evaluation::MatrixMode::ForyIdl)
+            .count(),
+        matrix.idl_compiler.blocker_code
+    );
+    fs::write(&paths.raw, raw).map_err(|_| "cannot write matrix raw artifact")?;
     Ok(())
 }
 
