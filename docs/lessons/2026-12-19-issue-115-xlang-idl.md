@@ -45,6 +45,22 @@ production serialization graph는 변경하지 않았다.
    묶지 않았다.
 4. runner/compiler 확인을 ambient `PATH` 실행으로 설계했다.
 
+## P1 수리에서 고정한 guard
+
+PR #150의 Step 7-R에서 canonical evidence document와 non-metric exact oracle가
+P1로 차단된 뒤, 다음 guard를 구현했다.
+
+1. `benchmark/evidence.json`을 canonical-json-v1로 생성하고 metric 600개와
+   non-metric 373개를 하나의 key/source inventory로 묶는다.
+2. RFC 6901 pointer와 uppercase percent-encoding을 row/source key derivation에
+   공통 적용하고, evidence object와 typed source result의 status, blocker,
+   command, stream digest를 exact-equal로 검증한다.
+3. evolution schema hash를 실제 v1/v2 FDL artifact에서 계산하고,
+   `malformed-vectors.tsv`의 32개 tuple을 독립 expected set과 순서까지 비교해
+   shape-only oracle을 제거한다.
+4. CLI test는 evidence JSON 973개 row/source, manifest union 973개 key,
+   non-metric 373개 gate row와 field mutation 거부를 read-back한다.
+
 앞으로는 inventory·runner receipt·artifact manifest를 먼저 schema로 고정하고,
 실제 runner가 없는 상태에서는 `PASS`를 만들 수 없는 테스트를 추가한다. 실제
 runner provision 단계에서는 private staging directory와 atomic rename을

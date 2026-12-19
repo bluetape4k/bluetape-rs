@@ -249,6 +249,9 @@ fn write_matrix_artifacts(
     if let Some(raw_root) = paths.raw.parent() {
         fs::create_dir_all(raw_root).map_err(|_| "cannot create matrix raw root")?;
     }
+    if let Some(evidence_root) = paths.evidence.parent() {
+        fs::create_dir_all(evidence_root).map_err(|_| "cannot create evidence root")?;
+    }
     let xlang_csv = matrix.render_mode_csv(fory_evaluation::MatrixMode::XlangObject);
     let idl_csv = matrix.render_mode_csv(fory_evaluation::MatrixMode::ForyIdl);
     fs::write(&paths.xlang_csv, xlang_csv).map_err(|_| "cannot write xlang matrix")?;
@@ -261,6 +264,13 @@ fn write_matrix_artifacts(
             .map_err(|_| "cannot render matrix manifest")?,
     )
     .map_err(|_| "cannot write matrix manifest")?;
+    fs::write(
+        &paths.evidence,
+        matrix
+            .render_evidence_json()
+            .map_err(|_| "cannot render evidence document")?,
+    )
+    .map_err(|_| "cannot write evidence document")?;
     let raw = format!(
         "status=BLOCKED\nrepository_commit={}\nfixture_manifest_version={}\nfixture_manifest_digest={}\nrustc={}\ncargo={}\nplatform={}\ncpu_model={}\ntimestamp_unix={}\ncommand={}\ninventory_sha256={}\nrunner_manifest_sha256={}\ngenerated_output_manifest_sha256={}\ngenerated_output_sha256={}\nexpected_rows={}\nobserved_rows={}\nxlang_rows={}\nidl_rows={}\nidl_compiler={}\n",
         matrix.provenance.repository_commit,

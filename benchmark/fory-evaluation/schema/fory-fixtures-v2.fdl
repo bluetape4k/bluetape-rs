@@ -1,0 +1,58 @@
+// Issue #115의 evolution oracle이 참조하는 실제 v2 schema artifact입니다.
+package bluetape.fory.evaluation.idl.v2;
+
+message NestedChild [id=1001] {
+    bool enabled = 1;
+    list<string> tags = 2;
+}
+
+message SmallNestedDto [id=1002] {
+    uint64 id = 1;
+    string name = 2;
+    NestedChild child = 3;
+}
+
+message CollectionItem [id=1003] {
+    uint32 id = 1;
+    string value = 2;
+}
+
+message CollectionList [id=1004] {
+    list<CollectionItem> items = 1;
+}
+
+message UnicodeTextHeavy [id=1005] {
+    string title = 1;
+    list<string> paragraphs = 2;
+}
+
+message NumericHeavy [id=1006] {
+    list<int64> signed = 1;
+    list<uint64> unsigned = 2;
+    list<float64> ratios = 3;
+}
+
+message OptionalValue [id=1007] {
+    string value = 1;
+}
+
+message OptionalNullLike [id=1008] {
+    string present = 1;
+    uint64 absent = 2;
+    list<OptionalValue> mixed = 3;
+    NestedChild nested = 4;
+}
+
+message CacheRecord [id=1009] {
+    string key = 1;
+    string value = 2;
+    uint32 version = 3;
+}
+
+message MediumCachePayload [id=1010] {
+    string namespace = 1;
+    string cache_key = 2;
+    list<string> tags = 3;
+    list<CacheRecord> records = 4;
+    uint64 schema_revision = 5;
+}

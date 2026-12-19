@@ -57,6 +57,28 @@ compiler와 generated-output evidence는
 inventory를 확장하고 상태·canonical `row_key`·blocker·재현 command·source 및
 evidence SHA-256을 함께 CSV/manifest/report로 기록한다.
 
+## P1 수리 결과
+
+PR #150의 이전 Step 7-R에서 지적된 두 P1을 수리하기 위해 다음 계약을
+추가했다.
+
+- `benchmark/evidence.json`은 `evidence-v1` canonical JSON object이며 600개
+  metric row와 373개 non-metric gate row의 합집합인 973개 `rows`/`sources`를
+  기록한다.
+- metric/non-metric pointer는 RFC 6901 escape 후 uppercase `%HH` URI fragment로
+  만들고, evidence object digest는 ASCII key sort·UTF-8·whitespace/LF 없음의
+  canonical bytes에서 계산한다. mutation read-back은 pointer, object, digest,
+  source status/code/command/stream digest를 함께 검사한다.
+- evolution TSV의 schema hash는 실제 `fory-fixtures.fdl`과 새
+  `fory-fixtures-v2.fdl` bytes에 대해 검증하며, malformed TSV는 32개 전체
+  tuple을 순서까지 exact-equal로 검증한다. 따라서 category·first-failure·
+  precedence·outcome을 바꾼 shape-preserving mutation도 거부된다.
+- matrix manifest는 `expected_evidence_keys`, `observed_evidence_keys`,
+  `evidence_rows=373`, evidence document digest를 함께 read-back한다.
+
+수리 범위는 여전히 benchmark-only이며, 실제 언어 runner가 provision되기 전에는
+모든 metric/non-metric 결과가 typed `BLOCKED`로 유지된다.
+
 ## 현재 blocker
 
 checked-in runner descriptor에는 Rust/Go/Kotlin/Java/Python runner가 모두
