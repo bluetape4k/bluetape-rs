@@ -138,6 +138,7 @@ runner 시작 시 만료 directory를 삭제한 뒤
 `fixture_set_version`, `manifest_sha256`, `fixture_source_sha256`, `warmup_iterations`,
 `iterations`, `max_input_bytes`, `max_decompressed_bytes`, `raw_output_path`,
 `report_path`, `redaction_status`, `artifact_state`, `expected_row_scope`,
+`raw_expected_row_scope`,
 `result_rows`, `raw_result_rows`, `retention_state`, `copied`, `immutable_locator`,
 `raw_sha256`, `allocation_note`, `allocation_source`, `gc_note`, `gc_source`,
 `compressor`, `compressor_version`, `compression_level`.
