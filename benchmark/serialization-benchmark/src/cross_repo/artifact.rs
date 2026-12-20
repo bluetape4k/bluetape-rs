@@ -601,9 +601,11 @@ pub(crate) fn cleanup_quarantine() -> Result<Vec<Value>, ArtifactError> {
         if !name.starts_with("issue-120-secret-quarantine.") {
             continue;
         }
-        let metadata = entry
-            .metadata()
-            .map_err(io_error("read quarantine metadata"))?;
+        let metadata = match entry.metadata() {
+            Ok(metadata) => metadata,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(error) => return Err(io_error("read quarantine metadata")(error)),
+        };
         if metadata.is_dir() {
             let quarantine_metadata = entry.path().join("metadata.json");
             let previous: Value = fs::read_to_string(&quarantine_metadata)
@@ -614,12 +616,15 @@ pub(crate) fn cleanup_quarantine() -> Result<Vec<Value>, ArtifactError> {
             if expires_at.is_none_or(|expires_at| now.as_str() < expires_at) {
                 continue;
             }
-            events.push(json!({
-                "quarantine_deleted_at_utc": timestamp_utc(),
-                "reason": previous["reason"].as_str().unwrap_or("unknown"),
-                "replacement_run_id": previous["replacement_run_id"].as_str().unwrap_or("unknown"),
-            }));
-            fs::remove_dir_all(entry.path()).map_err(io_error("delete expired quarantine"))?;
+            match fs::remove_dir_all(entry.path()) {
+                Ok(()) => events.push(json!({
+                    "quarantine_deleted_at_utc": timestamp_utc(),
+                    "reason": previous["reason"].as_str().unwrap_or("unknown"),
+                    "replacement_run_id": previous["replacement_run_id"].as_str().unwrap_or("unknown"),
+                })),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(error) => return Err(io_error("delete expired quarantine")(error)),
+            }
         }
     }
     Ok(events)
