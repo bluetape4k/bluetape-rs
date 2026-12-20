@@ -38,7 +38,7 @@ use std::process::Command;
 use std::time::Instant;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-mod cross_repo;
+pub mod cross_repo;
 
 #[cfg(feature = "protobuf")]
 mod protobuf_fixtures;

@@ -1,5 +1,8 @@
 //! #121 benchmark-only cross-repository SerDe runner boundary.
 
+pub mod contract;
+pub mod fixtures;
+
 use std::error::Error;
 use std::path::Path;
 
