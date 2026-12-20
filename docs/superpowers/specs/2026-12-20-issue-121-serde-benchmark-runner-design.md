@@ -40,23 +40,27 @@ crate에는 새 API를 추가하지 않는다.
 ### 2. 반복과 행 수
 
 public smoke는 같은 `comparison_batch_id`와 host fingerprint를 사용해
-`std::process::Command::current_exe()`로 worker를 세 번 실행한다. worker는
-`repetition_index=1..=3`의 58개 logical row와 raw measurement body를 만든다.
-부모는 세 raw body를 보존하고 median/min/max를 계산해 최종 `result.csv`에는
-58개 logical row를 기록한다. 이 aggregate CSV의 각 행은
-`repetition_index=aggregate`를 사용하고, 세 worker의 원본 행은 `raw/` 아래
-각 repetition body에 `repetition_index=1..3`으로 보존한다. 따라서
-`result.csv`의 expected-row 범위는 58이고 raw aggregate의 expected-row 범위는
-174이며, marker와 metadata의 수치는 다음처럼 분리한다.
+`std::process::Command::current_exe()`로 worker를 세 번 실행한다. 하나의
+concrete Rust mapping worker는 각 repetition에 58개 logical row를 만들고,
+approved result schema를 따르는 `result.csv`에는 총 174개 raw row를
+`repetition_index=1..3`으로 기록한다. 각 repetition body도 `raw/` 아래에
+보존하며, median/min/max 집계는 #122 report가 담당한다. `repetition_index=aggregate`
+는 approved result schema에 쓰지 않는다. 별도 summary artifact가 필요하면
+자체 versioned schema를 추가해 result schema와 혼동하지 않는다.
 
-- `result_rows=58`: 한 concrete Rust mapping의 logical result rows
-- `raw_result_rows=174`: 세 repetition의 raw rows
+marker와 metadata의 concrete-mapping 수치는 다음처럼 고정한다.
+
+- `result_rows=174`: 세 repetition의 schema-conformant result rows
+- `mapping_rows_per_repetition=58`
 - `repetition_count=3`
-- `expected_row_scope=aggregate-logical-rows`와
-  `raw_expected_row_scope=three-repetition-bodies`
-- contract accounting 출력: `mapping_rows_per_repetition=58`,
-  `producer_rows_per_repetition=290`, `aggregate_rows_per_repetition=870`,
-  `aggregate_rows_three_repetitions=2610`
+- `expected_row_scope=concrete-mapping-three-repetitions`
+
+확장 matrix accounting은 별도 scope로 기록한다. 다섯 Rust mapping row는
+`producer_rows_per_repetition=290`, 세 producer 전체는
+`all_producers_rows_per_repetition=870`, 세 repetition 전체 이론값은
+`expanded_rows_all_producers_three_repetitions=2610`이다. 도구가 없는 Go/JVM
+producer를 성공 row로 합성하지 않으며, 실제 sibling 실행이 없으면 이 값은
+계약 accounting일 뿐 accepted artifact row count가 아니다.
 
 worker가 하나라도 실패하거나 adapter selection이 달라지면 부모는 accepted
 marker를 만들지 않고 rejected artifact와 replacement `run_id`를 기록한다.

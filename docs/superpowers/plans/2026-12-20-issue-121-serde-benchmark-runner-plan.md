@@ -4,7 +4,7 @@
 
 **Goal:** Consume the approved #120 fixture, manifest, and scenario matrix contract from an issue-scoped Rust worktree and produce a reproducible, benchmark-only cross-repository runner for Rust, Go, and JVM comparisons without changing production APIs or legacy 0.5.x artifacts.
 
-**Architecture:** Preserve the existing `serialization-benchmark` runner and its 0.5.0 artifacts. Add a `cross_repo` module family with strict contract parsing, typed adapters, stage measurement, and an atomic artifact writer. A public `--contract-smoke --output-dir` command launches three independent producer workers; each worker writes 290 logical rows per repetition and 870 rows across three repetitions, while the all-producer aggregate is 2,610 raw rows. The smoke command publishes only the deterministic contract summary; it does not rank serializers or make a release recommendation.
+**Architecture:** Preserve the existing `serialization-benchmark` runner and its 0.5.0 artifacts. Add a `cross_repo` module family with strict contract parsing, typed adapters, stage measurement, and an atomic artifact writer. A public `--contract-smoke --output-dir` command launches the selected Rust mapping worker; it emits 58 rows per repetition and 174 schema rows across three repetitions. The approved 15-mapping accounting remains explicit: five Rust mapping rows are 290 rows per producer/repetition, all three producer scopes are 870 rows per repetition, and three repetitions are 2,610 theoretical expanded rows. Go/JVM commands are attempted only from verified sibling paths and remain blocked evidence when unavailable. The smoke command publishes only the deterministic contract summary; it does not rank serializers or make a release recommendation.
 
 **Tech Stack:** Rust 2024, existing Cargo workspace, `serde_json` (benchmark-only), `sha2`, `unicode-normalization`, existing `bluetape-rs-compression` zstd adapter, CSV/JSONL, monotonic `Instant`, Python standard-library artifact assertions, and the checked-in #120 contract files.
 
@@ -47,10 +47,11 @@ result_schema_version = serialization-benchmark-0.5.5-v1
 max_input_bytes = 16777216
 max_decompressed_bytes = 16777216
 repetitions = 3
-worker_count = 3
-logical_rows_per_worker_repetition = 290
-aggregate_rows_per_worker = 870
-raw_rows_all_workers = 2610
+mapping_rows_per_repetition = 58
+raw_rows_per_concrete_mapping = 174
+producer_rows_per_repetition = 290
+all_producers_rows_per_repetition = 870
+expanded_rows_all_producers_three_repetitions = 2610
 compression = zstd 0.13.3 / zstd-sys 2.0.16+zstd.1.5.7, level 3, bulk
 ```
 
@@ -124,7 +125,7 @@ claim is emitted by this command.
 
 **Files:** `src/main.rs`, `src/lib.rs`, `src/cross_repo/output.rs`, `src/cross_repo/artifact.rs`, integration tests.
 
-- [ ] Add `--contract-smoke --output-dir <path>` as an additive public command and an internal `--contract-worker` path. The public command must spawn three independent workers for Rust, Go, and JVM producer identities; worker results are immutable and aggregated only after all expected rows and hashes pass.
+- [ ] Add `--contract-smoke --output-dir <path>` as an additive public command and an internal `--contract-worker` path. The public command executes the selected Rust mapping as an independent worker; sibling Go/JVM commands are recorded only when their repository/tool paths are verified, and missing tools produce blocked evidence rather than synthetic rows.
 - [ ] Keep missing Go/JVM tools as explicit blocked/unavailable rows with exact command references, not synthetic passes. The Rust worker remains executable in each enabled feature batch.
 - [ ] Emit the deterministic smoke summary:
   ```text
@@ -134,8 +135,8 @@ claim is emitted by this command.
   matrix_rows=150
   mapping_rows_per_repetition=58
   ```
-- [ ] Ensure each worker writes 58 mapping rows per repetition, 174 raw rows for three repetitions, and the aggregate result contains 58 logical rows with `repetition_index=aggregate`; all-producer raw output must total 2,610 rows.
-- [ ] Assert completion with a Python standard-library check for `COMPLETED.json`, `artifact_state=accepted`, `redaction_status=clean`, expected counts, non-empty adapter selection, manifest/source hashes, and immutable raw hash.
+- [ ] Keep result-schema rows repetition-specific: one concrete mapping's `result.csv` contains 174 rows with `repetition_index=1..3`; do not write `repetition_index=aggregate` because the approved schema reserves the field for `1..3`. A separate `summary.csv` is optional and must have its own explicit schema if introduced; median/min/max remain #122-owned report data.
+- [ ] Assert completion with a Python standard-library check for `COMPLETED.json`, `artifact_state=accepted`, `redaction_status=clean`, `result_rows=174`, `mapping_rows_per_repetition=58`, explicit producer/all-producer accounting fields, non-empty adapter selection, manifest/source hashes, and immutable raw hash.
 - [ ] Run exactly these feature smoke commands after implementation:
   ```bash
   cargo run -p serialization-benchmark --locked --features postcard -- --contract-smoke --output-dir target/serde-cross-repo-smoke/postcard
