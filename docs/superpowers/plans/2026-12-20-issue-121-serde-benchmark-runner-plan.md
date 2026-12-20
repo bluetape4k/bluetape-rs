@@ -87,7 +87,7 @@ claim is emitted by this command.
 - [ ] Add tests for duplicate keys, `NaN`/`Infinity`, non-NFC input, unknown major versions, over-limit input, hash mismatch, malformed references, and all row/cardinality invariants.
 - [ ] Run `cargo test -p serialization-benchmark --locked --test serde_cross_repo_contract -- --nocapture` and commit the validator as an isolated Lore decision.
 - [ ] Verify `cargo metadata --locked --no-deps` and a dependency-graph assertion that no new benchmark-only dependency is reachable from a production crate or default feature.
-- [ ] Materialize the graph assertion with `cargo metadata --locked --format-version 1 > target/issue-121-metadata.json` followed by a Python check that `serialization-benchmark` owns the four new direct dependencies, no production package dependency list contains them, and the default feature graph does not enable them; print `benchmark_dependency_isolation=pass`.
+- [ ] Materialize the graph assertion with a pinned baseline capture before editing (`cargo metadata --locked --format-version 1 > target/issue-121-baseline-metadata.json`) and a post-edit capture (`cargo metadata --locked --format-version 1 > target/issue-121-metadata.json`). The Python check compares dependency edges as `current - baseline`, requires every newly introduced direct edge to be owned only by `serialization-benchmark`, permits pre-existing shared edges such as `serde_json` or `bluetape-rs-compression`, and proves the default feature graph does not newly enable them; print `benchmark_dependency_isolation=pass`.
 
 ## Task 3: typed Rust adapters and conformance outcomes
 
@@ -127,6 +127,7 @@ claim is emitted by this command.
 - [ ] Scan values, environment-variable names, command arguments, and paths for token/password/credential-like values and absolute home paths. On a match, retain the raw body only in a mode-0700 `mktemp -d /tmp/issue-120-secret-quarantine.XXXXXX` directory, record `quarantine_expires_at_utc` exactly 24 hours after detection, reason, and replacement run ID, set `status=rejected` and `artifact_state=rejected`, and forbid a completion marker, durable retention, or report link.
 - [ ] At startup scan the quarantine root, delete expired raw bodies, verify `test ! -e "$QUARANTINE_DIR"`, and record only sanitized `quarantine_deleted_at_utc`, reason, and replacement-run evidence. Record `retention_state=repository-commit|release-asset|local-only`, immutable locator, copied flag, and body hash only for non-secret artifacts.
 - [ ] Assert `result_rows=58`, `raw_result_rows=174`, three repetition bodies with exactly 58 rows each, each body path resolving under the recorded repository-relative `raw_output_path`, and a separate SHA-256 for every immutable body.
+- [ ] Write a batch-level `repetitions` array with exactly three objects (`run_id`, `repetition_index=1|2|3`, `raw_output_path`, `raw_sha256`, `result_rows=58`, `adapter_selection`, and bounded timestamps); require every result row's path/hash to match its repetition object and reject a batch with a missing, duplicate, or mismatched object.
 - [ ] Test marker-last ordering, marker immutability, partial-write recovery, duplicate run rejection, redaction clean/rejected states, quarantine permissions, and accepted/rejected lifecycle transitions.
 - [ ] Commit the artifact lifecycle as a separate Lore decision.
 
