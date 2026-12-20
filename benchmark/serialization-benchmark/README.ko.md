@@ -133,7 +133,10 @@ row는 correctness-only라 timing field를 채우지 않습니다. `equivalent`,
 `nearest`, `unavailable` matrix 상태를 섞지 않고 Go/JVM/Fory runner 부재는
 synthetic success가 아닌 blocked evidence로 기록합니다. 세 repetition
 로컬 실행 결과는 순위나 release recommendation이 아니며 accepted report는
-#122가 소유합니다.
+#122가 소유합니다. [accepted report](../../docs/benchmark/serde-cross-repo-0.5.5-report.md)는
+Rust-only median, recommendation matrix, blocked sibling row와 durable raw
+artifact link를 공개합니다. Go/JVM/Fory row 부재를 synthetic result나 global
+default로 바꾸지 않습니다.
 
 Sibling evidence는 verified repository와 tool이 있을 때만 다음 exact command를
 실행하며, 없으면 row를 blocked로 유지합니다.

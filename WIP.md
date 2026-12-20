@@ -70,10 +70,11 @@ workspace의 현재 stable release target입니다.
   feature별 typed adapter selection, 다섯 timed stage와 두 correctness-only
   scenario, zstd level 3, 세 repetition raw body/hash, per-repetition와 batch
   `COMPLETED.json` lifecycle을 구현했습니다. `--contract-smoke`의 58
-  logical rows/repetition과 174 physical rows는 `local-only` 실행 결과이며
-  Go/JVM/Fory unavailable gap을 합성하지 않습니다. #122 accepted report와
-  durable evidence가 나오기 전에는 ranking, README 공개 결과, release 근거로
-  승격하지 않습니다.
+  logical rows/repetition과 174 physical rows를 생성합니다. Issue #122의
+  [accepted report](docs/benchmark/serde-cross-repo-0.5.5-report.md)는 Rust-only
+  median과 recommendation matrix, provenance, durable raw artifact를 공개하며
+  Go/JVM/Fory unavailable gap을 합성하지 않습니다. 이 결과는 cross-language
+  ranking이나 release 근거, global serializer default가 아닙니다.
 - Issue #116 구현 worktree에서는 `prost` 0.14.6 기반 `protobuf`와
   `protobuf-any` feature, root facade의 `serialization-protobuf`와
   `serialization-protobuf-any` feature를 추가했습니다. 기본 feature graph는

@@ -354,9 +354,10 @@ cargo run -p serialization-benchmark --locked --features avro -- --contract-smok
 `decompress_then_decode`의 다섯 timed stage와 correctness-only인
 `invalid_truncated_input`, `unknown_field_or_version`입니다. Accepted mapping은
 repetition당 58개 logical row, 세 repetition에 174개 physical row를 만듭니다.
-Go/JVM/Fory gap은 명시적인 `unavailable` evidence로 남기며, accepted report와
-recommendation은 #122가 소유합니다. local-only smoke output은 공개 비교나
-release 근거가 아닙니다.
+[#122 accepted report](docs/benchmark/serde-cross-repo-0.5.5-report.md)는
+Rust-only median, recommendation matrix, provenance와 raw artifact link를
+공개합니다. Go/JVM/Fory gap은 명시적인 `unavailable` evidence로 남기므로 이
+report는 cross-language ranking이나 global default 결정을 뜻하지 않습니다.
 
 Collection helper를 사용할 때:
 

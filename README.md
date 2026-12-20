@@ -362,9 +362,10 @@ The seven scenarios are five timed stages (`encode`, `decode`, `roundtrip`,
 `serialize_then_compress`, `decompress_then_decode`) plus the correctness-only
 `invalid_truncated_input` and `unknown_field_or_version` checks. Each accepted
 mapping has 58 logical rows per repetition and 174 physical rows across three
-repetitions. Go/JVM/Fory gaps remain explicit `unavailable` evidence; #122 owns
-the accepted report and recommendation, while local-only smoke output is not a
-public comparison claim.
+repetitions. The [Issue #122 accepted report](docs/benchmark/serde-cross-repo-0.5.5-report.md)
+publishes the Rust-only medians, recommendation matrix, provenance, and raw
+artifact links. Go/JVM/Fory gaps remain explicit `unavailable` evidence, so the
+report is not a cross-language ranking or a global default decision.
 
 For collection helpers:
 
