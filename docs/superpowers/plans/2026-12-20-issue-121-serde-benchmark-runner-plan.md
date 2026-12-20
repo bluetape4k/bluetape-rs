@@ -124,10 +124,10 @@ claim is emitted by this command.
 **Files:** `src/cross_repo/artifact.rs`, `src/cross_repo/output.rs`, integration tests.
 
 - [ ] Create repository-relative run directories with `create_new` semantics and a unique batch/run/repetition identity; write into a staging directory and atomically rename `COMPLETED.json` last.
-- [ ] Keep `raw_output_path` pointed at immutable measurement-body bytes and `raw_sha256` over exactly those bytes; write metadata, result CSV, raw body, and marker with deterministic relative paths.
+- [ ] Keep each result CSV row's `raw_output_path` pointed at its immutable measurement-body bytes and its `raw_sha256` over exactly those bytes; store the three corresponding path/hash pairs in the batch `repetitions` array and write metadata, result CSV, raw bodies, and marker with deterministic relative paths.
 - [ ] Scan values, environment-variable names, command arguments, and paths for token/password/credential-like values and absolute home paths. On a match, retain the raw body only in a mode-0700 `mktemp -d /tmp/issue-120-secret-quarantine.XXXXXX` directory, record `quarantine_expires_at_utc` exactly 24 hours after detection, reason, and replacement run ID, set `status=rejected` and `artifact_state=rejected`, and forbid a completion marker, durable retention, or report link.
 - [ ] At startup scan the quarantine root, delete expired raw bodies, verify `test ! -e "$QUARANTINE_DIR"`, and record only sanitized `quarantine_deleted_at_utc`, reason, and replacement-run evidence. Record `retention_state=repository-commit|release-asset|local-only`, immutable locator, copied flag, and body hash only for non-secret artifacts.
-- [ ] Assert `result_rows=58`, `raw_result_rows=174`, three repetition bodies with exactly 58 rows each, each body path resolving under the recorded repository-relative `raw_output_path`, and a separate SHA-256 for every immutable body.
+- [ ] Assert `result_rows=58`, `raw_result_rows=174`, three repetition bodies with exactly 58 rows each, every repetition path resolving repository-relatively, and every row path/hash matching its corresponding repetition object and immutable body bytes.
 - [ ] Write a batch-level `repetitions` array with exactly three objects (`run_id`, `repetition_index=1|2|3`, `raw_output_path`, `raw_sha256`, `result_rows=58`, `adapter_selection`, and bounded timestamps); require every result row's path/hash to match its repetition object and reject a batch with a missing, duplicate, or mismatched object.
 - [ ] Test marker-last ordering, marker immutability, partial-write recovery, duplicate run rejection, redaction clean/rejected states, quarantine permissions, and accepted/rejected lifecycle transitions.
 - [ ] Commit the artifact lifecycle as a separate Lore decision.
@@ -147,7 +147,7 @@ claim is emitted by this command.
   mapping_rows_per_repetition=58
   ```
 - [ ] Preserve the approved result schema: `result.csv` has exactly 174 physical rows with `repetition_index=1..3`; metadata records `result_rows=58` as logical rows per repetition, `raw_result_rows=174` as all three repetition rows, `repetition_count=3`, `expected_row_scope=logical-rows-per-repetition`, and `raw_expected_row_scope=three-repetition-bodies`.
-- [ ] Assert completion with a Python standard-library check for `COMPLETED.json`, `artifact_state=accepted`, `redaction_status=clean`, `result_rows=58`, `raw_result_rows=174`, exact repetition indexes, explicit producer/all-producer accounting fields, non-empty adapter selection, manifest/source hashes, and immutable raw hash.
+- [ ] Assert completion with a Python standard-library check for `COMPLETED.json`, `artifact_state=accepted`, `redaction_status=clean`, `result_rows=58`, `raw_result_rows=174`, exact repetition indexes, all three repetition path/hash pairs, explicit producer/all-producer accounting fields, non-empty adapter selection, manifest/source hashes, and immutable body hashes.
 - [ ] Run exactly these feature smoke commands after implementation:
   ```bash
   cargo run -p serialization-benchmark --locked --features postcard -- --contract-smoke --output-dir target/serde-cross-repo-smoke/postcard
