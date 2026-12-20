@@ -21,6 +21,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::error::Error;
+use std::fmt::Write as _;
 use std::fs;
 use std::io::Write;
 use std::path::Path;
@@ -148,10 +149,10 @@ pub(crate) fn run_worker(
     )?;
     let raw = output::render_raw_body(&rows);
     let digest = Sha256::digest(raw.as_bytes());
-    let hash = digest
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect::<String>();
+    let mut hash = String::with_capacity(digest.len() * 2);
+    for byte in digest.iter() {
+        write!(&mut hash, "{byte:02x}").expect("writing to String cannot fail");
+    }
     let path = output_dir.join(format!("worker-repetition-{repetition_index}.jsonl"));
     let mut file = fs::OpenOptions::new()
         .write(true)
@@ -358,7 +359,11 @@ fn git_dirty() -> bool {
 
 fn sha256_hex(bytes: &[u8]) -> String {
     let digest = Sha256::digest(bytes);
-    digest.iter().map(|byte| format!("{byte:02x}")).collect()
+    let mut value = String::with_capacity(digest.len() * 2);
+    for byte in digest.iter() {
+        write!(&mut value, "{byte:02x}").expect("writing to String cannot fail");
+    }
+    value
 }
 
 #[cfg(test)]

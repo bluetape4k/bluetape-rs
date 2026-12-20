@@ -8,6 +8,7 @@ use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 use std::fmt;
+use std::fmt::Write as _;
 use unicode_normalization::UnicodeNormalization;
 
 const FIXTURE_SOURCE: &[u8] = include_bytes!(concat!(
@@ -734,7 +735,11 @@ fn looks_like_secret(value: &str) -> bool {
 
 fn sha256_hex(bytes: &[u8]) -> String {
     let digest = Sha256::digest(bytes);
-    digest.iter().map(|byte| format!("{byte:02x}")).collect()
+    let mut value = String::with_capacity(digest.len() * 2);
+    for byte in digest.iter() {
+        write!(&mut value, "{byte:02x}").expect("writing to String cannot fail");
+    }
+    value
 }
 
 #[cfg(test)]
