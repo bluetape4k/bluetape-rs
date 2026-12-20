@@ -1,0 +1,139 @@
+# Issue #121 SerDe benchmark runner 설계
+
+## 목표와 범위
+
+이 이슈는 #120에서 고정한 JSONL fixture, manifest, scenario matrix를 Rust
+benchmark-only harness가 소비하고, Rust의 네 가지 concrete adapter에 대해
+동일한 0.5.5 result contract와 재현 가능한 raw artifact를 생성하도록 한다.
+기존 `serialization-0.5.0-v1` TSV runner와 0.5.0/0.5.2/0.5.3 결과물은
+변경하지 않는다. Go/JVM runner를 이 저장소에 복사하지 않으며, 실제 명령과
+현재 blocker를 문서에 남긴다. crate publish, tag, GitHub Release, #122
+추천 보고서는 이 이슈의 범위가 아니다.
+
+## 설계 결정
+
+### 1. Legacy 경계와 새 모듈
+
+현재 `benchmark/serialization-benchmark/src/lib.rs`의 기존 `Options`, `run`,
+six-fixture constructor, old CSV/raw/report renderer는 그대로 유지한다. 새
+계약은 `cross_repo` 모듈로 격리하고 `main.rs`가 다음 두 경로를 dispatch한다.
+
+- 기본 인자: 기존 0.5.x runner
+- `--contract-smoke --output-dir <repo-relative-dir>`: 새 contract runner
+- 내부 `--contract-worker --mapping <id> --repetition-index 1..=3`: public
+  smoke가 실행하는 한 번의 독립 measurement process
+
+`cross_repo`는 다음 책임으로 나눈다.
+
+| 모듈 | 책임 |
+|---|---|
+| `contract.rs` | JSONL duplicate-key/NFC/schema validator, manifest·matrix parser, SHA-256과 matrix-cell ID |
+| `fixtures.rs` | 9개 fixture의 typed conformance와 absent/null·schema truth table |
+| `adapter.rs` | feature별 concrete adapter selection과 typed encode/decode bridge |
+| `measurement.rs` | warmup, 3개 timed stage 합, correctness-only row, 16 MiB 사전 제한 |
+| `artifact.rs` | repository-relative path, staging, redaction, raw/hash 검증, atomic marker |
+| `output.rs` | result CSV, metadata, conformance JSON, report/blocker 문서 |
+
+모든 helper는 benchmark crate 내부 또는 `pub(crate)` 경계에 두고 production
+crate에는 새 API를 추가하지 않는다.
+
+### 2. 반복과 행 수
+
+public smoke는 같은 `comparison_batch_id`와 host fingerprint를 사용해
+`std::process::Command::current_exe()`로 worker를 세 번 실행한다. worker는
+`repetition_index=1..=3`의 58개 logical row와 raw measurement body를 만든다.
+부모는 세 raw body를 보존하고 median/min/max를 계산해 최종 `result.csv`에는
+58개 logical row를 기록한다. 따라서 metadata와 marker의 수치는 다음처럼
+분리한다.
+
+- `result_rows=58`: 한 concrete Rust mapping의 logical result rows
+- `raw_result_rows=174`: 세 repetition의 raw rows
+- `repetition_count=3`
+- contract accounting 출력: `mapping_rows_per_repetition=58`,
+  `producer_rows_per_repetition=290`, `aggregate_rows_per_repetition=870`,
+  `aggregate_rows_three_repetitions=2610`
+
+worker가 하나라도 실패하거나 adapter selection이 달라지면 부모는 accepted
+marker를 만들지 않고 rejected artifact와 replacement `run_id`를 기록한다.
+
+### 3. 측정과 공통 조건
+
+각 fixture는 `encode`, `decode`, `roundtrip`, `serialize_then_compress`,
+`decompress_then_decode`의 다섯 timed scenario를 사용한다. 단조 시계의 같은
+구간에서 stage 시간을 측정하고 setup/adapter construction은 제외한다.
+
+- `roundtrip.total_ns = encode + decode`
+- `serialize_then_compress.total_ns = serialize + compression`
+- `decompress_then_decode.total_ns = decompression + decode`
+- `invalid_truncated_input`, `unknown_field_or_version`는 correctness-only이며
+  timing/numeric field를 비운다.
+
+compression 조건은 Rust/Go/JVM command에 공통으로 기록할 수 있도록
+`zstd`, codec `1.5.x`, level `3`, bulk frame으로 고정한다. Rust benchmark는
+`bluetape-rs-compression`의 `zstd` feature를 사용하고 `compressor`와
+`compression_level`을 metadata/result identity에 기록한다.
+
+### 4. 의존성과 canonicalization
+
+새 direct dependency는 benchmark crate에만 둔다.
+
+- `serde_json`: JSONL typed value와 conformance JSON
+- `sha2`: 요구된 lowercase SHA-256
+- `unicode-normalization`: 모든 문자열의 NFC 검증
+- `bluetape-rs-compression` (`zstd`): 고정 compression scenario
+
+workspace production crate의 dependency graph, default feature, public API는
+변경하지 않는다. JSONL은 `serde_json::Deserializer`의 custom visitor로
+중복 key를 거부하고, non-finite number와 non-NFC string을 거부한다.
+`fixture_source_sha256`는 JSONL 전체 bytes, `manifest_sha256`는 manifest 전체
+bytes, `record_sha256`는 각 canonical line의 마지막 LF를 제외한 bytes를
+해시한다. `manifest_schema_version`과 `fixture_set_version`은 서로 다른
+metadata field이며 unknown major는 시작 전에 거부한다.
+
+### 5. Artifact lifecycle과 보안
+
+출력 root는 repository-relative path만 허용한다. 각 run은 고유한 staging
+directory에서 `raw/*.txt`, `result.csv`, `metadata.json`,
+`conformance.json`, report를 먼저 쓴다. 모든 expected-row/hash/redaction
+검사를 통과한 뒤 `COMPLETED.json.tmp`를 같은 directory에 쓰고
+`rename`으로 `COMPLETED.json`을 마지막에 만든다.
+
+`COMPLETED.json`이 없으면 report/README가 결과를 링크하지 않는다. accepted와
+rejected artifact는 `create_new`로만 만들며, 기존 `run_id`를 덮어쓰지 않는다.
+credential-like token/password/secret/credential, absolute home path 또는
+secret raw body가 발견되면 `artifact_state=rejected`로 전이하고 marker를
+만들지 않는다. raw body는 mode `0700`인 `/tmp/issue-121-secret-quarantine.*`
+아래에만 두며 public output에는 scan reason과 replacement ID만 남긴다.
+
+### 6. Cross-ecosystem 경계
+
+Rust smoke는 Rust mapping 네 개만 concrete로 실행한다. Fory는 0.5.5에서
+`unavailable/blocked`로 유지한다. Go와 JVM은 다음 exact command를 문서에
+기록하고, 현재 test/fixture가 없거나 실행할 수 없으면 exact HEAD, 명령,
+blocker path, 후속 이슈를 남긴다. 성공하지 않은 sibling run을 conformance
+pass로 합성하지 않는다.
+
+```text
+go test ./serialization -run '^TestCrossRepoSerdeContract$' -count=1
+./gradlew :serializer-benchmark:test --tests io.bluetape4k.benchmark.serializer.CrossRepoSerdeContractTest
+```
+
+## 수용 기준
+
+- JSONL 9개, manifest 9행, matrix 150행과 두 full-file hash를 검증한다.
+- duplicate key, non-finite, non-NFC, malformed CSV, unknown major, checksum
+  mismatch, 16 MiB 초과 input/decompressed output을 timing 전에 거부한다.
+- 9개 typed fixture, absent/null 구분, schema v1→v2 및 v2→v1의 strict/lenient
+  truth table을 `conformance.json`으로 출력한다.
+- 네 feature smoke가 모두 `contract_smoke=pass`, `matrix_rows=150`,
+  `mapping_rows_per_repetition=58`, 두 hash를 출력하고 accepted marker를 만든다.
+- 기존 legacy source/artifact와 production crate/default feature가 변경되지
+  않는다.
+- Rust 품질 명령과 `git diff --check`가 통과하고, Go/JVM blocker가 증거와
+  함께 기록된다.
+
+## 범위 밖
+
+accepted cross-ecosystem report와 ranking, serializer default 결정, benchmark
+tuning, crates.io cumulative publish, signed tag, GitHub Release는 각각 #122,
+#123 및 release closeout에서 처리한다.
