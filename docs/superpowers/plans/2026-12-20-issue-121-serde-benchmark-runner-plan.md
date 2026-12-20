@@ -107,7 +107,7 @@ claim is emitted by this command.
 - [ ] Leave `invalid_truncated_input` and `unknown_field_or_version` as correctness-only rows with empty timing/numeric fields; fail closed before timing on malformed or over-limit data.
 - [ ] Apply zstd bulk compression at level 3 only, record compressor/version/level, and mark a run non-comparable if the pinned compressor fingerprint differs.
 - [ ] Generate the approved result header, provenance fields, `matrix_cell_id`, repetition index, row counts, allocation/GC notes, correctness state, timing provenance, and raw body hash without absolute paths or secrets.
-- [ ] Test exact stage-sum equality, five-vs-two scenario separation, 16 MiB limits, three repetitions, and 290 logical rows per worker repetition.
+- [ ] Test exact stage-sum equality, five-vs-two scenario separation, 16 MiB limits, three repetitions, 58 rows per concrete mapping/repetition, and the separate 290/870/2610 expanded-accounting fields.
 - [ ] Commit measurement/output behavior independently.
 
 ## Task 5: atomic artifact lifecycle, redaction, and quarantine

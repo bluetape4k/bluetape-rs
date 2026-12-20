@@ -168,8 +168,10 @@ go test ./serialization -run '^TestCrossRepoSerdeContract$' -count=1
   truth table을 `conformance.json`으로 출력한다.
 - 네 feature smoke가 모두 `contract_smoke=pass`, `matrix_rows=150`,
   `mapping_rows_per_repetition=58`, 두 hash를 출력하고 accepted marker를 만든다.
-- aggregate `result.csv`는 정확히 58 logical rows, raw body 합계는 174 rows,
-  marker에는 `expected_row_scope`와 두 count를 모두 기록한다.
+- concrete mapping `result.csv`는 정확히 174 schema rows
+  (`repetition_index=1..3`)이고, 각 repetition의 raw body를 보존한다.
+  `mapping_rows_per_repetition=58`과 `expected_row_scope`를 marker에 기록하며,
+  median/min/max 집계는 #122 report가 수행한다.
 - 기존 legacy source/artifact와 production crate/default feature가 변경되지
   않는다.
 - Rust 품질 명령과 `git diff --check`가 통과하고, Go/JVM blocker가 증거와
