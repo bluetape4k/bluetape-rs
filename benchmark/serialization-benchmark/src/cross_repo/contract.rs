@@ -103,12 +103,23 @@ pub struct ManifestRow {
 #[derive(Debug, Clone)]
 pub struct MatrixRow {
     pub mapping_id: String,
+    pub ecosystem: String,
+    pub repository: String,
+    pub format: String,
+    pub adapter: String,
+    pub fixture_scope: String,
     pub scenario: String,
     pub direction: String,
     pub decode_policy: String,
+    pub correctness_expectation: String,
     pub comparison_class: String,
     pub verification_state: String,
+    pub trust_profile: String,
+    pub input_boundary: String,
     pub status: String,
+    pub gap_reason: String,
+    pub command_reference: String,
+    pub evidence_reference: String,
 }
 
 /// The complete validated contract consumed by every later runner stage.
@@ -454,12 +465,23 @@ fn parse_matrix(source: &[u8]) -> Result<Vec<MatrixRow>, ContractError> {
         }
         output.push(MatrixRow {
             mapping_id: row[0].clone(),
+            ecosystem: row[1].clone(),
+            repository: row[2].clone(),
+            format: row[3].clone(),
+            adapter: row[4].clone(),
+            fixture_scope: row[5].clone(),
             scenario: row[6].clone(),
             direction: row[7].clone(),
             decode_policy: row[8].clone(),
+            correctness_expectation: row[9].clone(),
             comparison_class: row[10].clone(),
             verification_state: row[11].clone(),
+            trust_profile: row[12].clone(),
+            input_boundary: row[13].clone(),
             status: row[14].clone(),
+            gap_reason: row[15].clone(),
+            command_reference: row[16].clone(),
+            evidence_reference: row[17].clone(),
         });
     }
     Ok(output)
@@ -742,5 +764,35 @@ mod tests {
         let source = br#"{"canonical_fields":{"value":"e\u0301"},"equality":"typed-deep-equal","family":"x","fixture_id":"serde-small-nested-v1","fixture_set_version":"serialization-cross-repo-0.5.5-v1","generation":{},"manifest_schema_version":"1.0","notes":"x","size_class":"small","variant":"v1"}
 "#;
         assert!(validate_fixture_jsonl(source).is_err());
+    }
+
+    #[test]
+    fn unknown_major_and_manifest_hash_mismatch_are_rejected() {
+        let source = String::from_utf8(FIXTURE_SOURCE.to_vec())
+            .expect("checked-in fixture source is UTF-8")
+            .replace(
+                "serialization-cross-repo-0.5.5-v1",
+                "serialization-cross-repo-9.0-v1",
+            );
+        assert!(validate_fixture_jsonl(source.as_bytes()).is_err());
+
+        let fixtures = parse_fixture_source(FIXTURE_SOURCE).expect("fixtures validate");
+        let manifest = String::from_utf8(MANIFEST_SOURCE.to_vec())
+            .expect("checked-in manifest is UTF-8")
+            .replacen(
+                "07f8371ea6559ab5d8e611e6ee326f7c68768af92b57afdfb1f318d0e7267adc",
+                "17f8371ea6559ab5d8e611e6ee326f7c68768af92b57afdfb1f318d0e7267adc",
+                1,
+            );
+        assert!(parse_manifest(manifest.as_bytes(), &fixtures).is_err());
+    }
+
+    #[test]
+    fn malformed_csv_and_unsafe_matrix_reference_are_rejected() {
+        assert!(parse_csv(b"a,b\"c\n").is_err());
+        let matrix = String::from_utf8(MATRIX_SOURCE.to_vec())
+            .expect("checked-in matrix is UTF-8")
+            .replacen("docs/", "/etc/", 1);
+        assert!(parse_matrix(matrix.as_bytes()).is_err());
     }
 }
