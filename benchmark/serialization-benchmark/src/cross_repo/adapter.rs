@@ -429,3 +429,28 @@ fn native_type(fixture: &FixtureRecord) -> &'static str {
         _ => "ContractFixture",
     }
 }
+
+#[cfg(all(
+    test,
+    any(
+        feature = "avro",
+        feature = "json",
+        feature = "postcard",
+        feature = "protobuf"
+    )
+))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn selected_adapter_is_concrete_and_never_fory() {
+        let adapter = ConcreteAdapter::selected().expect("a feature-selected adapter");
+        let info = adapter.info();
+        assert!(!info.adapter_selection.to_ascii_lowercase().contains("fory"));
+        assert!(!info.adapter_selection.is_empty());
+        assert!(matches!(
+            info.matrix_adapter,
+            "PostcardSerializer" | "JsonSerializer" | "ProtobufSerializer" | "AvroSerializer"
+        ));
+    }
+}

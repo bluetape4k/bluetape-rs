@@ -45,6 +45,7 @@ pub(crate) fn write_batch(
     adapter: &ConcreteAdapter,
     comparison_batch_id: &str,
     rows_by_repetition: &[Vec<ResultRow>],
+    quarantine_events: &[Value],
 ) -> Result<ArtifactSummary, ArtifactError> {
     validate_repo_relative(output_dir)?;
     if rows_by_repetition.len() != REPETITION_COUNT
@@ -128,6 +129,7 @@ pub(crate) fn write_batch(
             result_rows: MAPPING_ROWS_PER_REPETITION,
             raw_result_rows: RAW_RESULT_ROWS,
             repetitions: None,
+            quarantine_events,
         });
         write_create_new(
             &repetition_dir.join("metadata.json"),
@@ -198,6 +200,7 @@ pub(crate) fn write_batch(
         result_rows: MAPPING_ROWS_PER_REPETITION,
         raw_result_rows: RAW_RESULT_ROWS,
         repetitions: Some(repetition_objects),
+        quarantine_events,
     });
     write_create_new(
         &output_dir.join("metadata.json"),
@@ -228,6 +231,7 @@ struct MetadataInput<'a> {
     result_rows: usize,
     raw_result_rows: usize,
     repetitions: Option<Vec<Value>>,
+    quarantine_events: &'a [Value],
 }
 
 fn metadata_envelope(input: MetadataInput<'_>) -> Value {
@@ -301,6 +305,9 @@ fn metadata_envelope(input: MetadataInput<'_>) -> Value {
     }
     if let Some(repetitions) = input.repetitions {
         value["repetitions"] = Value::Array(repetitions);
+    }
+    if !input.quarantine_events.is_empty() {
+        value["quarantine_cleanup"] = Value::Array(input.quarantine_events.to_vec());
     }
     value
 }
@@ -452,10 +459,10 @@ fn sibling_blockers() -> Value {
 }
 
 /// Remove only expired directories created under the exact quarantine prefix.
-pub(crate) fn cleanup_quarantine() -> Result<usize, ArtifactError> {
+pub(crate) fn cleanup_quarantine() -> Result<Vec<Value>, ArtifactError> {
     let root = std::env::temp_dir();
     let now = SystemTime::now();
-    let mut deleted = 0;
+    let mut events = Vec::new();
     for entry in fs::read_dir(&root).map_err(io_error("scan quarantine root"))? {
         let entry = entry.map_err(io_error("read quarantine entry"))?;
         let name = entry.file_name().to_string_lossy().to_string();
@@ -471,11 +478,20 @@ pub(crate) fn cleanup_quarantine() -> Result<usize, ArtifactError> {
                 .unwrap_or_default()
                 > Duration::from_secs(24 * 60 * 60)
         {
+            let quarantine_metadata = entry.path().join("metadata.json");
+            let previous: Value = fs::read_to_string(&quarantine_metadata)
+                .ok()
+                .and_then(|content| serde_json::from_str(&content).ok())
+                .unwrap_or_else(|| json!({}));
+            events.push(json!({
+                "quarantine_deleted_at_utc": timestamp_utc(),
+                "reason": previous["reason"].as_str().unwrap_or("unknown"),
+                "replacement_run_id": previous["replacement_run_id"].as_str().unwrap_or("unknown"),
+            }));
             fs::remove_dir_all(entry.path()).map_err(io_error("delete expired quarantine"))?;
-            deleted += 1;
         }
     }
-    Ok(deleted)
+    Ok(events)
 }
 
 #[derive(Debug, Clone)]
