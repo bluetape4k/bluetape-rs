@@ -43,12 +43,17 @@ public smoke는 같은 `comparison_batch_id`와 host fingerprint를 사용해
 `std::process::Command::current_exe()`로 worker를 세 번 실행한다. worker는
 `repetition_index=1..=3`의 58개 logical row와 raw measurement body를 만든다.
 부모는 세 raw body를 보존하고 median/min/max를 계산해 최종 `result.csv`에는
-58개 logical row를 기록한다. 따라서 metadata와 marker의 수치는 다음처럼
-분리한다.
+58개 logical row를 기록한다. 이 aggregate CSV의 각 행은
+`repetition_index=aggregate`를 사용하고, 세 worker의 원본 행은 `raw/` 아래
+각 repetition body에 `repetition_index=1..3`으로 보존한다. 따라서
+`result.csv`의 expected-row 범위는 58이고 raw aggregate의 expected-row 범위는
+174이며, marker와 metadata의 수치는 다음처럼 분리한다.
 
 - `result_rows=58`: 한 concrete Rust mapping의 logical result rows
 - `raw_result_rows=174`: 세 repetition의 raw rows
 - `repetition_count=3`
+- `expected_row_scope=aggregate-logical-rows`와
+  `raw_expected_row_scope=three-repetition-bodies`
 - contract accounting 출력: `mapping_rows_per_repetition=58`,
   `producer_rows_per_repetition=290`, `aggregate_rows_per_repetition=870`,
   `aggregate_rows_three_repetitions=2610`
@@ -69,13 +74,19 @@ marker를 만들지 않고 rejected artifact와 replacement `run_id`를 기록�
   timing/numeric field를 비운다.
 
 compression 조건은 Rust/Go/JVM command에 공통으로 기록할 수 있도록
-`zstd`, codec `1.5.x`, level `3`, bulk frame으로 고정한다. Rust benchmark는
-`bluetape-rs-compression`의 `zstd` feature를 사용하고 `compressor`와
+`zstd` crate `0.13.3`, `zstd-sys 2.0.16+zstd.1.5.7`, level `3`, bulk frame으로
+고정한다. lockfile에서 이 exact version이 바뀌면 해당 cell은
+`non-comparable`로 강등한다. Rust benchmark는 `bluetape-rs-compression`의
+`zstd` feature를 사용하고 `compressor`, `compressor_version`,
 `compression_level`을 metadata/result identity에 기록한다.
 
 ### 4. 의존성과 canonicalization
 
-새 direct dependency는 benchmark crate에만 둔다.
+새 direct dependency는 benchmark crate에만 둔다. #120 문서의
+`serde_json` 최소 handoff를 확장하는 이유는 #121이 요구하는 full-file
+SHA-256, NFC 검사와 공통 compression stage를 표준 library만으로 안전하게
+구현할 수 없기 때문이다. 이 예외는 benchmark-only 범위로 제한하며
+production dependency graph/default feature는 여전히 변경하지 않는다.
 
 - `serde_json`: JSONL typed value와 conformance JSON
 - `sha2`: 요구된 lowercase SHA-256
@@ -104,8 +115,34 @@ credential-like token/password/secret/credential, absolute home path 또는
 secret raw body가 발견되면 `artifact_state=rejected`로 전이하고 marker를
 만들지 않는다. raw body는 mode `0700`인 `/tmp/issue-121-secret-quarantine.*`
 아래에만 두며 public output에는 scan reason과 replacement ID만 남긴다.
+quarantine에는 `quarantine_expires_at_utc=detected_at+24h`를 기록하고,
+runner 시작 시 만료 directory를 삭제한 뒤
+`quarantine_deleted_at_utc`, reason, replacement run ID만 sanitized metadata에
+남긴다. rejected/accepted state는 다시 전이하거나 overwrite하지 않는다.
 
-### 6. Cross-ecosystem 경계
+### 6. Metadata와 retention contract
+
+각 `metadata.json`과 `COMPLETED.json`은 다음 필드를 반드시 포함한다.
+
+`repository`, `commit_sha`, `dirty_tree`, `comparison_batch_id`, `run_id`,
+`repetition_count`, `run_order`, `window_start_utc`, `window_end_utc`,
+`host_fingerprint`, `runtime_fingerprint`, `os`, `arch`, `cpu_model`, `command`,
+`serializer_set`, `adapter_selection`, `comparison_class`,
+`verification_state`, `status`, `gap_reason`, `manifest_schema_version`,
+`fixture_set_version`, `manifest_sha256`, `fixture_source_sha256`, `warmup_iterations`,
+`iterations`, `max_input_bytes`, `max_decompressed_bytes`, `raw_output_path`,
+`report_path`, `redaction_status`, `artifact_state`, `expected_row_scope`,
+`result_rows`, `raw_result_rows`, `retention_state`, `copied`, `immutable_locator`,
+`raw_sha256`, `allocation_note`, `allocation_source`, `gc_note`, `gc_source`,
+`compressor`, `compressor_version`, `compression_level`.
+
+`command`, path, environment variable names에는 token/password 값이나 absolute
+home path를 넣지 않는다. `retention_state`는
+`repository-commit|release-asset|local-only`, `copied`는 boolean이며 현재
+local smoke는 `local-only`, `copied=false`로 기록한다. immutable locator와
+body hash가 없으면 #122 report가 소비할 수 없다.
+
+### 7. Cross-ecosystem 경계
 
 Rust smoke는 Rust mapping 네 개만 concrete로 실행한다. Fory는 0.5.5에서
 `unavailable/blocked`로 유지한다. Go와 JVM은 다음 exact command를 문서에
@@ -127,6 +164,8 @@ go test ./serialization -run '^TestCrossRepoSerdeContract$' -count=1
   truth table을 `conformance.json`으로 출력한다.
 - 네 feature smoke가 모두 `contract_smoke=pass`, `matrix_rows=150`,
   `mapping_rows_per_repetition=58`, 두 hash를 출력하고 accepted marker를 만든다.
+- aggregate `result.csv`는 정확히 58 logical rows, raw body 합계는 174 rows,
+  marker에는 `expected_row_scope`와 두 count를 모두 기록한다.
 - 기존 legacy source/artifact와 production crate/default feature가 변경되지
   않는다.
 - Rust 품질 명령과 `git diff --check`가 통과하고, Go/JVM blocker가 증거와
