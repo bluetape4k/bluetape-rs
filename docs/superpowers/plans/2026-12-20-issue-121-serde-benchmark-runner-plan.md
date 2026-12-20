@@ -70,7 +70,7 @@ claim is emitted by this command.
 
 **Files:** `benchmark/serialization-benchmark/Cargo.toml`, `src/lib.rs`, `src/cross_repo/mod.rs`, integration test file.
 
-- [ ] Before editing dependencies, capture `cargo metadata --locked --format-version 1 > target/issue-121-baseline-metadata.json` on the clean stacked #120 base and retain this file as the immutable baseline for the dependency-edge comparison.
+- [ ] Before editing dependencies, run `mkdir -p target` and capture `cargo metadata --locked --format-version 1 > target/issue-121-baseline-metadata.json` on the clean stacked #120 base; retain this file as the immutable baseline for the dependency-edge comparison.
 - [ ] Add only direct benchmark dependencies required by the approved design: `serde_json`, `sha2`, `unicode-normalization`, and the existing zstd-enabled `bluetape-rs-compression` adapter. Update `Cargo.lock` for the new direct graph and keep all of these dependencies out of production crates and default features.
 - [ ] Declare `cross_repo` additively and leave the legacy `Options::parse`/`run` path behavior and artifact names unchanged.
 - [ ] Create the integration-test module with one placeholder contract smoke test that fails for the missing runner, then use it to drive subsequent tasks.
