@@ -41,19 +41,22 @@ crate에는 새 API를 추가하지 않는다.
 
 public smoke는 같은 `comparison_batch_id`와 host fingerprint를 사용해
 `std::process::Command::current_exe()`로 worker를 세 번 실행한다. 하나의
-concrete Rust mapping worker는 각 repetition에 58개 logical row를 만들고,
-approved result schema를 따르는 `result.csv`에는 총 174개 raw row를
-`repetition_index=1..3`으로 기록한다. 각 repetition body도 `raw/` 아래에
-보존하며, median/min/max 집계는 #122 report가 담당한다. `repetition_index=aggregate`
-는 approved result schema에 쓰지 않는다. 별도 summary artifact가 필요하면
-자체 versioned schema를 추가해 result schema와 혼동하지 않는다.
+concrete Rust mapping worker는 각 repetition에 58개 logical row와 raw body를
+만들고, 부모는 세 raw body를 보존하면서 #120 handoff가 정한 58행 logical
+aggregate `result.csv`를 만든다. aggregate 행은 명시적인
+`repetition_index=aggregate` view token을 사용하고, raw repetition body는
+`repetition_index=1..3`을 사용한다. median/min/max는 raw body를 읽는 #122
+report가 담당하며, aggregate CSV는 local snapshot view일 뿐 별도 ranking
+evidence가 아니다.
 
 marker와 metadata의 concrete-mapping 수치는 다음처럼 고정한다.
 
-- `result_rows=174`: 세 repetition의 schema-conformant result rows
+- `result_rows=58`: logical aggregate result rows
+- `raw_result_rows=174`: 세 repetition raw rows
 - `mapping_rows_per_repetition=58`
 - `repetition_count=3`
-- `expected_row_scope=concrete-mapping-three-repetitions`
+- `expected_row_scope=aggregate-logical-rows`
+- `raw_expected_row_scope=three-repetition-bodies`
 
 확장 matrix accounting은 별도 scope로 기록한다. 다섯 Rust mapping row는
 `producer_rows_per_repetition=290`, 세 producer 전체는
@@ -117,7 +120,7 @@ directory에서 `raw/*.txt`, `result.csv`, `metadata.json`,
 rejected artifact는 `create_new`로만 만들며, 기존 `run_id`를 덮어쓰지 않는다.
 credential-like token/password/secret/credential, absolute home path 또는
 secret raw body가 발견되면 `artifact_state=rejected`로 전이하고 marker를
-만들지 않는다. raw body는 mode `0700`인 `/tmp/issue-121-secret-quarantine.*`
+만들지 않는다. raw body는 mode `0700`인 `/tmp/issue-120-secret-quarantine.XXXXXX`
 아래에만 두며 public output에는 scan reason과 replacement ID만 남긴다.
 quarantine에는 `quarantine_expires_at_utc=detected_at+24h`를 기록하고,
 runner 시작 시 만료 directory를 삭제한 뒤
@@ -130,8 +133,9 @@ runner 시작 시 만료 directory를 삭제한 뒤
 
 `repository`, `commit_sha`, `dirty_tree`, `comparison_batch_id`, `run_id`,
 `repetition_count`, `run_order`, `window_start_utc`, `window_end_utc`,
-`host_fingerprint`, `runtime_fingerprint`, `os`, `arch`, `cpu_model`, `command`,
-`serializer_set`, `adapter_selection`, `comparison_class`,
+`timestamp_utc`, `host_fingerprint`, `runtime_fingerprint`, `runtime`, `toolchain`,
+`dependency_lock`, `os`, `arch`, `cpu_model`, `command`, `feature_set`,
+`implementation`, `scenario`, `environment_names`, `serializer_set`, `adapter_selection`, `comparison_class`,
 `verification_state`, `status`, `gap_reason`, `manifest_schema_version`,
 `fixture_set_version`, `manifest_sha256`, `fixture_source_sha256`, `warmup_iterations`,
 `iterations`, `max_input_bytes`, `max_decompressed_bytes`, `raw_output_path`,
@@ -168,10 +172,12 @@ go test ./serialization -run '^TestCrossRepoSerdeContract$' -count=1
   truth table을 `conformance.json`으로 출력한다.
 - 네 feature smoke가 모두 `contract_smoke=pass`, `matrix_rows=150`,
   `mapping_rows_per_repetition=58`, 두 hash를 출력하고 accepted marker를 만든다.
-- concrete mapping `result.csv`는 정확히 174 schema rows
-  (`repetition_index=1..3`)이고, 각 repetition의 raw body를 보존한다.
-  `mapping_rows_per_repetition=58`과 `expected_row_scope`를 marker에 기록하며,
-  median/min/max 집계는 #122 report가 수행한다.
+- concrete mapping `result.csv`는 정확히 58 logical aggregate rows
+  (`repetition_index=aggregate`)이고, 각 repetition의 58행 raw body 세 개를
+  `repetition_index=1..3`으로 보존한다. marker에는
+  `result_rows=58`, `raw_result_rows=174`, 두 expected-row scope와
+  `mapping_rows_per_repetition=58`을 기록하며, median/min/max 집계는 #122
+  report가 raw body를 읽어 수행한다.
 - 기존 legacy source/artifact와 production crate/default feature가 변경되지
   않는다.
 - Rust 품질 명령과 `git diff --check`가 통과하고, Go/JVM blocker가 증거와

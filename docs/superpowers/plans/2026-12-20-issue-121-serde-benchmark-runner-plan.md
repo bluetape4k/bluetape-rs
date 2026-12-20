@@ -4,7 +4,7 @@
 
 **Goal:** Consume the approved #120 fixture, manifest, and scenario matrix contract from an issue-scoped Rust worktree and produce a reproducible, benchmark-only cross-repository runner for Rust, Go, and JVM comparisons without changing production APIs or legacy 0.5.x artifacts.
 
-**Architecture:** Preserve the existing `serialization-benchmark` runner and its 0.5.0 artifacts. Add a `cross_repo` module family with strict contract parsing, typed adapters, stage measurement, and an atomic artifact writer. A public `--contract-smoke --output-dir` command launches the selected Rust mapping worker; it emits 58 rows per repetition and 174 schema rows across three repetitions. The approved 15-mapping accounting remains explicit: five Rust mapping rows are 290 rows per producer/repetition, all three producer scopes are 870 rows per repetition, and three repetitions are 2,610 theoretical expanded rows. Go/JVM commands are attempted only from verified sibling paths and remain blocked evidence when unavailable. The smoke command publishes only the deterministic contract summary; it does not rank serializers or make a release recommendation.
+**Architecture:** Preserve the existing `serialization-benchmark` runner and its 0.5.0 artifacts. Add a `cross_repo` module family with strict contract parsing, typed adapters, stage measurement, and an atomic artifact writer. A public `--contract-smoke --output-dir` command launches the selected Rust mapping worker three times, keeps three raw repetition bodies with `repetition_index=1..3`, and writes a 58-row logical aggregate `result.csv` with the explicit `repetition_index=aggregate` view token required by the #120 handoff. The approved 15-mapping accounting remains explicit: five Rust mapping rows are 290 rows per producer/repetition, all three producer scopes are 870 rows per repetition, and three repetitions are 2,610 theoretical expanded rows. Go/JVM commands are attempted only from verified sibling paths and remain blocked evidence when unavailable. The smoke command publishes only the deterministic contract summary; it does not rank serializers or make a release recommendation.
 
 **Tech Stack:** Rust 2024, existing Cargo workspace, `serde_json` (benchmark-only), `sha2`, `unicode-normalization`, existing `bluetape-rs-compression` zstd adapter, CSV/JSONL, monotonic `Instant`, Python standard-library artifact assertions, and the checked-in #120 contract files.
 
@@ -12,8 +12,10 @@
 
 이번 계획은 #120에서 고정한 fixture와 matrix를 실제 runner가 소비하도록 연결한다.
 기존 0.5.0 benchmark path와 production crate는 그대로 두고, `--contract-smoke`가
-Rust·Go·JVM producer를 서로 독립된 process로 실행해 동일한 logical rows와 raw
-artifact를 남긴다. 결과는 재현 가능한 증적이지 자동 승자 판정이 아니며, #122의
+선택한 Rust mapping을 세 개의 독립 repetition process로 실행해 동일한 logical
+rows와 raw artifact를 남긴다. Go/JVM은 verified sibling path에서 exact command를
+시도하고, 없으면 blocker evidence만 남긴다. 결과는 재현 가능한 증적이지 자동
+승자 판정이 아니며, #122의
 accepted report가 되기 전에는 README나 release 근거로 승격하지 않는다.
 
 ## 범위와 불변 경계
@@ -31,7 +33,7 @@ Create or modify only the following benchmark-scoped paths:
 - Modify: `benchmark/serialization-benchmark/Cargo.toml` only for benchmark-only direct dependencies.
 - Create: `benchmark/serialization-benchmark/tests/serde_cross_repo_contract.rs`.
 - Modify: `README.md`, `README.ko.md`, `benchmark/serialization-benchmark/README.md`, `benchmark/serialization-benchmark/README.ko.md`, and `WIP.md` with runner instructions and evidence boundaries.
-- Create: `docs/superpowers/reviews/2026-12-20-issue-121-step-3r.md` and later `docs/review/2026-12-20-issue-121-step-6r.md`.
+- Create: `docs/superpowers/reviews/2026-12-20-issue-121-step-3r.md` and later `docs/superpowers/reviews/2026-12-20-issue-121-step-6r.md`.
 
 Do not modify production crates, default features, existing six-fixture constructors,
 the 0.5.0/0.5.2/0.5.3 raw or report artifacts, sibling repositories, release tags,
@@ -67,7 +69,7 @@ claim is emitted by this command.
 
 **Files:** `benchmark/serialization-benchmark/Cargo.toml`, `src/lib.rs`, `src/cross_repo/mod.rs`, integration test file.
 
-- [ ] Add only direct benchmark dependencies required by the approved design: `serde_json`, `sha2`, `unicode-normalization`, and the existing zstd-enabled `bluetape-rs-compression` adapter. Keep them out of production crates and default features.
+- [ ] Add only direct benchmark dependencies required by the approved design: `serde_json`, `sha2`, `unicode-normalization`, and the existing zstd-enabled `bluetape-rs-compression` adapter. Update `Cargo.lock` for the new direct graph and keep all of these dependencies out of production crates and default features.
 - [ ] Declare `cross_repo` additively and leave the legacy `Options::parse`/`run` path behavior and artifact names unchanged.
 - [ ] Create the integration-test module with one placeholder contract smoke test that fails for the missing runner, then use it to drive subsequent tasks.
 - [ ] Verify `cargo test -p serialization-benchmark --locked --test serde_cross_repo_contract` initially fails for the expected missing command only; do not mask unrelated compile failures.
@@ -80,9 +82,10 @@ claim is emitted by this command.
 - [ ] Parse the checked-in #120 JSONL with duplicate-key rejection, non-finite-number rejection, UTF-8 NFC validation, compact canonical re-serialization, and exact nine-record/allowlist checks.
 - [ ] Parse the manifest and matrix with fixed headers, exact row counts (9 and 150), lowercase SHA-256 validation, repository-relative references, enum cross-field invariants, and separate manifest-file versus fixture-source hashes.
 - [ ] Compute `matrix_cell_id` as the lowercase SHA-256 of the canonical `|` join of fixture-set version, ecosystem, format, adapter label, fixture ID, variant, and base scenario; keep schema policy identity in the result `direction` token.
-- [ ] Enforce typed absent/null and schema-evolution policies, six ordinary scenarios, four correctness-only policy rows, and `len-1`, `floor(len/2)`, zero-offset, and zero-length truncation cases without timing metrics.
+- [ ] Enforce typed absent/null and schema-evolution policies, five timed scenarios plus `invalid_truncated_input` and `unknown_field_or_version`, four correctness-only policy rows, and `len-1`, `floor(len/2)`, zero-offset, and zero-length truncation cases without timing metrics.
 - [ ] Add tests for duplicate keys, `NaN`/`Infinity`, non-NFC input, unknown major versions, over-limit input, hash mismatch, malformed references, and all row/cardinality invariants.
 - [ ] Run `cargo test -p serialization-benchmark --locked --test serde_cross_repo_contract -- --nocapture` and commit the validator as an isolated Lore decision.
+- [ ] Verify `cargo metadata --locked --no-deps` and a dependency-graph assertion that no new benchmark-only dependency is reachable from a production crate or default feature.
 
 ## Task 3: typed Rust adapters and conformance outcomes
 
@@ -90,13 +93,15 @@ claim is emitted by this command.
 
 - [ ] Implement one concrete adapter selection per process batch for `postcard`, `json`, `protobuf`, and `avro`; record the concrete selection separately from the source matrix adapter-family label.
 - [ ] Reuse existing Rust serializer contracts and typed fixture constructors; do not add production APIs or silently substitute a different serializer.
+- [ ] Emit the exact #120 `conformance.json` top-level object (`schema_version`, `ecosystem`, `run_id`, `fixture_source_sha256`, `manifest_sha256`, `fixtures`) with nine typed fixture objects and the four schema-policy truth-table outcomes. Use repository-relative `artifacts/serde-cross-repo/<ecosystem>/<run_id>/conformance.json` paths.
 - [ ] Emit conformance rows for equivalent Rust mappings and explicit blocked/unavailable rows for Go/JVM/Fory when a local executable or owned adapter is absent. Never synthesize a successful sibling result.
+- [ ] Record exact conformance commands and output contract: Rust `cargo test -p serialization-benchmark --locked --test serde_cross_repo_contract -- --nocapture`, Go `go test ./serialization -run '^TestCrossRepoSerdeContract$' -count=1`, and JVM `./gradlew :serializer-benchmark:test --tests io.bluetape4k.benchmark.serializer.CrossRepoSerdeContractTest`; a successful command prints `conformance=pass`, `fixtures=9`, `typed_mappings=9`, and `logical_equality=pass`.
 - [ ] Verify feature paths independently:
   `cargo test -p serialization-benchmark --locked --features postcard --lib`,
   `cargo test -p serialization-benchmark --locked --features json --lib`,
   `cargo test -p serialization-benchmark --locked --features protobuf --lib`, and
   `cargo test -p serialization-benchmark --locked --features avro --lib`.
-- [ ] Add tests that fail on adapter-family/concrete-selection mismatch, unknown fixture mapping, and attempted Fory selection.
+- [ ] Add tests that fail on adapter-family/concrete-selection mismatch, unknown fixture mapping, attempted Fory selection, and any `adapter_selection` change across the three repetitions in one `comparison_batch_id`; such a batch is rejected and never aggregated.
 - [ ] Commit typed adapter and conformance behavior with the same Lore trailers.
 
 ## Task 4: bounded stage measurement and result-row construction
@@ -107,7 +112,8 @@ claim is emitted by this command.
 - [ ] Leave `invalid_truncated_input` and `unknown_field_or_version` as correctness-only rows with empty timing/numeric fields; fail closed before timing on malformed or over-limit data.
 - [ ] Apply zstd bulk compression at level 3 only, record compressor/version/level, and mark a run non-comparable if the pinned compressor fingerprint differs.
 - [ ] Generate the approved result header, provenance fields, `matrix_cell_id`, repetition index, row counts, allocation/GC notes, correctness state, timing provenance, and raw body hash without absolute paths or secrets.
-- [ ] Test exact stage-sum equality, five-vs-two scenario separation, 16 MiB limits, three repetitions, 58 rows per concrete mapping/repetition, and the separate 290/870/2610 expanded-accounting fields.
+- [ ] Require metadata fields `runtime`, `toolchain`, `dependency_lock`, `timestamp_utc`, `feature_set`, `implementation`, `scenario`, and sanitized `environment_names` in addition to exact commit, host/runtime fingerprint, command, warmup/iterations, raw path, and retention fields.
+- [ ] Test exact stage-sum equality, five timed plus two correctness-only scenarios, 16 MiB limits, three repetitions, 58 rows per concrete mapping/repetition, and the separate 290/870/2610 expanded-accounting fields.
 - [ ] Commit measurement/output behavior independently.
 
 ## Task 5: atomic artifact lifecycle, redaction, and quarantine
@@ -116,12 +122,13 @@ claim is emitted by this command.
 
 - [ ] Create repository-relative run directories with `create_new` semantics and a unique batch/run/repetition identity; write into a staging directory and atomically rename `COMPLETED.json` last.
 - [ ] Keep `raw_output_path` pointed at immutable measurement-body bytes and `raw_sha256` over exactly those bytes; write metadata, result CSV, raw body, and marker with deterministic relative paths.
-- [ ] Scan values, environment-variable names, command arguments, and paths for token/password/credential-like values and absolute home paths. On a match, retain the raw body in a mode-0700 quarantine under `/tmp/issue-121-secret-quarantine.<run-id>`, record reason and replacement run ID, set `status=rejected` and `artifact_state=rejected`, and forbid a completion marker or report link.
-- [ ] Record `retention_state=repository-commit|release-asset|local-only`, immutable locator, copied flag, and body hash. Prove the 24-hour cleanup policy with a timestamped test/helper output; do not delete a user artifact during the test.
+- [ ] Scan values, environment-variable names, command arguments, and paths for token/password/credential-like values and absolute home paths. On a match, retain the raw body only in a mode-0700 `mktemp -d /tmp/issue-120-secret-quarantine.XXXXXX` directory, record `quarantine_expires_at_utc` exactly 24 hours after detection, reason, and replacement run ID, set `status=rejected` and `artifact_state=rejected`, and forbid a completion marker, durable retention, or report link.
+- [ ] At startup scan the quarantine root, delete expired raw bodies, verify `test ! -e "$QUARANTINE_DIR"`, and record only sanitized `quarantine_deleted_at_utc`, reason, and replacement-run evidence. Record `retention_state=repository-commit|release-asset|local-only`, immutable locator, copied flag, and body hash only for non-secret artifacts.
+- [ ] Assert `result_rows=58`, `raw_result_rows=174`, three repetition bodies with exactly 58 rows each, each body path resolving under the recorded repository-relative `raw_output_path`, and a separate SHA-256 for every immutable body.
 - [ ] Test marker-last ordering, marker immutability, partial-write recovery, duplicate run rejection, redaction clean/rejected states, quarantine permissions, and accepted/rejected lifecycle transitions.
 - [ ] Commit the artifact lifecycle as a separate Lore decision.
 
-## Task 6: public smoke command and three-worker orchestration
+## Task 6: public smoke command and three-repetition orchestration
 
 **Files:** `src/main.rs`, `src/lib.rs`, `src/cross_repo/output.rs`, `src/cross_repo/artifact.rs`, integration tests.
 
@@ -135,8 +142,8 @@ claim is emitted by this command.
   matrix_rows=150
   mapping_rows_per_repetition=58
   ```
-- [ ] Keep result-schema rows repetition-specific: one concrete mapping's `result.csv` contains 174 rows with `repetition_index=1..3`; do not write `repetition_index=aggregate` because the approved schema reserves the field for `1..3`. A separate `summary.csv` is optional and must have its own explicit schema if introduced; median/min/max remain #122-owned report data.
-- [ ] Assert completion with a Python standard-library check for `COMPLETED.json`, `artifact_state=accepted`, `redaction_status=clean`, `result_rows=174`, `mapping_rows_per_repetition=58`, explicit producer/all-producer accounting fields, non-empty adapter selection, manifest/source hashes, and immutable raw hash.
+- [ ] Preserve the approved #120 handoff split: raw repetition bodies contain `repetition_index=1..3`, while the derived logical `result.csv` contains exactly 58 rows with `repetition_index=aggregate`; metadata records `result_rows=58`, `raw_result_rows=174`, `repetition_count=3`, `expected_row_scope=aggregate-logical-rows`, and `raw_expected_row_scope=three-repetition-bodies`.
+- [ ] Assert completion with a Python standard-library check for `COMPLETED.json`, `artifact_state=accepted`, `redaction_status=clean`, `result_rows=58`, `raw_result_rows=174`, explicit producer/all-producer accounting fields, non-empty adapter selection, manifest/source hashes, and immutable raw hash.
 - [ ] Run exactly these feature smoke commands after implementation:
   ```bash
   cargo run -p serialization-benchmark --locked --features postcard -- --contract-smoke --output-dir target/serde-cross-repo-smoke/postcard
@@ -151,7 +158,7 @@ claim is emitted by this command.
 **Files:** `README.md`, `README.ko.md`, benchmark READMEs, `WIP.md`.
 
 - [ ] Document the command, output layout, five timed and two correctness-only scenarios, exact row/cardinality rules, fixed compressor, redaction/quarantine behavior, and the distinction between local snapshot and durable #122 evidence.
-- [ ] Publish exact sibling command references without claiming execution when tools are absent:
+- [ ] Publish exact sibling command references without claiming execution when tools are absent. Each blocker record must include repository path, exact HEAD, dirty-tree state, command, outcome or absent target, fixture/manifest hash status, blocker path/error, and follow-up issue; blocker records are not synthetic passes or measurement rows:
   `go test ./serialization -run '^TestCrossRepoSerdeContract$' -count=1` from the bluetape-go root and
   `./gradlew :serializer-benchmark:test --tests io.bluetape4k.benchmark.serializer.CrossRepoSerdeContractTest` from the bluetape4k-projects root.
 - [ ] State that Go/JVM/Fory gaps remain explicit, #121 does not rank or recommend a serializer, #122 owns accepted reporting, and #123 owns tuning. Keep reader-facing prose Korean where required and preserve commands/identifiers verbatim.
@@ -171,7 +178,8 @@ claim is emitted by this command.
   git diff --check
   ```
 - [ ] Re-run the legacy artifact immutability check against pinned `origin/develop` `26b42454dbaee1b7a9a507f0a399df3c464a4025` and verify the legacy runner output is byte-for-byte unchanged.
-- [ ] Perform Step 6-R local/native 7-Tier review over the complete diff with independent `code-reviewer` and `verifier` lanes plus risk-selected reviewers. Record each perspective, explicit `P0=0 P1=0`, test evidence, and any P2 disposition in the Korean review document and workflow receipt.
+- [ ] Use this exact baseline assertion before and after implementation: `for artifact_path in $(git ls-tree -r --name-only 26b42454dbaee1b7a9a507f0a399df3c464a4025 docs/benchmark | rg '(^|/)serialization-0\\.5\\.(0|2|3)(-[^/]+)?\\.(csv|md)$|(^|/)raw/serialization-0\\.5\\.(0|2|3)(-[^/]+)?\\.txt$|(^|/)serialization-fixtures(-manifest)?\\.csv$|(^|/)serialization-fixtures\\.tsv(\\.md)?$'); do test "$(git rev-parse 26b42454dbaee1b7a9a507f0a399df3c464a4025:$artifact_path)" = "$(git rev-parse HEAD:$artifact_path)"; done`.
+- [ ] Perform Step 6-R local/native 7-Tier review over the complete diff with independent `code-reviewer` and `verifier` lanes plus risk-selected reviewers. Record each perspective, explicit `P0=0 P1=0`, test evidence, and any P2 disposition in `docs/superpowers/reviews/2026-12-20-issue-121-step-6r.md` and the workflow receipt.
 - [ ] Stop before PR creation unless the user separately authorizes a PR target/base/head. This plan does not authorize merge, tag, publish, or release operations.
 
 ## Rollback and stop criteria
