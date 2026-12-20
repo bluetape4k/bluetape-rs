@@ -4,7 +4,7 @@
 
 **Goal:** Consume the approved #120 fixture, manifest, and scenario matrix contract from an issue-scoped Rust worktree and produce a reproducible, benchmark-only cross-repository runner for Rust, Go, and JVM comparisons without changing production APIs or legacy 0.5.x artifacts.
 
-**Architecture:** Preserve the existing `serialization-benchmark` runner and its 0.5.0 artifacts. Add a `cross_repo` module family with strict contract parsing, typed adapters, stage measurement, and an atomic artifact writer. A public `--contract-smoke --output-dir` command launches the selected Rust mapping worker three times, keeps three raw repetition bodies with `repetition_index=1..3`, and writes a 58-row logical aggregate `result.csv` with the explicit `repetition_index=aggregate` view token required by the #120 handoff. The approved 15-mapping accounting remains explicit: five Rust mapping rows are 290 rows per producer/repetition, all three producer scopes are 870 rows per repetition, and three repetitions are 2,610 theoretical expanded rows. Go/JVM commands are attempted only from verified sibling paths and remain blocked evidence when unavailable. The smoke command publishes only the deterministic contract summary; it does not rank serializers or make a release recommendation.
+**Architecture:** Preserve the existing `serialization-benchmark` runner and its 0.5.0 artifacts. Add a `cross_repo` module family with strict contract parsing, typed adapters, stage measurement, and an atomic artifact writer. A public `--contract-smoke --output-dir` command launches the selected Rust mapping worker three times and writes the approved result schema as 174 physical rows (`repetition_index=1..3`), with `result_rows=58` explicitly meaning logical rows per repetition and `raw_result_rows=174` meaning all three bodies. The approved 15-mapping accounting remains explicit: five Rust mapping rows are 290 rows per producer/repetition, all three producer scopes are 870 rows per repetition, and three repetitions are 2,610 theoretical expanded rows. Go/JVM commands are attempted only from verified sibling paths and remain blocked evidence when unavailable. The smoke command publishes only the deterministic contract summary; it does not rank serializers or make a release recommendation.
 
 **Tech Stack:** Rust 2024, existing Cargo workspace, `serde_json` (benchmark-only), `sha2`, `unicode-normalization`, existing `bluetape-rs-compression` zstd adapter, CSV/JSONL, monotonic `Instant`, Python standard-library artifact assertions, and the checked-in #120 contract files.
 
@@ -31,6 +31,7 @@ Create or modify only the following benchmark-scoped paths:
 - Create: `benchmark/serialization-benchmark/src/cross_repo/output.rs`
 - Modify: `benchmark/serialization-benchmark/src/lib.rs` and `src/main.rs` only to expose the additive command path.
 - Modify: `benchmark/serialization-benchmark/Cargo.toml` only for benchmark-only direct dependencies.
+- Modify: `Cargo.lock` only to record the benchmark-only dependency graph required by the locked build.
 - Create: `benchmark/serialization-benchmark/tests/serde_cross_repo_contract.rs`.
 - Modify: `README.md`, `README.ko.md`, `benchmark/serialization-benchmark/README.md`, `benchmark/serialization-benchmark/README.ko.md`, and `WIP.md` with runner instructions and evidence boundaries.
 - Create: `docs/superpowers/reviews/2026-12-20-issue-121-step-3r.md` and later `docs/superpowers/reviews/2026-12-20-issue-121-step-6r.md`.
@@ -86,6 +87,7 @@ claim is emitted by this command.
 - [ ] Add tests for duplicate keys, `NaN`/`Infinity`, non-NFC input, unknown major versions, over-limit input, hash mismatch, malformed references, and all row/cardinality invariants.
 - [ ] Run `cargo test -p serialization-benchmark --locked --test serde_cross_repo_contract -- --nocapture` and commit the validator as an isolated Lore decision.
 - [ ] Verify `cargo metadata --locked --no-deps` and a dependency-graph assertion that no new benchmark-only dependency is reachable from a production crate or default feature.
+- [ ] Materialize the graph assertion with `cargo metadata --locked --format-version 1 > target/issue-121-metadata.json` followed by a Python check that `serialization-benchmark` owns the four new direct dependencies, no production package dependency list contains them, and the default feature graph does not enable them; print `benchmark_dependency_isolation=pass`.
 
 ## Task 3: typed Rust adapters and conformance outcomes
 
@@ -142,8 +144,8 @@ claim is emitted by this command.
   matrix_rows=150
   mapping_rows_per_repetition=58
   ```
-- [ ] Preserve the approved #120 handoff split: raw repetition bodies contain `repetition_index=1..3`, while the derived logical `result.csv` contains exactly 58 rows with `repetition_index=aggregate`; metadata records `result_rows=58`, `raw_result_rows=174`, `repetition_count=3`, `expected_row_scope=aggregate-logical-rows`, and `raw_expected_row_scope=three-repetition-bodies`.
-- [ ] Assert completion with a Python standard-library check for `COMPLETED.json`, `artifact_state=accepted`, `redaction_status=clean`, `result_rows=58`, `raw_result_rows=174`, explicit producer/all-producer accounting fields, non-empty adapter selection, manifest/source hashes, and immutable raw hash.
+- [ ] Preserve the approved result schema: `result.csv` has exactly 174 physical rows with `repetition_index=1..3`; metadata records `result_rows=58` as logical rows per repetition, `raw_result_rows=174` as all three repetition rows, `repetition_count=3`, `expected_row_scope=logical-rows-per-repetition`, and `raw_expected_row_scope=three-repetition-bodies`.
+- [ ] Assert completion with a Python standard-library check for `COMPLETED.json`, `artifact_state=accepted`, `redaction_status=clean`, `result_rows=58`, `raw_result_rows=174`, exact repetition indexes, explicit producer/all-producer accounting fields, non-empty adapter selection, manifest/source hashes, and immutable raw hash.
 - [ ] Run exactly these feature smoke commands after implementation:
   ```bash
   cargo run -p serialization-benchmark --locked --features postcard -- --contract-smoke --output-dir target/serde-cross-repo-smoke/postcard

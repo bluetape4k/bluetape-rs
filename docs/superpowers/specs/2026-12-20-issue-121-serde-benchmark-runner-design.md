@@ -42,20 +42,18 @@ crate에는 새 API를 추가하지 않는다.
 public smoke는 같은 `comparison_batch_id`와 host fingerprint를 사용해
 `std::process::Command::current_exe()`로 worker를 세 번 실행한다. 하나의
 concrete Rust mapping worker는 각 repetition에 58개 logical row와 raw body를
-만들고, 부모는 세 raw body를 보존하면서 #120 handoff가 정한 58행 logical
-aggregate `result.csv`를 만든다. aggregate 행은 명시적인
-`repetition_index=aggregate` view token을 사용하고, raw repetition body는
-`repetition_index=1..3`을 사용한다. median/min/max는 raw body를 읽는 #122
-report가 담당하며, aggregate CSV는 local snapshot view일 뿐 별도 ranking
-evidence가 아니다.
+만들고, 부모는 세 raw body를 보존하면서 승인된 result schema의 174 physical
+rows를 `repetition_index=1..3`으로 기록한다. metadata의 `result_rows=58`은
+repetition당 logical row 수를, `raw_result_rows=174`는 세 repetition 전체를
+뜻한다. median/min/max는 raw body를 읽는 #122 report가 담당한다.
 
 marker와 metadata의 concrete-mapping 수치는 다음처럼 고정한다.
 
-- `result_rows=58`: logical aggregate result rows
+- `result_rows=58`: logical rows per repetition
 - `raw_result_rows=174`: 세 repetition raw rows
 - `mapping_rows_per_repetition=58`
 - `repetition_count=3`
-- `expected_row_scope=aggregate-logical-rows`
+- `expected_row_scope=logical-rows-per-repetition`
 - `raw_expected_row_scope=three-repetition-bodies`
 
 확장 matrix accounting은 별도 scope로 기록한다. 다섯 Rust mapping row는
@@ -172,9 +170,8 @@ go test ./serialization -run '^TestCrossRepoSerdeContract$' -count=1
   truth table을 `conformance.json`으로 출력한다.
 - 네 feature smoke가 모두 `contract_smoke=pass`, `matrix_rows=150`,
   `mapping_rows_per_repetition=58`, 두 hash를 출력하고 accepted marker를 만든다.
-- concrete mapping `result.csv`는 정확히 58 logical aggregate rows
-  (`repetition_index=aggregate`)이고, 각 repetition의 58행 raw body 세 개를
-  `repetition_index=1..3`으로 보존한다. marker에는
+- concrete mapping `result.csv`는 정확히 174 physical schema rows
+  (`repetition_index=1..3`)이고, 각 repetition은 58행이다. marker에는
   `result_rows=58`, `raw_result_rows=174`, 두 expected-row scope와
   `mapping_rows_per_repetition=58`을 기록하며, median/min/max 집계는 #122
   report가 raw body를 읽어 수행한다.
