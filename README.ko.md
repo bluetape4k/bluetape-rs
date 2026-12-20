@@ -332,6 +332,32 @@ allocation, CPU, decoded allocation, nesting depth를 제한하지 않습니다.
 schema를 추가하며, canonical fixture source와 checksum manifest도 함께
 기록합니다. local 결과는 성능 우위를 주장하지 않습니다.
 
+### 0.5.5 cross-repository SerDe 계약
+
+Issue #120은 [canonical JSONL](docs/benchmark/serde-cross-repo-fixtures-v1.jsonl),
+[checksum manifest](docs/benchmark/serde-cross-repo-fixtures-manifest.csv),
+[150행 scenario matrix](docs/benchmark/serde-cross-repo-scenario-matrix.csv)를
+contract-only artifact로 고정했습니다. Issue #121은 이를 benchmark-only
+runner가 소비하도록 연결하며 production API, 기본 serializer, adapter 순위,
+release를 바꾸지 않습니다. 승인된 [metric schema](docs/superpowers/specs/2026-12-20-issue-120-serde-fixture-matrix-design.md#62-공통-metric)는
+exact commit/runtime/host/command, 두 source hash, 세 repetition,
+repository-relative raw path와 immutable `COMPLETED.json` marker를 요구합니다.
+
+```bash
+cargo run -p serialization-benchmark --locked --features postcard -- --contract-smoke --output-dir target/serde-cross-repo-smoke/postcard
+cargo run -p serialization-benchmark --locked --features json -- --contract-smoke --output-dir target/serde-cross-repo-smoke/json
+cargo run -p serialization-benchmark --locked --features protobuf -- --contract-smoke --output-dir target/serde-cross-repo-smoke/protobuf
+cargo run -p serialization-benchmark --locked --features avro -- --contract-smoke --output-dir target/serde-cross-repo-smoke/avro
+```
+
+측정 scenario는 `encode`, `decode`, `roundtrip`, `serialize_then_compress`,
+`decompress_then_decode`의 다섯 timed stage와 correctness-only인
+`invalid_truncated_input`, `unknown_field_or_version`입니다. Accepted mapping은
+repetition당 58개 logical row, 세 repetition에 174개 physical row를 만듭니다.
+Go/JVM/Fory gap은 명시적인 `unavailable` evidence로 남기며, accepted report와
+recommendation은 #122가 소유합니다. local-only smoke output은 공개 비교나
+release 근거가 아닙니다.
+
 Collection helper를 사용할 때:
 
 ```rust

@@ -110,6 +110,39 @@ repetition이 있어야 #122가 durable report를 소비할 수 있으며, `near
 `unavailable`, local-only, correctness-only evidence는 winner나 shared
 default가 될 수 없습니다.
 
+## 0.5.5 cross-repository contract smoke 실행
+
+#120의 JSONL, manifest, matrix는 immutable input입니다. Additive runner는 기존
+six-fixture 명령과 `publish = false` 경계를 유지합니다. Duplicate key,
+non-finite number, NFC text, 고정 row 수와 두 full-file SHA-256을 먼저 검증한
+뒤 측정합니다. 각 feature command는 repository-relative `result.csv`,
+`conformance.json`, `report.md`, 세 raw measurement body, repetition별
+`metadata.json`/`COMPLETED.json`, batch `COMPLETED.json`을 raw path/hash
+cross-check가 끝난 뒤에만 기록합니다.
+
+```bash
+cargo run -p serialization-benchmark --locked --features postcard -- --contract-smoke --output-dir target/serde-cross-repo-smoke/postcard
+cargo run -p serialization-benchmark --locked --features json -- --contract-smoke --output-dir target/serde-cross-repo-smoke/json
+cargo run -p serialization-benchmark --locked --features protobuf -- --contract-smoke --output-dir target/serde-cross-repo-smoke/protobuf
+cargo run -p serialization-benchmark --locked --features avro -- --contract-smoke --output-dir target/serde-cross-repo-smoke/avro
+```
+
+다섯 timed scenario는 zstd bulk compression level 3을 사용하며 같은 monotonic
+stage interval 합으로 `total_ns`를 계산합니다. Truncation과 schema-policy
+row는 correctness-only라 timing field를 채우지 않습니다. `equivalent`,
+`nearest`, `unavailable` matrix 상태를 섞지 않고 Go/JVM/Fory runner 부재는
+synthetic success가 아닌 blocked evidence로 기록합니다. 세 repetition
+local snapshot은 순위나 release recommendation이 아니며 accepted report는
+#122가 소유합니다.
+
+Sibling evidence는 verified repository와 tool이 있을 때만 다음 exact command를
+실행하며, 없으면 row를 blocked로 유지합니다.
+
+```bash
+go test ./serialization -run '^TestCrossRepoSerdeContract$' -count=1
+./gradlew :serializer-benchmark:test --tests io.bluetape4k.benchmark.serializer.CrossRepoSerdeContractTest
+```
+
 `encoded_bytes`는 serialized payload byte 수이며
 `encode`와 `decode`는 별도 행으로 기록합니다.
 

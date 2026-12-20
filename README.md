@@ -339,6 +339,33 @@ allocation, CPU, decoded allocation, or nesting depth. Issue #118 adds the
 the canonical fixture source and checksum manifest are recorded beside the
 report, and the local result does not claim performance superiority.
 
+### 0.5.5 cross-repository SerDe contract
+
+Issue #120 fixes the contract-only [canonical JSONL](docs/benchmark/serde-cross-repo-fixtures-v1.jsonl),
+[checksum manifest](docs/benchmark/serde-cross-repo-fixtures-manifest.csv), and
+[150-row scenario matrix](docs/benchmark/serde-cross-repo-scenario-matrix.csv).
+Issue #121 consumes those files through the benchmark-only runner; it does not
+change production APIs, enable a default serializer, rank adapters, or publish a
+release. The approved [metric schema](docs/superpowers/specs/2026-12-20-issue-120-serde-fixture-matrix-design.md#62-공통-metric)
+requires exact commit/runtime/host/command provenance, both source and manifest
+hashes, three repetitions, repository-relative raw paths, and an immutable
+`COMPLETED.json` marker. Run the four concrete Rust mappings with:
+
+```bash
+cargo run -p serialization-benchmark --locked --features postcard -- --contract-smoke --output-dir target/serde-cross-repo-smoke/postcard
+cargo run -p serialization-benchmark --locked --features json -- --contract-smoke --output-dir target/serde-cross-repo-smoke/json
+cargo run -p serialization-benchmark --locked --features protobuf -- --contract-smoke --output-dir target/serde-cross-repo-smoke/protobuf
+cargo run -p serialization-benchmark --locked --features avro -- --contract-smoke --output-dir target/serde-cross-repo-smoke/avro
+```
+
+The seven scenarios are five timed stages (`encode`, `decode`, `roundtrip`,
+`serialize_then_compress`, `decompress_then_decode`) plus the correctness-only
+`invalid_truncated_input` and `unknown_field_or_version` checks. Each accepted
+mapping has 58 logical rows per repetition and 174 physical rows across three
+repetitions. Go/JVM/Fory gaps remain explicit `unavailable` evidence; #122 owns
+the accepted report and recommendation, while local-only smoke output is not a
+public comparison claim.
+
 For collection helpers:
 
 ```rust

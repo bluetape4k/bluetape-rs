@@ -66,6 +66,14 @@ workspace의 현재 stable release target입니다.
   고정하고, 기존 `serialization-0.5.0-v1` artifact는 변경하지 않습니다.
   #121은 benchmark-only runner, #122는 accepted report/recommendation, #123은
   측정 근거가 있는 tuning만 담당합니다.
+- Issue #121 benchmark-only runner는 strict JSONL/CSV contract validation,
+  feature별 typed adapter selection, 다섯 timed stage와 두 correctness-only
+  scenario, zstd level 3, 세 repetition raw body/hash, per-repetition와 batch
+  `COMPLETED.json` lifecycle을 구현했습니다. `--contract-smoke`의 58
+  logical rows/repetition과 174 physical rows는 `local-only` snapshot이며
+  Go/JVM/Fory unavailable gap을 합성하지 않습니다. #122 accepted report와
+  durable evidence가 나오기 전에는 ranking, README 공개 결과, release 근거로
+  승격하지 않습니다.
 - Issue #116 구현 worktree에서는 `prost` 0.14.6 기반 `protobuf`와
   `protobuf-any` feature, root facade의 `serialization-protobuf`와
   `serialization-protobuf-any` feature를 추가했습니다. 기본 feature graph는

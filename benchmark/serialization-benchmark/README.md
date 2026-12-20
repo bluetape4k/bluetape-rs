@@ -105,6 +105,39 @@ redaction, and immutable raw hashes pass. Three repetitions are required before
 #122 can consume a durable report; `nearest`, `unavailable`, local-only, and
 correctness-only evidence cannot become a winner or shared default.
 
+## Run the 0.5.5 cross-repository contract smoke
+
+The #120 JSONL, manifest, and matrix are immutable inputs. The additive runner
+keeps the legacy six-fixture commands and `publish = false` boundary unchanged.
+It validates duplicate keys, non-finite numbers, NFC text, fixed row counts and
+both full-file SHA-256 values before measuring. Each feature command writes a
+repository-relative `result.csv`, `conformance.json`, `report.md`, three raw
+measurement bodies, per-repetition `metadata.json`/`COMPLETED.json`, and a
+batch `COMPLETED.json` only after every raw path/hash cross-check passes.
+
+```bash
+cargo run -p serialization-benchmark --locked --features postcard -- --contract-smoke --output-dir target/serde-cross-repo-smoke/postcard
+cargo run -p serialization-benchmark --locked --features json -- --contract-smoke --output-dir target/serde-cross-repo-smoke/json
+cargo run -p serialization-benchmark --locked --features protobuf -- --contract-smoke --output-dir target/serde-cross-repo-smoke/protobuf
+cargo run -p serialization-benchmark --locked --features avro -- --contract-smoke --output-dir target/serde-cross-repo-smoke/avro
+```
+
+The five timed scenarios use zstd bulk compression at level 3 and derive
+`total_ns` from the same monotonic stage intervals. Truncation and schema-policy
+rows are correctness-only and have empty timing fields. `equivalent`, `nearest`,
+and `unavailable` remain distinct matrix states; missing Go/JVM/Fory runners are
+blocked evidence rather than synthetic successes. The local three-repetition
+snapshot is not a ranking or release recommendation; #122 owns the accepted
+report.
+
+Sibling evidence uses these exact commands when the verified repositories and
+tools exist (otherwise the row remains blocked):
+
+```bash
+go test ./serialization -run '^TestCrossRepoSerdeContract$' -count=1
+./gradlew :serializer-benchmark:test --tests io.bluetape4k.benchmark.serializer.CrossRepoSerdeContractTest
+```
+
 ## Run the 0.5.3 Avro observation
 
 The 0.5.3 run keeps the same six-fixture manifest and measures the schema-first
