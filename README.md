@@ -135,6 +135,23 @@ SQL and resilience because Redis, RDB, etcd, and Kubernetes Lease support make i
 a larger multi-backend track. When SQL starts, its initial shape should be an
 inspectable SQL AST plus SQLx execution adapter, not a full ORM.
 
+### 0.5.5 benchmark contract (Issue #120)
+
+Issue #120 defines the contract-only inputs for the cross-repository SerDe
+benchmark. The versioned [canonical JSONL fixtures](docs/benchmark/serde-cross-repo-fixtures-v1.jsonl),
+[checksum manifest](docs/benchmark/serde-cross-repo-fixtures-manifest.csv), and
+[scenario matrix](docs/benchmark/serde-cross-repo-scenario-matrix.csv) preserve
+the logical payload, mapping status, trust profile, and explicit unavailable
+gaps. The [result schema and metric contract](docs/superpowers/specs/2026-12-20-issue-120-serde-fixture-matrix-design.md#62-공통-metric)
+remain separate from the fixture source.
+
+These files do not add runner output, a ranking, or a default serializer
+decision. #121 owns the benchmark-only consumer and #122 owns the accepted
+report/recommendation. A measured report may be linked from this README only
+after exact commit, runtime, host, command, immutable raw hash, and
+three-repetition evidence are present. The historical 0.5.0 fixture and report
+artifacts remain immutable.
+
 ## Using The Crates
 
 The root facade enables only `core` by default. Enable optional facade modules

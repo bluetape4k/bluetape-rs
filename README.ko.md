@@ -130,6 +130,22 @@ resilience 앞에 구현합니다. Leader election은 Redis, RDB, etcd, Kubernet
 시작할 때도 초기 형태는 full ORM이 아니라 inspect 가능한 SQL AST와 SQLx
 execution adapter가 되어야 합니다.
 
+### 0.5.5 benchmark 계약 (Issue #120)
+
+Issue #120은 cross-repository SerDe benchmark가 소비할 contract-only 입력을
+정의합니다. 버전이 고정된 [canonical JSONL fixture](docs/benchmark/serde-cross-repo-fixtures-v1.jsonl),
+[checksum manifest](docs/benchmark/serde-cross-repo-fixtures-manifest.csv),
+[scenario matrix](docs/benchmark/serde-cross-repo-scenario-matrix.csv)는 논리
+payload, mapping 상태, trust profile, 명시적 unavailable gap을 보존합니다.
+[결과 schema와 metric contract](docs/superpowers/specs/2026-12-20-issue-120-serde-fixture-matrix-design.md#62-공통-metric)는
+fixture source와 분리합니다.
+
+이 파일들은 runner output, ranking, 기본 serializer 결정을 추가하지 않습니다.
+#121은 benchmark-only consumer를, #122는 accepted report와 recommendation을
+소유합니다. README에 측정 report를 연결하려면 exact commit, runtime, host,
+command, immutable raw hash, 세 repetition 근거가 모두 있어야 합니다. 기존
+0.5.0 fixture와 report artifact는 변경하지 않습니다.
+
 ## 사용 방법
 
 Root facade는 기본으로 `core`만 활성화합니다. Optional facade module은 feature를

@@ -77,6 +77,34 @@ The report is a local short-window snapshot. It does not prove a production
 ranking, a global default, cross-language compatibility, or correctness,
 security, and schema-evolution behavior.
 
+## 0.5.5 cross-repository fixture contract (Issue #120)
+
+The contract-only source files are the [canonical JSONL fixture](../../docs/benchmark/serde-cross-repo-fixtures-v1.jsonl),
+[checksum manifest](../../docs/benchmark/serde-cross-repo-fixtures-manifest.csv),
+and [scenario matrix](../../docs/benchmark/serde-cross-repo-scenario-matrix.csv).
+They cover seven fixture families and the `encode`, `decode`, `roundtrip`,
+`serialize_then_compress`, `decompress_then_decode`,
+`invalid_truncated_input`, and `unknown_field_or_version` scenarios. Matrix
+cells are explicitly `equivalent`, `nearest`, or `unavailable`; an unavailable
+cell is a recorded gap, not an inferred implementation or result.
+
+The checked-in `serialization-0.5.0-v1` TSV, manifest, raw output, and report
+remain immutable. `serialization-benchmark` remains `publish = false`. Issue
+#120 adds no runner output, result ranking, or default serializer decision.
+#121 owns the benchmark-only consumer and #122 owns the accepted report and
+recommendation. The result contract is documented in the
+[metric schema](../../docs/superpowers/specs/2026-12-20-issue-120-serde-fixture-matrix-design.md#62-공통-metric).
+
+The #121 handoff must keep `manifest_schema_version` separate from
+`fixture_set_version`, reject unknown major versions, record ignored additive
+minor fields, select one concrete `adapter_selection` per process batch, and
+recompute both source/manifest hashes. It must use repository-relative paths,
+redact credential-like values and absolute home paths, fail closed on a scan
+match, and publish `COMPLETED.json` only after staging checks, expected rows,
+redaction, and immutable raw hashes pass. Three repetitions are required before
+#122 can consume a durable report; `nearest`, `unavailable`, local-only, and
+correctness-only evidence cannot become a winner or shared default.
+
 ## Run the 0.5.3 Avro observation
 
 The 0.5.3 run keeps the same six-fixture manifest and measures the schema-first
