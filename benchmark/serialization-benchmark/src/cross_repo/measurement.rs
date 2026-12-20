@@ -1,7 +1,8 @@
 //! Bounded stage measurement and fixed result-row construction.
 
-use super::adapter::{AdapterError, ConcreteAdapter, EncodedPayload};
+use super::adapter::{AdapterError, ConcreteAdapter, EncodedPayload, typed_fixture};
 use super::contract::{Contract, ContractError, FixtureRecord, MatrixRow, matrix_cell_id};
+use super::fixtures::TypedFixture;
 use bluetape_rs_compression::{CompressionConfig, CompressionLevel, Compressor, Zstd};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -188,10 +189,10 @@ pub(crate) fn measure_repetition(
     };
     let mut rows = Vec::with_capacity(MAPPING_ROWS_PER_REPETITION);
     for fixture in &contract.fixtures {
-        let canonical = canonical_json(&fixture.canonical_fields)?;
-        let encoded = adapter.encode(&canonical)?;
+        let typed = typed_fixture(fixture)?;
+        let encoded = adapter.encode(&typed)?;
         let decoded = adapter.decode(&encoded)?;
-        if decoded != canonical {
+        if decoded != typed {
             return Err(MeasurementError(format!(
                 "{} failed preflight equality for {}",
                 info.mapping_id, fixture.fixture_id
@@ -208,55 +209,68 @@ pub(crate) fn measure_repetition(
             "invalid_truncated_input",
         ] {
             let matrix = matrix_row(contract, info.mapping_id, scenario, None, None)?;
-            let row = match scenario {
-                "encode" => timed_row(
-                    common_fields(&context, fixture, matrix),
-                    scenario,
-                    fixture,
-                    iterations,
-                    warmup_iterations,
-                    measure_encode(adapter, &canonical, iterations, warmup_iterations)?,
-                ),
-                "decode" => timed_row(
-                    common_fields(&context, fixture, matrix),
-                    scenario,
-                    fixture,
-                    iterations,
-                    warmup_iterations,
-                    measure_decode(adapter, &encoded, iterations, warmup_iterations)?,
-                ),
-                "roundtrip" => timed_row(
-                    common_fields(&context, fixture, matrix),
-                    scenario,
-                    fixture,
-                    iterations,
-                    warmup_iterations,
-                    measure_roundtrip(adapter, &canonical, iterations, warmup_iterations)?,
-                ),
-                "serialize_then_compress" => timed_row(
-                    common_fields(&context, fixture, matrix),
-                    scenario,
-                    fixture,
-                    iterations,
-                    warmup_iterations,
-                    measure_serialize_compress(adapter, &canonical, iterations, warmup_iterations)?,
-                ),
-                "decompress_then_decode" => timed_row(
-                    common_fields(&context, fixture, matrix),
-                    scenario,
-                    fixture,
-                    iterations,
-                    warmup_iterations,
-                    measure_decompress_decode(adapter, &compressed, iterations, warmup_iterations)?,
-                ),
-                "invalid_truncated_input" => correctness_row(
-                    common_fields(&context, fixture, matrix),
-                    scenario,
-                    fixture,
-                    invalid_truncation(adapter, &encoded)?,
-                ),
-                _ => unreachable!(),
-            };
+            let row = (|| -> Result<ResultRow, MeasurementError> {
+                Ok(match scenario {
+                    "encode" => timed_row(
+                        common_fields(&context, fixture, matrix),
+                        scenario,
+                        fixture,
+                        iterations,
+                        warmup_iterations,
+                        measure_encode(adapter, &typed, iterations, warmup_iterations)?,
+                    ),
+                    "decode" => timed_row(
+                        common_fields(&context, fixture, matrix),
+                        scenario,
+                        fixture,
+                        iterations,
+                        warmup_iterations,
+                        measure_decode(adapter, &encoded, iterations, warmup_iterations)?,
+                    ),
+                    "roundtrip" => timed_row(
+                        common_fields(&context, fixture, matrix),
+                        scenario,
+                        fixture,
+                        iterations,
+                        warmup_iterations,
+                        measure_roundtrip(adapter, &typed, iterations, warmup_iterations)?,
+                    ),
+                    "serialize_then_compress" => timed_row(
+                        common_fields(&context, fixture, matrix),
+                        scenario,
+                        fixture,
+                        iterations,
+                        warmup_iterations,
+                        measure_serialize_compress(adapter, &typed, iterations, warmup_iterations)?,
+                    ),
+                    "decompress_then_decode" => timed_row(
+                        common_fields(&context, fixture, matrix),
+                        scenario,
+                        fixture,
+                        iterations,
+                        warmup_iterations,
+                        measure_decompress_decode(
+                            adapter,
+                            &compressed,
+                            iterations,
+                            warmup_iterations,
+                        )?,
+                    ),
+                    "invalid_truncated_input" => correctness_row(
+                        common_fields(&context, fixture, matrix),
+                        scenario,
+                        fixture,
+                        invalid_truncation(adapter, &encoded)?,
+                    ),
+                    _ => unreachable!(),
+                })
+            })()
+            .map_err(|error| {
+                MeasurementError(format!(
+                    "{} scenario {scenario} failed: {error}",
+                    fixture.fixture_id
+                ))
+            })?;
             rows.push(row);
         }
     }
@@ -439,17 +453,17 @@ fn set_stage(row: &mut ResultRow, stage: &str, total: Option<u128>, iterations: 
 
 fn measure_encode(
     adapter: &ConcreteAdapter,
-    canonical: &str,
+    typed: &TypedFixture,
     iterations: u32,
     warmup_iterations: u32,
 ) -> Result<StageMeasurement, MeasurementError> {
     for _ in 0..warmup_iterations {
-        black_box(adapter.encode(canonical)?);
+        black_box(adapter.encode(typed)?);
     }
     let started = Instant::now();
     let mut encoded_bytes = 0;
     for _ in 0..iterations {
-        encoded_bytes = black_box(adapter.encode(canonical)?.len());
+        encoded_bytes = black_box(adapter.encode(typed)?.len());
     }
     let total_ns = started.elapsed().as_nanos();
     Ok(StageMeasurement {
@@ -492,12 +506,12 @@ fn measure_decode(
 
 fn measure_roundtrip(
     adapter: &ConcreteAdapter,
-    canonical: &str,
+    typed: &TypedFixture,
     iterations: u32,
     warmup_iterations: u32,
 ) -> Result<StageMeasurement, MeasurementError> {
     for _ in 0..warmup_iterations {
-        let encoded = adapter.encode(canonical)?;
+        let encoded = adapter.encode(typed)?;
         black_box(adapter.decode(&encoded)?);
     }
     let mut encode_ns = 0;
@@ -505,13 +519,13 @@ fn measure_roundtrip(
     let mut encoded_bytes = 0;
     for _ in 0..iterations {
         let started = Instant::now();
-        let encoded = adapter.encode(canonical)?;
+        let encoded = adapter.encode(typed)?;
         encode_ns += started.elapsed().as_nanos();
         encoded_bytes = encoded.len();
         let started = Instant::now();
         let decoded = adapter.decode(&encoded)?;
         decode_ns += started.elapsed().as_nanos();
-        if decoded != canonical {
+        if decoded != *typed {
             return Err(MeasurementError("roundtrip equality failed".to_owned()));
         }
         black_box(decoded);
@@ -530,14 +544,14 @@ fn measure_roundtrip(
 
 fn measure_serialize_compress(
     adapter: &ConcreteAdapter,
-    canonical: &str,
+    typed: &TypedFixture,
     iterations: u32,
     warmup_iterations: u32,
 ) -> Result<StageMeasurement, MeasurementError> {
     let compressor = Zstd;
     let config = compression_config();
     for _ in 0..warmup_iterations {
-        let encoded = adapter.encode(canonical)?;
+        let encoded = adapter.encode(typed)?;
         black_box(compressor.compress_with_config(encoded.bytes(), config)?);
     }
     let mut encode_ns = 0;
@@ -546,7 +560,7 @@ fn measure_serialize_compress(
     let mut compressed_bytes = 0;
     for _ in 0..iterations {
         let started = Instant::now();
-        let encoded = adapter.encode(canonical)?;
+        let encoded = adapter.encode(typed)?;
         encode_ns += started.elapsed().as_nanos();
         encoded_bytes = encoded.len();
         let started = Instant::now();
@@ -653,11 +667,6 @@ fn matrix_row<'a>(
                 && policy.is_none_or(|value| row.decode_policy == value)
         })
         .ok_or_else(|| MeasurementError(format!("missing matrix row for {mapping_id}/{scenario}")))
-}
-
-fn canonical_json(value: &Value) -> Result<String, MeasurementError> {
-    serde_json::to_string(value)
-        .map_err(|error| MeasurementError(format!("canonical JSON failed: {error}")))
 }
 
 fn iteration_config(fixture: &FixtureRecord) -> (u32, u32) {

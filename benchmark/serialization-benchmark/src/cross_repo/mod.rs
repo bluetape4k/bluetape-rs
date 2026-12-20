@@ -6,9 +6,13 @@ pub mod contract;
 pub mod fixtures;
 pub mod measurement;
 pub mod output;
+#[cfg(feature = "protobuf")]
+mod protobuf;
 
 use crate::cross_repo::adapter::ConcreteAdapter;
-use crate::cross_repo::artifact::{cleanup_quarantine, validate_repo_relative, write_batch};
+use crate::cross_repo::artifact::{
+    ArtifactSummary, cleanup_quarantine, validate_repo_relative, write_batch, write_rejected_batch,
+};
 use crate::cross_repo::contract::load_contract;
 use crate::cross_repo::measurement::{
     MAPPING_ROWS_PER_REPETITION, REPETITION_COUNT, ResultRow, measure_repetition,
@@ -40,32 +44,70 @@ pub(crate) fn run(output_dir: &Path) -> Result<(), Box<dyn Error>> {
         SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos(),
         std::process::id()
     );
+    let batch_dir = batch_staging_dir(output_dir, &comparison_batch_id);
     let worker_dir = worker_staging_dir(output_dir, &comparison_batch_id);
-    let mut rows_by_repetition = Vec::with_capacity(REPETITION_COUNT);
-    for repetition_index in 1..=REPETITION_COUNT {
-        run_worker_process(
-            adapter.info().mapping_id,
-            repetition_index,
-            &worker_dir,
+    let result: Result<ArtifactSummary, Box<dyn Error>> = (|| {
+        if let Some(parent) = batch_dir.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        fs::create_dir(&batch_dir)?;
+        let mut rows_by_repetition = Vec::with_capacity(REPETITION_COUNT);
+        for repetition_index in 1..=REPETITION_COUNT {
+            run_worker_process(
+                adapter.info().mapping_id,
+                repetition_index,
+                &worker_dir,
+                &comparison_batch_id,
+            )?;
+            rows_by_repetition.push(read_worker_rows(
+                &worker_dir,
+                adapter.info().adapter_selection,
+                &comparison_batch_id,
+                repetition_index,
+                &contract.manifest_sha256,
+            )?);
+        }
+        fs::remove_dir_all(&worker_dir)?;
+        let summary = write_batch(
+            &batch_dir,
+            output_dir,
+            &contract,
+            &adapter,
             &comparison_batch_id,
-        )?;
-        rows_by_repetition.push(read_worker_rows(
-            &worker_dir,
-            adapter.info().adapter_selection,
-            &comparison_batch_id,
-            repetition_index,
-            &contract.manifest_sha256,
-        )?);
-    }
-    fs::remove_dir_all(&worker_dir)?;
-    let summary = write_batch(
-        output_dir,
-        &contract,
-        &adapter,
-        &comparison_batch_id,
-        &rows_by_repetition,
-        &quarantine_events,
-    )?;
+            &rows_by_repetition,
+            &quarantine_events,
+        )
+        .map_err(|error| -> Box<dyn Error> { Box::new(error) })?;
+        promote_batch_staging(&batch_dir, output_dir)?;
+        Ok(summary)
+    })();
+    let summary = match result {
+        Ok(summary) => summary,
+        Err(error) => {
+            if worker_dir.exists() {
+                let _ = fs::remove_dir_all(&worker_dir);
+            }
+            if batch_dir.exists() {
+                let _ = fs::remove_dir_all(&batch_dir);
+            }
+            let rejection = write_rejected_batch(
+                output_dir,
+                &contract,
+                &adapter,
+                &comparison_batch_id,
+                &error.to_string(),
+            );
+            return match rejection {
+                Ok(path) => {
+                    Err(format!("{error}; rejected artifact written to {}", path.display()).into())
+                }
+                Err(rejection_error) => Err(format!(
+                    "{error}; rejected artifact write failed: {rejection_error}"
+                )
+                .into()),
+            };
+        }
+    };
     println!("contract_smoke=pass");
     println!("manifest_sha256={}", summary.manifest_sha256);
     println!("fixture_source_sha256={}", summary.fixture_source_sha256);
@@ -93,13 +135,7 @@ pub(crate) fn run_worker(
         )
         .into());
     }
-    if output_dir.is_absolute()
-        || output_dir
-            .components()
-            .any(|component| matches!(component, std::path::Component::ParentDir))
-    {
-        return Err("worker output path must be repository-relative".into());
-    }
+    validate_repo_relative(output_dir)?;
     fs::create_dir_all(output_dir)?;
     let rows = measure_repetition(
         &contract,
@@ -153,6 +189,32 @@ fn worker_staging_dir(output_dir: &Path, comparison_batch_id: &str) -> std::path
         .and_then(|value| value.to_str())
         .unwrap_or("contract-smoke");
     parent.join(format!(".{name}.workers-{comparison_batch_id}"))
+}
+
+fn batch_staging_dir(output_dir: &Path, comparison_batch_id: &str) -> std::path::PathBuf {
+    let parent = output_dir.parent().unwrap_or_else(|| Path::new("."));
+    let name = output_dir
+        .file_name()
+        .and_then(|value| value.to_str())
+        .unwrap_or("contract-smoke");
+    parent.join(format!(".{name}.staging-{comparison_batch_id}"))
+}
+
+fn promote_batch_staging(staging_dir: &Path, output_dir: &Path) -> Result<(), Box<dyn Error>> {
+    validate_repo_relative(staging_dir)?;
+    validate_repo_relative(output_dir)?;
+    if output_dir.exists() {
+        if output_dir.read_dir()?.next().is_some() {
+            return Err(format!(
+                "output directory changed while batch was running: {}",
+                output_dir.display()
+            )
+            .into());
+        }
+        fs::remove_dir(output_dir)?;
+    }
+    fs::rename(staging_dir, output_dir)?;
+    Ok(())
 }
 
 fn run_worker_process(
@@ -262,13 +324,13 @@ fn read_worker_rows(
 }
 
 fn adapter_selection_to_matrix_label(selection: &str) -> &str {
-    if selection.ends_with("PostcardSerializer") {
+    if selection.contains("PostcardSerializer") {
         "PostcardSerializer"
-    } else if selection.ends_with("JsonSerializer") {
+    } else if selection.contains("JsonSerializer") {
         "JsonSerializer"
-    } else if selection.ends_with("ProtobufSerializer<prost>") {
-        "ProtobufSerializer"
-    } else if selection.ends_with("AvroSerializer<apache_avro>") {
+    } else if selection.contains("ProtobufSerializer") {
+        "ProtobufSerializer+prost::Message"
+    } else if selection.contains("AvroSerializer") {
         "AvroSerializer"
     } else {
         "unavailable"
@@ -297,4 +359,35 @@ fn git_dirty() -> bool {
 fn sha256_hex(bytes: &[u8]) -> String {
     let digest = Sha256::digest(bytes);
     digest.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn batch_promotion_replaces_only_an_empty_target() {
+        let root = Path::new("target").join(format!(
+            "issue-121-batch-promotion-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .expect("system clock")
+                .as_nanos()
+        ));
+        let output_dir = root.join("output");
+        let staging_dir = batch_staging_dir(&output_dir, "test-batch");
+        fs::create_dir_all(&output_dir).expect("empty output target");
+        fs::create_dir_all(&staging_dir).expect("batch staging directory");
+        fs::write(staging_dir.join("COMPLETED.json"), b"accepted").expect("staging marker");
+
+        promote_batch_staging(&staging_dir, &output_dir).expect("promote complete staging");
+
+        assert_eq!(
+            fs::read(output_dir.join("COMPLETED.json")).expect("promoted marker"),
+            b"accepted"
+        );
+        assert!(!staging_dir.exists(), "staging directory must be consumed");
+        fs::remove_dir_all(root).expect("promotion test cleanup");
+    }
 }

@@ -41,6 +41,7 @@ pub(crate) struct ArtifactSummary {
 /// Write one accepted batch and its three accepted repetition envelopes.
 pub(crate) fn write_batch(
     output_dir: &Path,
+    published_output_dir: &Path,
     contract: &Contract,
     adapter: &ConcreteAdapter,
     comparison_batch_id: &str,
@@ -48,6 +49,7 @@ pub(crate) fn write_batch(
     quarantine_events: &[Value],
 ) -> Result<ArtifactSummary, ArtifactError> {
     validate_repo_relative(output_dir)?;
+    validate_repo_relative(published_output_dir)?;
     if rows_by_repetition.len() != REPETITION_COUNT
         || rows_by_repetition
             .iter()
@@ -78,16 +80,7 @@ pub(crate) fn write_batch(
     fs::create_dir(&repetitions_dir).map_err(io_error("create repetitions directory"))?;
 
     let git = git_identity();
-    let host_fingerprint = sha256_hex(
-        format!(
-            "{}|{}|{}|{}",
-            std::env::consts::OS,
-            std::env::consts::ARCH,
-            git.commit_sha,
-            adapter.info().adapter_selection
-        )
-        .as_bytes(),
-    );
+    let runtime = runtime_identity(adapter);
     let now = timestamp_utc();
     let mut repetition_objects = Vec::with_capacity(REPETITION_COUNT);
     let mut materialized_rows = Vec::with_capacity(RAW_RESULT_ROWS);
@@ -97,7 +90,10 @@ pub(crate) fn write_batch(
         let run_id = format!("{comparison_batch_id}-r{repetition_index}");
         let raw_file = format!("raw/repetition-{repetition_index}.jsonl");
         let raw_path = output_dir.join(&raw_file);
-        let raw_relative = output_dir.join(&raw_file).to_string_lossy().into_owned();
+        let raw_relative = published_output_dir
+            .join(&raw_file)
+            .to_string_lossy()
+            .into_owned();
         let raw_body = render_raw_body(rows);
         if let Some(reason) = rows
             .iter()
@@ -119,7 +115,7 @@ pub(crate) fn write_batch(
             contract,
             adapter,
             git: &git,
-            host_fingerprint: &host_fingerprint,
+            runtime: &runtime,
             comparison_batch_id,
             run_id: &run_id,
             repetition_index,
@@ -190,7 +186,7 @@ pub(crate) fn write_batch(
         contract,
         adapter,
         git: &git,
-        host_fingerprint: &host_fingerprint,
+        runtime: &runtime,
         comparison_batch_id,
         run_id: comparison_batch_id,
         repetition_index: 0,
@@ -217,11 +213,104 @@ pub(crate) fn write_batch(
     })
 }
 
+/// Persist a sanitized rejected envelope without ever writing a completion marker.
+pub(crate) fn write_rejected_batch(
+    output_dir: &Path,
+    contract: &Contract,
+    adapter: &ConcreteAdapter,
+    comparison_batch_id: &str,
+    error: &str,
+) -> Result<PathBuf, ArtifactError> {
+    validate_repo_relative(output_dir)?;
+    let rejected_dir = if output_dir.exists()
+        && output_dir
+            .read_dir()
+            .map_err(io_error("read rejected output directory"))?
+            .next()
+            .is_some()
+    {
+        let parent = output_dir.parent().unwrap_or_else(|| Path::new("."));
+        let name = output_dir
+            .file_name()
+            .and_then(|value| value.to_str())
+            .unwrap_or("contract-smoke");
+        let suffix = SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |duration| duration.as_nanos());
+        parent.join(format!(".{name}.rejected-{suffix}"))
+    } else {
+        output_dir.to_path_buf()
+    };
+    validate_repo_relative(&rejected_dir)?;
+    if rejected_dir.exists()
+        && rejected_dir
+            .read_dir()
+            .map_err(io_error("read rejected output directory"))?
+            .next()
+            .is_some()
+    {
+        return Err(ArtifactError(format!(
+            "rejected output directory is not an empty create-new target: {}",
+            rejected_dir.display()
+        )));
+    }
+    if !rejected_dir.exists() {
+        fs::create_dir_all(&rejected_dir).map_err(io_error("create rejected output directory"))?;
+    }
+
+    let git = git_identity();
+    let runtime = runtime_identity(adapter);
+    let replacement_run_id = format!(
+        "{comparison_batch_id}-replacement-{}",
+        SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |duration| duration.as_nanos())
+    );
+    let metadata = json!({
+        "result_schema_version": "serialization-benchmark-0.5.5-v1",
+        "repository": adapter.info().repository(),
+        "commit_sha": git.commit_sha,
+        "dirty_tree": git.dirty_tree,
+        "comparison_batch_id": comparison_batch_id,
+        "run_id": replacement_run_id.clone(),
+        "replacement_run_id": replacement_run_id,
+        "rejected_at_utc": timestamp_utc(),
+        "host_fingerprint": runtime.host_fingerprint,
+        "runtime_fingerprint": runtime.runtime_fingerprint,
+        "runtime": runtime.runtime,
+        "toolchain": runtime.toolchain,
+        "os": std::env::consts::OS,
+        "arch": std::env::consts::ARCH,
+        "cpu_model": runtime.cpu_model,
+        "command": runtime.command,
+        "command_args": runtime.command_args,
+        "feature_set": runtime.feature_set,
+        "adapter_selection": adapter.info().adapter_selection,
+        "manifest_schema_version": "1.0",
+        "fixture_set_version": "serialization-cross-repo-0.5.5-v1",
+        "manifest_sha256": contract.manifest_sha256,
+        "fixture_source_sha256": contract.fixture_source_sha256,
+        "artifact_state": "rejected",
+        "status": "rejected",
+        "redaction_status": "not-run",
+        "retention_state": "local-only",
+        "completion_marker": "absent",
+        "failure_reason": sanitized_failure_reason(error),
+        "result_rows": 0,
+        "raw_result_rows": 0,
+    });
+    write_create_new(
+        &rejected_dir.join("metadata.json"),
+        render_json(&metadata).as_bytes(),
+    )?;
+    Ok(rejected_dir)
+}
+
 struct MetadataInput<'a> {
     contract: &'a Contract,
     adapter: &'a ConcreteAdapter,
     git: &'a GitIdentity,
-    host_fingerprint: &'a str,
+    runtime: &'a RuntimeIdentity,
     comparison_batch_id: &'a str,
     run_id: &'a str,
     repetition_index: usize,
@@ -249,16 +338,17 @@ fn metadata_envelope(input: MetadataInput<'_>) -> Value {
         "window_start_utc": input.timestamp,
         "window_end_utc": input.timestamp,
         "timestamp_utc": input.timestamp,
-        "host_fingerprint": input.host_fingerprint,
-        "runtime_fingerprint": sha256_hex(b"rust"),
-        "runtime": "rust",
-        "toolchain": option_env!("RUSTC_VERSION").unwrap_or("rustc").to_owned(),
+        "host_fingerprint": input.runtime.host_fingerprint,
+        "runtime_fingerprint": input.runtime.runtime_fingerprint,
+        "runtime": input.runtime.runtime,
+        "toolchain": input.runtime.toolchain,
         "dependency_lock": "Cargo.lock",
         "os": std::env::consts::OS,
         "arch": std::env::consts::ARCH,
-        "cpu_model": "unreported",
-        "command": "cargo run -p serialization-benchmark --locked -- --contract-smoke --output-dir <repo-relative>",
-        "feature_set": info.format,
+        "cpu_model": input.runtime.cpu_model,
+        "command": input.runtime.command,
+        "command_args": input.runtime.command_args,
+        "feature_set": input.runtime.feature_set,
         "implementation": info.matrix_adapter,
         "scenario": "all-contract-scenarios",
         "environment_names": Vec::<String>::new(),
@@ -367,6 +457,18 @@ pub(crate) fn validate_repo_relative(path: &Path) -> Result<(), ArtifactError> {
             "output path contains a sensitive value".to_owned(),
         ));
     }
+    let mut current = PathBuf::new();
+    for component in path.components() {
+        current.push(component.as_os_str());
+        if fs::symlink_metadata(&current)
+            .map(|metadata| metadata.file_type().is_symlink())
+            .unwrap_or(false)
+        {
+            return Err(ArtifactError(
+                "output path must not traverse a symlink".to_owned(),
+            ));
+        }
+    }
     Ok(())
 }
 
@@ -387,6 +489,22 @@ pub(crate) fn sensitive_reason(value: &str) -> Option<&'static str> {
     None
 }
 
+fn sanitized_failure_reason(value: &str) -> String {
+    if let Some(reason) = sensitive_reason(value) {
+        return reason.to_owned();
+    }
+    let mut sanitized = value.to_owned();
+    if let Ok(current_dir) = std::env::current_dir() {
+        sanitized = sanitized.replace(current_dir.to_string_lossy().as_ref(), "<repo>");
+    }
+    if let Ok(home) = std::env::var("HOME") {
+        if !home.is_empty() {
+            sanitized = sanitized.replace(&home, "<home>");
+        }
+    }
+    sanitized
+}
+
 fn quarantine_raw_body(
     raw_body: &[u8],
     reason: &str,
@@ -396,11 +514,24 @@ fn quarantine_raw_body(
     let suffix = SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |duration| duration.as_nanos());
-    let directory = root.join(format!(
-        "issue-120-secret-quarantine.{}-{suffix}",
-        std::process::id()
-    ));
-    fs::create_dir(&directory).map_err(io_error("create secret quarantine"))?;
+    let mut directory = None;
+    for attempt in 0..100 {
+        let candidate = root.join(format!(
+            "issue-120-secret-quarantine.{}-{suffix}-{attempt}",
+            std::process::id()
+        ));
+        match fs::create_dir(&candidate) {
+            Ok(()) => {
+                directory = Some(candidate);
+                break;
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(io_error("create secret quarantine")(error)),
+        }
+    }
+    let directory = directory.ok_or_else(|| {
+        ArtifactError("create secret quarantine: exhausted unique names".to_owned())
+    })?;
     #[cfg(unix)]
     fs::set_permissions(&directory, fs::Permissions::from_mode(0o700))
         .map_err(io_error("set quarantine permissions"))?;
@@ -461,7 +592,7 @@ fn sibling_blockers() -> Value {
 /// Remove only expired directories created under the exact quarantine prefix.
 pub(crate) fn cleanup_quarantine() -> Result<Vec<Value>, ArtifactError> {
     let root = std::env::temp_dir();
-    let now = SystemTime::now();
+    let now = timestamp_utc();
     let mut events = Vec::new();
     for entry in fs::read_dir(&root).map_err(io_error("scan quarantine root"))? {
         let entry = entry.map_err(io_error("read quarantine entry"))?;
@@ -472,17 +603,16 @@ pub(crate) fn cleanup_quarantine() -> Result<Vec<Value>, ArtifactError> {
         let metadata = entry
             .metadata()
             .map_err(io_error("read quarantine metadata"))?;
-        if metadata.is_dir()
-            && now
-                .duration_since(metadata.modified().unwrap_or(now))
-                .unwrap_or_default()
-                > Duration::from_secs(24 * 60 * 60)
-        {
+        if metadata.is_dir() {
             let quarantine_metadata = entry.path().join("metadata.json");
             let previous: Value = fs::read_to_string(&quarantine_metadata)
                 .ok()
                 .and_then(|content| serde_json::from_str(&content).ok())
                 .unwrap_or_else(|| json!({}));
+            let expires_at = previous["quarantine_expires_at_utc"].as_str();
+            if expires_at.is_none_or(|expires_at| now.as_str() < expires_at) {
+                continue;
+            }
             events.push(json!({
                 "quarantine_deleted_at_utc": timestamp_utc(),
                 "reason": previous["reason"].as_str().unwrap_or("unknown"),
@@ -498,6 +628,18 @@ pub(crate) fn cleanup_quarantine() -> Result<Vec<Value>, ArtifactError> {
 struct GitIdentity {
     commit_sha: String,
     dirty_tree: bool,
+}
+
+#[derive(Debug, Clone)]
+struct RuntimeIdentity {
+    host_fingerprint: String,
+    runtime_fingerprint: String,
+    runtime: String,
+    toolchain: String,
+    cpu_model: String,
+    command: String,
+    command_args: Vec<String>,
+    feature_set: String,
 }
 
 fn git_identity() -> GitIdentity {
@@ -518,6 +660,91 @@ fn git_identity() -> GitIdentity {
         commit_sha,
         dirty_tree,
     }
+}
+
+fn runtime_identity(adapter: &ConcreteAdapter) -> RuntimeIdentity {
+    let toolchain = command_output("rustc", &["--version"])
+        .unwrap_or_else(|| "rustc --version unavailable".to_owned());
+    let runtime_details = command_output("rustc", &["-Vv"]).unwrap_or_else(|| toolchain.clone());
+    let cpu_model = cpu_model();
+    let host_fingerprint = sha256_hex(
+        format!(
+            "{}|{}|{}",
+            std::env::consts::OS,
+            std::env::consts::ARCH,
+            cpu_model
+        )
+        .as_bytes(),
+    );
+    let feature_set = feature_set(adapter.info().format).to_owned();
+    let command_args = command_args();
+    let command = benchmark_command(&feature_set, &command_args);
+    RuntimeIdentity {
+        host_fingerprint,
+        runtime_fingerprint: sha256_hex(runtime_details.as_bytes()),
+        runtime: "rust".to_owned(),
+        toolchain,
+        cpu_model,
+        command,
+        command_args,
+        feature_set,
+    }
+}
+
+fn command_output(program: &str, args: &[&str]) -> Option<String> {
+    Command::new(program)
+        .args(args)
+        .output()
+        .ok()
+        .filter(|output| output.status.success())
+        .and_then(|output| String::from_utf8(output.stdout).ok())
+        .map(|value| value.split_whitespace().collect::<Vec<_>>().join(" "))
+        .filter(|value| !value.is_empty())
+}
+
+fn cpu_model() -> String {
+    if let Some(model) = command_output("sysctl", &["-n", "hw.model"]) {
+        return model;
+    }
+    if let Some(model) = command_output("sysctl", &["-n", "machdep.cpu.brand_string"]) {
+        return model;
+    }
+    std::env::consts::ARCH.to_owned()
+}
+
+fn feature_set(format: &str) -> &'static str {
+    match format {
+        "cache_binary" => "postcard",
+        "json" => "json",
+        "protobuf" => "protobuf",
+        "avro" => "avro",
+        _ => "unavailable",
+    }
+}
+
+fn command_args() -> Vec<String> {
+    let mut args = std::env::args().skip(1).collect::<Vec<_>>();
+    if let Some(index) = args.iter().position(|value| value == "--output-dir") {
+        if let Some(output_dir) = args.get_mut(index + 1) {
+            *output_dir = "<repo-relative>".to_owned();
+        }
+    }
+    args
+}
+
+fn benchmark_command(feature: &str, args: &[String]) -> String {
+    let mut command = vec![
+        "cargo".to_owned(),
+        "run".to_owned(),
+        "-p".to_owned(),
+        "serialization-benchmark".to_owned(),
+        "--locked".to_owned(),
+        "--features".to_owned(),
+        feature.to_owned(),
+        "--".to_owned(),
+    ];
+    command.extend(args.iter().cloned());
+    command.join(" ")
 }
 
 fn sha256_hex(bytes: &[u8]) -> String {
@@ -583,6 +810,21 @@ mod tests {
         assert!(validate_repo_relative(Path::new("target/result")).is_ok());
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn repository_relative_validation_rejects_symlinked_components() {
+        let root = PathBuf::from(format!(
+            "target/issue-121-symlink-test-{}",
+            std::process::id()
+        ));
+        fs::create_dir_all(&root).expect("symlink test root");
+        let link = root.join("outside");
+        std::os::unix::fs::symlink(std::env::temp_dir(), &link).expect("symlink test link");
+        assert!(validate_repo_relative(&root.join("outside/result")).is_err());
+        fs::remove_file(link).expect("remove symlink");
+        fs::remove_dir(root).expect("remove symlink test root");
+    }
+
     #[test]
     fn quarantine_is_private_and_records_only_sanitized_metadata() {
         let directory = quarantine_raw_body(
@@ -609,5 +851,71 @@ mod tests {
             0o700
         );
         fs::remove_dir_all(directory).expect("test quarantine cleanup");
+    }
+
+    #[test]
+    fn rejected_envelope_has_no_completion_marker_and_redacts_failure_reason() {
+        let output_dir = PathBuf::from(format!(
+            "target/issue-121-rejected-test-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("clock")
+                .as_nanos()
+        ));
+        let contract = super::super::contract::load_contract().expect("contract");
+        #[cfg(any(
+            feature = "avro",
+            feature = "json",
+            feature = "postcard",
+            feature = "protobuf"
+        ))]
+        let adapter = match ConcreteAdapter::selected() {
+            Ok(adapter) => adapter,
+            Err(_) => return,
+        };
+        #[cfg(not(any(
+            feature = "avro",
+            feature = "json",
+            feature = "postcard",
+            feature = "protobuf"
+        )))]
+        let adapter = ConcreteAdapter::Unavailable;
+        let rejected = write_rejected_batch(
+            &output_dir,
+            &contract,
+            &adapter,
+            "comparison-batch",
+            "worker failed: token=must-not-be-recorded",
+        )
+        .expect("rejected envelope");
+        let metadata: Value = serde_json::from_str(
+            &fs::read_to_string(rejected.join("metadata.json")).expect("rejected metadata"),
+        )
+        .expect("rejected metadata JSON");
+        assert_eq!(metadata["artifact_state"], "rejected");
+        assert_eq!(metadata["status"], "rejected");
+        assert_eq!(metadata["failure_reason"], "credential-like value");
+        assert_eq!(metadata["completion_marker"], "absent");
+        assert!(!rejected.join("COMPLETED.json").exists());
+        fs::remove_dir_all(rejected).expect("rejected test cleanup");
+    }
+
+    #[test]
+    fn quarantine_cleanup_uses_metadata_expiry_not_directory_mtime() {
+        let directory = quarantine_raw_body(b"redacted", "test", "replacement-run")
+            .expect("quarantine should be created");
+        let metadata_path = directory.join("metadata.json");
+        let mut metadata: Value =
+            serde_json::from_str(&fs::read_to_string(&metadata_path).expect("quarantine metadata"))
+                .expect("quarantine metadata JSON");
+        metadata["quarantine_expires_at_utc"] = Value::String("1970-01-01T00:00:00Z".to_owned());
+        fs::write(&metadata_path, render_json(&metadata)).expect("expired metadata");
+
+        let events = cleanup_quarantine().expect("quarantine cleanup");
+        assert!(events.iter().any(|event| {
+            event["replacement_run_id"] == "replacement-run" && event["reason"] == "test"
+        }));
+        assert!(!directory.exists());
     }
 }

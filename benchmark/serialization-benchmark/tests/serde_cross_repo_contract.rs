@@ -1,4 +1,40 @@
-#[cfg(feature = "postcard")]
+#[cfg(any(
+    all(
+        feature = "postcard",
+        not(any(feature = "json", feature = "protobuf", feature = "avro"))
+    ),
+    all(
+        feature = "json",
+        not(any(feature = "postcard", feature = "protobuf", feature = "avro"))
+    ),
+    all(
+        feature = "protobuf",
+        not(any(feature = "postcard", feature = "json", feature = "avro"))
+    ),
+    all(
+        feature = "avro",
+        not(any(feature = "postcard", feature = "json", feature = "protobuf"))
+    )
+))]
+use sha2::Digest;
+#[cfg(any(
+    all(
+        feature = "postcard",
+        not(any(feature = "json", feature = "protobuf", feature = "avro"))
+    ),
+    all(
+        feature = "json",
+        not(any(feature = "postcard", feature = "protobuf", feature = "avro"))
+    ),
+    all(
+        feature = "protobuf",
+        not(any(feature = "postcard", feature = "json", feature = "avro"))
+    ),
+    all(
+        feature = "avro",
+        not(any(feature = "postcard", feature = "json", feature = "protobuf"))
+    )
+))]
 use std::process::Command;
 
 #[test]
@@ -49,7 +85,24 @@ fn contract_rejects_non_nfc_text_and_oversized_input() {
     );
 }
 
-#[cfg(feature = "postcard")]
+#[cfg(any(
+    all(
+        feature = "postcard",
+        not(any(feature = "json", feature = "protobuf", feature = "avro"))
+    ),
+    all(
+        feature = "json",
+        not(any(feature = "postcard", feature = "protobuf", feature = "avro"))
+    ),
+    all(
+        feature = "protobuf",
+        not(any(feature = "postcard", feature = "json", feature = "avro"))
+    ),
+    all(
+        feature = "avro",
+        not(any(feature = "postcard", feature = "json", feature = "protobuf"))
+    )
+))]
 #[test]
 fn contract_smoke_command_is_an_additive_path() {
     let output_dir = tempfile_output_dir();
@@ -91,6 +144,10 @@ fn contract_smoke_command_is_an_additive_path() {
     let run_index = index("run_id");
     let repetition_index = index("repetition_index");
     let adapter_index = index("adapter");
+    let cell_id_index = index("matrix_cell_id");
+    let fixture_index = index("fixture_id");
+    let variant_index = index("variant");
+    let format_index = index("format");
     let mut batch_ids = std::collections::BTreeSet::new();
     let mut repetition_counts = std::collections::BTreeMap::<String, usize>::new();
     let mut run_ids = std::collections::BTreeSet::new();
@@ -98,6 +155,18 @@ fn contract_smoke_command_is_an_additive_path() {
     for line in result.lines().skip(1) {
         let fields = line.split(',').collect::<Vec<_>>();
         let scenario = fields[scenario_index];
+        let expected_cell_id = serialization_benchmark::cross_repo::contract::matrix_cell_id(
+            "Rust",
+            fields[format_index],
+            fields[adapter_index],
+            fields[fixture_index],
+            fields[variant_index],
+            scenario,
+        );
+        assert_eq!(
+            fields[cell_id_index], expected_cell_id,
+            "matrix cell identity must use the canonical adapter label"
+        );
         batch_ids.insert(fields[batch_index]);
         run_ids.insert(fields[run_index]);
         adapters.insert(fields[adapter_index]);
@@ -159,6 +228,20 @@ fn contract_smoke_command_is_an_additive_path() {
             repetition_metadata["raw_sha256"],
             metadata["repetitions"][repetition - 1]["raw_sha256"]
         );
+        let raw_path = std::path::Path::new(
+            repetition_metadata["raw_output_path"]
+                .as_str()
+                .expect("raw output locator"),
+        );
+        assert!(raw_path.is_file(), "promoted raw locator must exist");
+        let raw_sha256 = sha2::Sha256::digest(std::fs::read(raw_path).expect("promoted raw body"))
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>();
+        assert_eq!(
+            repetition_metadata["raw_sha256"], raw_sha256,
+            "promoted raw locator must retain its recorded hash"
+        );
         assert!(repetition_marker.starts_with(b"{"));
     }
     let marker_before_retry =
@@ -204,7 +287,24 @@ fn contract_smoke_command_is_an_additive_path() {
     assert!(output_dir.join("blockers.json").is_file());
 }
 
-#[cfg(feature = "postcard")]
+#[cfg(any(
+    all(
+        feature = "postcard",
+        not(any(feature = "json", feature = "protobuf", feature = "avro"))
+    ),
+    all(
+        feature = "json",
+        not(any(feature = "postcard", feature = "protobuf", feature = "avro"))
+    ),
+    all(
+        feature = "protobuf",
+        not(any(feature = "postcard", feature = "json", feature = "avro"))
+    ),
+    all(
+        feature = "avro",
+        not(any(feature = "postcard", feature = "json", feature = "protobuf"))
+    )
+))]
 fn tempfile_output_dir() -> std::path::PathBuf {
     let nonce = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
