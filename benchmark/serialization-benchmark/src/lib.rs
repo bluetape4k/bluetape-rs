@@ -1,3 +1,5 @@
+#![recursion_limit = "256"]
+
 //! `0.5.0` Postcard binary adapter의 재현 가능한 serialization benchmark입니다.
 //!
 //! 이 crate는 `publish = false`인 실행 전용 harness입니다. production
@@ -126,11 +128,58 @@ pub enum CommandOptions {
     Legacy(Options),
     /// #121 cross-repository contract smoke를 실행하는 additive path입니다.
     ContractSmoke { output_dir: PathBuf },
+    /// Internal single-repetition worker used by the smoke orchestration.
+    ContractWorker {
+        mapping: String,
+        repetition_index: usize,
+        output_dir: PathBuf,
+        comparison_batch_id: String,
+    },
 }
 
 /// Legacy benchmark path와 #121 smoke path를 구분해 파싱합니다.
 pub fn parse_command() -> Result<CommandOptions, Box<dyn std::error::Error>> {
     let args = env::args().skip(1).collect::<Vec<_>>();
+    if args.iter().any(|arg| arg == "--contract-worker") {
+        let mut mapping = None;
+        let mut repetition_index = None;
+        let mut output_dir = None;
+        let mut comparison_batch_id = None;
+        let mut args = args.into_iter();
+        while let Some(arg) = args.next() {
+            match arg.as_str() {
+                "--contract-worker" => {}
+                "--mapping" => {
+                    mapping = Some(args.next().ok_or("--mapping needs a value")?);
+                }
+                "--repetition-index" => {
+                    repetition_index = Some(
+                        args.next()
+                            .ok_or("--repetition-index needs a value")?
+                            .parse::<usize>()?,
+                    );
+                }
+                "--output-dir" => {
+                    output_dir = Some(PathBuf::from(
+                        args.next().ok_or("--output-dir needs a value")?,
+                    ));
+                }
+                "--comparison-batch-id" => {
+                    comparison_batch_id =
+                        Some(args.next().ok_or("--comparison-batch-id needs a value")?);
+                }
+                other => return Err(format!("unknown argument: {other}").into()),
+            }
+        }
+        return Ok(CommandOptions::ContractWorker {
+            mapping: mapping.ok_or("--contract-worker needs --mapping")?,
+            repetition_index: repetition_index
+                .ok_or("--contract-worker needs --repetition-index")?,
+            output_dir: output_dir.ok_or("--contract-worker needs --output-dir")?,
+            comparison_batch_id: comparison_batch_id
+                .ok_or("--contract-worker needs --comparison-batch-id")?,
+        });
+    }
     if !args.iter().any(|arg| arg == "--contract-smoke") {
         return Ok(CommandOptions::Legacy(Options::parse_args(args)?));
     }
@@ -157,6 +206,16 @@ pub fn parse_command() -> Result<CommandOptions, Box<dyn std::error::Error>> {
 /// #121 cross-repository smoke entry point.
 pub fn run_contract_smoke(output_dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
     cross_repo::run(output_dir)
+}
+
+/// Internal single-repetition worker used by the contract smoke command.
+pub fn run_contract_worker(
+    mapping: &str,
+    repetition_index: usize,
+    output_dir: &Path,
+    comparison_batch_id: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
+    cross_repo::run_worker(mapping, repetition_index, output_dir, comparison_batch_id)
 }
 
 /// 고정 fixture matrix를 실행해 CSV, raw, Markdown artifact를 기록합니다.

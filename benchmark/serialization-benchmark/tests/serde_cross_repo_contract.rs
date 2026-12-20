@@ -1,3 +1,4 @@
+#[cfg(feature = "postcard")]
 use std::process::Command;
 
 #[test]
@@ -48,6 +49,7 @@ fn contract_rejects_non_nfc_text_and_oversized_input() {
     );
 }
 
+#[cfg(feature = "postcard")]
 #[test]
 fn contract_smoke_command_is_an_additive_path() {
     let output_dir = tempfile_output_dir();
@@ -60,10 +62,97 @@ fn contract_smoke_command_is_an_additive_path() {
         .output()
         .expect("benchmark binary should start");
 
-    assert!(!output.status.success());
-    assert!(String::from_utf8_lossy(&output.stderr).contains("not implemented"));
+    assert!(
+        output.status.success(),
+        "stdout={} stderr={}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("contract_smoke=pass"));
+    assert!(stdout.contains("mapping_rows_per_repetition=58"));
+    let completed = std::fs::read_to_string(output_dir.join("COMPLETED.json"))
+        .expect("smoke must create the batch completion marker");
+    assert!(completed.contains("\"artifact_state\": \"accepted\""));
+    let result = std::fs::read_to_string(output_dir.join("result.csv"))
+        .expect("smoke must create result.csv");
+    assert_eq!(result.lines().count(), 175);
+    let header = result.lines().next().expect("result header");
+    let columns = header.split(',').collect::<Vec<_>>();
+    let index = |name: &str| columns.iter().position(|column| *column == name).unwrap();
+    let scenario_index = index("scenario");
+    let total_index = index("total_ns");
+    let encode_index = index("encode_total_ns");
+    let decode_index = index("decode_total_ns");
+    let compression_index = index("compression_total_ns");
+    let decompression_index = index("decompression_total_ns");
+    let timing_index = index("timing_provenance");
+    let batch_index = index("comparison_batch_id");
+    let run_index = index("run_id");
+    let repetition_index = index("repetition_index");
+    let adapter_index = index("adapter");
+    let mut batch_ids = std::collections::BTreeSet::new();
+    let mut repetition_counts = std::collections::BTreeMap::<String, usize>::new();
+    let mut run_ids = std::collections::BTreeSet::new();
+    let mut adapters = std::collections::BTreeSet::new();
+    for line in result.lines().skip(1) {
+        let fields = line.split(',').collect::<Vec<_>>();
+        let scenario = fields[scenario_index];
+        batch_ids.insert(fields[batch_index]);
+        run_ids.insert(fields[run_index]);
+        adapters.insert(fields[adapter_index]);
+        *repetition_counts
+            .entry(fields[repetition_index].to_owned())
+            .or_default() += 1;
+        if matches!(
+            scenario,
+            "invalid_truncated_input" | "unknown_field_or_version"
+        ) {
+            assert!(fields[total_index].is_empty());
+            assert!(fields[timing_index].is_empty());
+        } else {
+            let total = fields[total_index].parse::<u128>().expect("timed total");
+            let encode = fields[encode_index].parse::<u128>().unwrap_or_default();
+            let decode = fields[decode_index].parse::<u128>().unwrap_or_default();
+            let compression = fields[compression_index]
+                .parse::<u128>()
+                .unwrap_or_default();
+            let decompression = fields[decompression_index]
+                .parse::<u128>()
+                .unwrap_or_default();
+            assert_eq!(total, encode + decode + compression + decompression);
+            assert_eq!(fields[timing_index], "rust-instant-loop");
+        }
+    }
+    assert_eq!(batch_ids.len(), 1, "all repetitions share one batch");
+    assert_eq!(run_ids.len(), 3, "each repetition has one run id");
+    assert_eq!(adapters.len(), 1, "worker adapter selection is stable");
+    assert_eq!(repetition_counts.get("1"), Some(&58));
+    assert_eq!(repetition_counts.get("2"), Some(&58));
+    assert_eq!(repetition_counts.get("3"), Some(&58));
+    let metadata: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(output_dir.join("metadata.json")).expect("batch metadata"),
+    )
+    .expect("batch metadata is JSON");
+    assert_eq!(metadata["repetitions"].as_array().map(Vec::len), Some(3));
+    assert!(
+        metadata["repetitions"]
+            .as_array()
+            .expect("repetition metadata")
+            .iter()
+            .all(|value| value["adapter_selection"].is_string())
+    );
+    assert!(output_dir.join("blockers.json").is_file());
 }
 
+#[cfg(feature = "postcard")]
 fn tempfile_output_dir() -> std::path::PathBuf {
-    std::env::temp_dir().join(format!("issue-121-contract-test-{}", std::process::id()))
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("system clock must be after epoch")
+        .as_nanos();
+    std::path::PathBuf::from(format!(
+        "target/issue-121-contract-test-{}-{nonce}",
+        std::process::id()
+    ))
 }
