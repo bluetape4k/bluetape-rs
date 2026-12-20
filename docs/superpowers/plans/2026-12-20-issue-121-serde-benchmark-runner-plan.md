@@ -199,6 +199,6 @@ tool is absent but a synthetic pass would be required; or when any P0/P1 remains
 | typed adapters and explicit gaps | #121 design 4 | 3 | feature tests + conformance rows |
 | five timed / two correctness-only scenarios | #121 design 4-5 | 4 | stage-sum and scenario tests |
 | redaction and artifact lifecycle | #121 design 6 | 5 | quarantine/marker tests |
-| three-worker smoke and cardinality | #121 design 5, 7 | 6 | four smoke commands + Python assertions |
+| three-repetition smoke and cardinality | #121 design 5, 7 | 6 | four feature smoke commands + Python assertions |
 | public documentation boundary | #121 design 8 | 7 | link/secret/diff checks |
 | quality gate and review | #121 design 9 | 8 | cargo quality bar + Step 6-R |
