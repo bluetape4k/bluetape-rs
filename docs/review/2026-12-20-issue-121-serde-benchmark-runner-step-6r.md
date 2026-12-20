@@ -1,10 +1,10 @@
 # 이슈 #121 SerDe benchmark runner Step 6-R 검토
 
-날짜: 2026-12-20 KST  
-이슈: [#121 SerDe cross-repository benchmark runner](https://github.com/bluetape4k/bluetape-rs/issues/121)  
-작업 트리: `.worktrees/feat-issue-121-serde-benchmark-runner`  
-기준선: `origin/develop@26b42454dbaee1b7a9a507f0a399df3c464a4025`  
-검토 기준 HEAD: `485c949f9b7054816475924090e8805a029f1db3`  
+날짜: 2026-12-20 KST
+이슈: [#121 SerDe cross-repository benchmark runner](https://github.com/bluetape4k/bluetape-rs/issues/121)
+작업 트리: `.worktrees/feat-issue-121-serde-benchmark-runner`
+기준선: `origin/develop@26b42454dbaee1b7a9a507f0a399df3c464a4025`
+검토 기준 HEAD: `485c949f9b7054816475924090e8805a029f1db3`
 게이트: Step 6-R 구현 diff 7-Tier review
 
 ## 검토 범위

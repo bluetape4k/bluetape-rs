@@ -474,4 +474,3 @@ durable `retention_state`를 만들지 않는다. 이 secret 예외는 일반 �
 README/WIP 링크, `git diff --check`, 문서 self-review, workflow Step 2-R
 P0=0/P1=0 evidence이다. 실제 benchmark 실행과 raw report는 #121/#122에서
 생성하고, 측정된 bottleneck만 #123에서 별도 plan으로 다룬다.
-

@@ -67,4 +67,3 @@
 
 설계 문서는 Step 3 implementation plan 작성으로 전환할 수 있다. 사용자 설계
 승인 전에는 plan/implementation을 시작하지 않는다.
-
