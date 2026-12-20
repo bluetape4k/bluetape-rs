@@ -1,8 +1,8 @@
 # WIP
 
-기준일: 2026-12-14 KST
-범위: `0.5.3` cumulative stable release 준비·배포와 이후 `0.5.x` benchmark
-계획.
+기준일: 2026-12-20 KST
+범위: `0.5.3` cumulative stable release 이후 `0.5.5` cross-repository SerDe
+benchmark 계약·runner·report·tuning 순서와 별도 release closeout.
 
 ## 현재 대상 릴리스
 
@@ -59,6 +59,21 @@ workspace의 현재 stable release target입니다.
 - GitHub milestone `0.5.5`에서는 `bluetape-rs`, `bluetape-go`,
   `bluetape4k-projects`의 same-environment, same-scenario SerDe benchmark를
   추적하고, 이어서 측정된 성능 튜닝을 진행합니다.
+- Issue #120은 계약-only fixture·manifest·scenario matrix를 구현했습니다.
+  [canonical JSONL](docs/benchmark/serde-cross-repo-fixtures-v1.jsonl),
+  [checksum manifest](docs/benchmark/serde-cross-repo-fixtures-manifest.csv),
+  [150행 scenario matrix](docs/benchmark/serde-cross-repo-scenario-matrix.csv)를
+  고정하고, 기존 `serialization-0.5.0-v1` artifact는 변경하지 않습니다.
+  #121은 benchmark-only runner, #122는 accepted report/recommendation, #123은
+  측정 근거가 있는 tuning만 담당합니다.
+- Issue #121 benchmark-only runner는 strict JSONL/CSV contract validation,
+  feature별 typed adapter selection, 다섯 timed stage와 두 correctness-only
+  scenario, zstd level 3, 세 repetition raw body/hash, per-repetition와 batch
+  `COMPLETED.json` lifecycle을 구현했습니다. `--contract-smoke`의 58
+  logical rows/repetition과 174 physical rows는 `local-only` 실행 결과이며
+  Go/JVM/Fory unavailable gap을 합성하지 않습니다. #122 accepted report와
+  durable evidence가 나오기 전에는 ranking, README 공개 결과, release 근거로
+  승격하지 않습니다.
 - Issue #116 구현 worktree에서는 `prost` 0.14.6 기반 `protobuf`와
   `protobuf-any` feature, root facade의 `serialization-protobuf`와
   `serialization-protobuf-any` feature를 추가했습니다. 기본 feature graph는
@@ -362,8 +377,15 @@ release gate에서 검증합니다.
 
 ### `0.5.5` - Cross-Repo SerDe Benchmark 및 성능 튜닝
 
-- `bluetape-rs`, `bluetape-go`, `bluetape4k-projects`를 위한 shared SerDe
-  benchmark fixture와 scenario matrix를 정의합니다.
+- [Issue #120 fixture contract](docs/benchmark/serde-cross-repo-fixtures-v1.jsonl),
+  [manifest](docs/benchmark/serde-cross-repo-fixtures-manifest.csv),
+  [scenario matrix](docs/benchmark/serde-cross-repo-scenario-matrix.csv)를
+  먼저 고정합니다. JSONL은 9개 canonical record, matrix는 15 mapping ×
+  (6 ordinary + 4 schema policy) 150행을 사용합니다.
+- 실행 순서는 `#120 fixture contract → #121 runner → #122 accepted report/recommendation → #123 evidence-based tuning`입니다.
+- #120은 contract-only이며 runner output, result ranking, 기본 serializer
+  결정을 만들지 않습니다. 기존 0.5.0 fixture/manifest/raw/report는 immutable로
+  유지하고 `serialization-benchmark`는 `publish = false`를 유지합니다.
 - 동일한 machine/run condition에서 Rust, Go, Kotlin/JVM benchmark를 실행하고
   repository commit SHA, toolchain/runtime version, benchmark command, raw
   output path, timestamp, run setting을 기록합니다.

@@ -9,8 +9,12 @@ publish = false
 
 [dependencies]
 bluetape-rs-serialization = { workspace = true }
+bluetape-rs-compression = { workspace = true, features = ["zstd"] }
 prost = { workspace = true, optional = true, features = ["derive"] }
 serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+sha2 = "0.10.9"
+unicode-normalization = "0.1.24"
 
 [features]
 default = []
