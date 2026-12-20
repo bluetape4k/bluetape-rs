@@ -132,7 +132,7 @@ stage interval 합으로 `total_ns`를 계산합니다. Truncation과 schema-pol
 row는 correctness-only라 timing field를 채우지 않습니다. `equivalent`,
 `nearest`, `unavailable` matrix 상태를 섞지 않고 Go/JVM/Fory runner 부재는
 synthetic success가 아닌 blocked evidence로 기록합니다. 세 repetition
-local snapshot은 순위나 release recommendation이 아니며 accepted report는
+로컬 실행 결과는 순위나 release recommendation이 아니며 accepted report는
 #122가 소유합니다.
 
 Sibling evidence는 verified repository와 tool이 있을 때만 다음 exact command를

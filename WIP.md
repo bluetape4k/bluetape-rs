@@ -70,7 +70,7 @@ workspace의 현재 stable release target입니다.
   feature별 typed adapter selection, 다섯 timed stage와 두 correctness-only
   scenario, zstd level 3, 세 repetition raw body/hash, per-repetition와 batch
   `COMPLETED.json` lifecycle을 구현했습니다. `--contract-smoke`의 58
-  logical rows/repetition과 174 physical rows는 `local-only` snapshot이며
+  logical rows/repetition과 174 physical rows는 `local-only` 실행 결과이며
   Go/JVM/Fory unavailable gap을 합성하지 않습니다. #122 accepted report와
   durable evidence가 나오기 전에는 ranking, README 공개 결과, release 근거로
   승격하지 않습니다.
