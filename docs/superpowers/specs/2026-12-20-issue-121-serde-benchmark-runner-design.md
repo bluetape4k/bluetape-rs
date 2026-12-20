@@ -140,7 +140,7 @@ runner 시작 시 만료 directory를 삭제한 뒤
 `redaction_status`, `artifact_state`, `expected_row_scope`,
 `raw_expected_row_scope`,
 `result_rows`, `raw_result_rows`, `retention_state`, `copied`, `immutable_locator`,
-`raw_sha256`, `allocation_note`, `allocation_source`, `gc_note`, `gc_source`,
+`allocation_note`, `allocation_source`, `gc_note`, `gc_source`,
 `compressor`, `compressor_version`, `compression_level`.
 
 batch-level `metadata.json`과 `COMPLETED.json`은 추가로
