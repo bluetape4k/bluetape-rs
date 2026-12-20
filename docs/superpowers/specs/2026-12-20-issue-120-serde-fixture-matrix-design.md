@@ -1,6 +1,6 @@
 # Issue #120 공유 SerDe fixture 및 scenario matrix 설계
 
-> 상태: 설계 승인 대기
+> 상태: 설계 승인 완료 (사용자 승인: 2026-12-20)
 >
 > 이 문서는 `bluetape-rs`에서 #120의 공통 fixture/scenario 계약을 정의한다.
 > benchmark 결과나 production serializer 기본값을 정하지 않는다.
@@ -160,7 +160,7 @@ UTC string, 고정밀 금액은 decimal string과 optional integer minor unit으
 | `serde-unicode-text-v1` | `title=직렬화 기준선 — cache-first`, `paragraphs`에 한국어·日本語·中文·emoji 🚀🦀·café를 포함한 12개 고정 문장 | UTF-8 bytes와 code-point 경계를 보존하고 locale/timezone을 사용하지 않는다. |
 | `serde-numeric-heavy-v1` | signed `[-1,0,1,-2147483648,2147483647,-9876543210]`, unsigned `[0,1,127,128,255,256,4294967295,9876543210]`, decimal strings `['0.0','0.5','1.0','1.5','10.25','1000.125']`, minor units `[0,50,100,150,1025,1000125]` | floating-point coercion으로 equality를 판정하지 않는다. |
 | `serde-optional-null-v1-absent` / `-null` | 공통 `present='present-value'`, `mixed=['first',null,'third',null]`; `-absent`는 `absent` key를 생략하고 `-null`은 `absent:null`을 기록 | absent와 `null`을 동일한 결과로 합치지 않는다. |
-| `serde-medium-cache-v1` | `namespace=postcard-v1`, `cache_key=account:42:profile`, sorted tags `[cache,internal,0.5.0]`, `record_count=128`, `key_template=field-{index:03}`, `value_template=value-{index:03}-deterministic-payload`, `index=0..127`, `record_version=1` | 128개 expanded record를 모두 결정적으로 생성하며 eviction/migration policy를 의미하지 않는다. |
+| `serde-medium-cache-v1` | `namespace=postcard-v1`, `cache_key=account:42:profile`, tags `[cache,internal,0.5.0]` in this approved list order, `record_count=128`, `key_template=field-{index:03}`, `value_template=value-{index:03}-deterministic-payload`, `index=0..127`, `record_version=1` | 128개 expanded record를 모두 결정적으로 생성하며 eviction/migration policy를 의미하지 않는다. list order를 lexicographic sort로 재배열하지 않는다. |
 | `serde-schema-evolution-v1` / `v2` | v1=`{id:42,name:cache-entry,tags:[cache,v1]}`; v2에 optional `region=ap-northeast-2`와 deprecated-present `legacy_label=cache-entry`를 additive하게 추가 | 아래 v1↔v2 truth table을 적용하고 loss를 throughput winner로 해석하지 않는다. |
 
 `small`은 expanded canonical field의 UTF-8 bytes가 `0..=2 KiB`, `medium`은
@@ -324,12 +324,12 @@ report는 이 상태와 gap을 그대로 소비한다.
 | `cpu_model`, `os`, `arch` | host가 보고한 값, 추정 금지 |
 | `host_fingerprint`, `runtime_fingerprint`, `window_start_utc`, `window_end_utc`, `run_order` | normalized CPU/OS/arch의 host SHA-256, ecosystem별 runtime/toolchain SHA-256, 실행 창과 순서 |
 | `command`, `feature_set`, `serializer_set` | 복사해 재실행할 수 있는 exact command와 선택 목록 |
-| `manifest_schema_version`, `fixture_set_version`, `manifest_sha256` | parser contract, payload dataset, source/manifest 변경을 검출하는 값 |
+| `manifest_schema_version`, `fixture_set_version`, `manifest_sha256`, `fixture_source_sha256` | parser contract, payload dataset, exact manifest CSV bytes hash, exact canonical JSONL source bytes hash를 각각 기록하는 값 |
 | `scenario`, `warmup_iterations`, `iterations` | row와 동일한 실행 설정 |
 | `max_input_bytes`, `max_decompressed_bytes` | 각 run에서 `16 MiB`로 고정한 input/output allocation 상한 |
 | `timestamp_utc` | RFC3339 UTC, 초 이하 precision은 scenario가 요구할 때만 사용 |
 | `raw_output_path`, `report_path` | repository-relative path와 보존 artifact |
-| `implementation`, `comparison_class`, `verification_state`, `status`, `gap_reason` | implementation mapping, 비교 분류, 검증 상태, 실행/evidence 상태와 근거 링크 |
+| `implementation`, `adapter_selection`, `comparison_class`, `verification_state`, `status`, `gap_reason` | immutable mapping label, 한 process batch에서 실제 선택한 concrete adapter, 비교 분류, 검증 상태, 실행/evidence 상태와 근거 링크 |
 
 공통 comparison batch는 같은 `host_fingerprint`, OS/arch/CPU,
 `window_start_utc..window_end_utc` 안에서 실행한다. 각 ecosystem의
@@ -364,8 +364,16 @@ blob URL 또는 repository-relative path, `copied=false/true`와
 `rejected`로만 전이한다. runner는 staging directory에
 CSV/raw/report/metadata를 쓴 뒤 expected row count와 모든 hash를 계산하고
 `COMPLETED.json`을 마지막에 atomic rename한다. `COMPLETED.json` 없는 파일
-세트는 report/README에 공개하지 않는다. 실패한 run의 raw는 삭제하지 않고
-`rejected` 상태, 사유, replacement run ID를 보존한다.
+세트는 report/README에 공개하지 않는다. 일반 실패 run의 raw는 삭제하지 않고
+`rejected` 상태, 사유, replacement run ID를 보존한다. 단, credential-like
+pattern이 발견된 secret-contaminated raw는 공개 artifact로 보존하지 않는다.
+runner는 이를 mode `0700`인 `/tmp/issue-120-secret-quarantine.<suffix>/` 아래
+quarantine하고, `quarantine_expires_at_utc`를 탐지 시각 + 24시간으로 기록한다.
+runner 시작 시 만료된 quarantine을 회수하고 raw를 삭제한 뒤, 공개되지 않는
+workflow metadata에 `quarantine_deleted_at_utc`, reason, replacement run ID만
+기록한다. quarantine raw에는 `COMPLETED.json`, release/report/README link,
+durable `retention_state`를 만들지 않는다. 이 secret 예외는 일반 실패 raw
+보존 규칙보다 우선한다.
 
 ## 8. 오류와 실패 정책
 
@@ -393,7 +401,9 @@ CSV/raw/report/metadata를 쓴 뒤 expected row count와 모든 hash를 계산�
     recommendation matrix에서 제외한다.
 11. **Raw secret exposure:** `COMPLETED.json` 직전에 raw body, metadata,
     command/path를 credential-like pattern으로 scan한다. 하나라도 발견하면
-    run을 `rejected`로 보존하고 completion marker를 만들지 않는다.
+    run을 `rejected`로 보존하고 completion marker를 만들지 않는다. raw body는
+    공개 artifact가 아니라 mode `0700` quarantine으로 이동하며, 24시간 만료
+    회수와 삭제 증거를 남긴다.
 12. **Resource expansion:** decoder/decompressor 입력과 decompressed output은
     각각 `max_input_bytes=16 MiB`, `max_decompressed_bytes=16 MiB`를 넘으면
     timer 전에 거부한다. limit 위반은 `resource_limit_exceeded` correctness
@@ -442,7 +452,7 @@ CSV/raw/report/metadata를 쓴 뒤 expected row count와 모든 hash를 계산�
   고정하고 unavailable numeric cell은 빈 값으로 표현하며 allocation/GC source와
   scope, `comparison_class`, `verification_state`, `matrix_cell_id`를 기록한다.
 - [ ] metadata envelope이 exact commit, runtime, host/batch fingerprint, command,
-  `manifest_schema_version`, `fixture_set_version`, `manifest_sha256`, 3회 repetition, warmup/iterations, timestamp, raw/report path,
+  `manifest_schema_version`, `fixture_set_version`, `manifest_sha256`, `fixture_source_sha256`, 3회 repetition, warmup/iterations, timestamp, raw/report path,
   redaction 상태와 16 MiB input/decompression limits를 요구한다.
 - [ ] malformed input, absent/null, schema drift, trust boundary를 성능 우위와
   혼동하지 않는 실패 정책이 문서화된다.
