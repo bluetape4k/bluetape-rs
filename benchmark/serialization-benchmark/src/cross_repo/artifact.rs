@@ -566,4 +566,32 @@ mod tests {
         assert!(validate_repo_relative(Path::new("../result")).is_err());
         assert!(validate_repo_relative(Path::new("target/result")).is_ok());
     }
+
+    #[test]
+    fn quarantine_is_private_and_records_only_sanitized_metadata() {
+        let directory = quarantine_raw_body(
+            b"token=must-not-be-durable",
+            "credential-like value",
+            "replacement-run",
+        )
+        .expect("quarantine should be created");
+        let metadata: Value = serde_json::from_str(
+            &fs::read_to_string(directory.join("metadata.json")).expect("quarantine metadata"),
+        )
+        .expect("quarantine metadata is JSON");
+        assert_eq!(metadata["artifact_state"], "rejected");
+        assert_eq!(metadata["retention_state"], "local-only");
+        assert_eq!(metadata["replacement_run_id"], "replacement-run");
+        assert_eq!(metadata["reason"], "credential-like value");
+        #[cfg(unix)]
+        assert_eq!(
+            fs::metadata(&directory)
+                .expect("quarantine directory metadata")
+                .permissions()
+                .mode()
+                & 0o777,
+            0o700
+        );
+        fs::remove_dir_all(directory).expect("test quarantine cleanup");
+    }
 }

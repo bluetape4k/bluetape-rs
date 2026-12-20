@@ -142,6 +142,65 @@ fn contract_smoke_command_is_an_additive_path() {
             .iter()
             .all(|value| value["adapter_selection"].is_string())
     );
+    for repetition in 1..=3 {
+        let repetition_dir = output_dir.join("repetitions").join(repetition.to_string());
+        let repetition_metadata: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(repetition_dir.join("metadata.json"))
+                .expect("repetition metadata"),
+        )
+        .expect("repetition metadata is JSON");
+        let repetition_marker = std::fs::read(repetition_dir.join("COMPLETED.json"))
+            .expect("repetition completion marker");
+        assert_eq!(
+            repetition_metadata["raw_output_path"],
+            metadata["repetitions"][repetition - 1]["raw_output_path"]
+        );
+        assert_eq!(
+            repetition_metadata["raw_sha256"],
+            metadata["repetitions"][repetition - 1]["raw_sha256"]
+        );
+        assert!(repetition_marker.starts_with(b"{"));
+    }
+    let marker_before_retry =
+        std::fs::read(output_dir.join("COMPLETED.json")).expect("batch completion marker");
+    let retry = Command::new(env!("CARGO_BIN_EXE_serialization-benchmark"))
+        .args([
+            "--contract-smoke",
+            "--output-dir",
+            output_dir.to_str().expect("temporary path is UTF-8"),
+        ])
+        .output()
+        .expect("duplicate smoke command should start");
+    assert!(!retry.status.success());
+    assert_eq!(
+        std::fs::read(output_dir.join("COMPLETED.json")).expect("marker after retry"),
+        marker_before_retry,
+        "duplicate run must not mutate the accepted marker"
+    );
+
+    let partial_dir = output_dir.with_file_name(format!(
+        "{}-partial",
+        output_dir
+            .file_name()
+            .expect("output directory name")
+            .to_string_lossy()
+    ));
+    std::fs::create_dir_all(&partial_dir).expect("partial output directory");
+    let sentinel = partial_dir.join("sentinel");
+    std::fs::write(&sentinel, b"preserve").expect("partial sentinel");
+    let partial = Command::new(env!("CARGO_BIN_EXE_serialization-benchmark"))
+        .args([
+            "--contract-smoke",
+            "--output-dir",
+            partial_dir.to_str().expect("temporary path is UTF-8"),
+        ])
+        .output()
+        .expect("partial smoke command should start");
+    assert!(!partial.status.success());
+    assert_eq!(
+        std::fs::read(&sentinel).expect("partial sentinel after failure"),
+        b"preserve"
+    );
     assert!(output_dir.join("blockers.json").is_file());
 }
 
