@@ -143,15 +143,20 @@ runner 시작 시 만료 directory를 삭제한 뒤
 `allocation_note`, `allocation_source`, `gc_note`, `gc_source`,
 `compressor`, `compressor_version`, `compression_level`.
 
+각 repetition의 `metadata.json`과 `COMPLETED.json`은 #120 raw provenance를
+위해 `repetition_index`, `raw_output_path`, `raw_sha256`를 singular field로
+반드시 포함한다. 이 세 필드는 해당 repetition의 immutable measurement body를
+직접 가리킨다.
+
 batch-level `metadata.json`과 `COMPLETED.json`은 추가로
 `repetitions` 배열을 포함한다. 배열은 정확히 세 객체를 가지며 각 객체는
 `run_id`, `repetition_index`(`1|2|3`), `raw_output_path`, `raw_sha256`,
 `result_rows`(`58`), `adapter_selection`, `window_start_utc`,
 `window_end_utc`를 가진다. 각 result CSV row의 `raw_output_path`와
 `raw_sha256`는 해당 repetition 객체와 byte-for-byte 일치해야 한다. batch-level
-`raw_result_rows=174`는 세 객체의 58행 합계이며, singular top-level
-`raw_output_path`/`raw_sha256`는 사용하지 않는다. 승인된 result CSV의 각 row와
-`repetitions[]` 객체가 immutable measurement body provenance를 소유한다.
+`raw_result_rows=174`는 세 객체의 58행 합계이며, batch envelope의 repetition
+provenance는 `repetitions[]`가 소유한다. 승인된 result CSV의 각 row와 각
+repetition envelope의 singular path/hash가 byte-for-byte 일치해야 한다.
 
 `command`, path, environment variable names에는 token/password 값이나 absolute
 home path를 넣지 않는다. `retention_state`는
