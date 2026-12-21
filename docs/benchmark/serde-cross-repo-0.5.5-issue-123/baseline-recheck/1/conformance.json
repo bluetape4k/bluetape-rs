@@ -171,6 +171,9 @@
     }
   ],
   "manifest_sha256": "1d307af6d7108e764a5e3f2fa87eb1d038e558a36648fe5a7c885f82edca928e",
-  "run_id": "rust-1797833366736794000-40825",
-  "schema_version": "serialization-cross-repo-conformance-0.5.5-v1"
+  "run_id": "rust-1797835322000833000-61955",
+  "schema_version": "serialization-cross-repo-conformance-0.5.5-v1",
+  "copied": true,
+  "retention_state": "repository-commit",
+  "immutable_locator": "docs/benchmark/serde-cross-repo-0.5.5-issue-123/baseline-recheck/1/raw/"
 }
