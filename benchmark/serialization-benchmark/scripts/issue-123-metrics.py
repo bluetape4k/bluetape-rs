@@ -21,6 +21,7 @@ EXPECTED_FIXTURES = {
     "serde-schema-evolution-v1",
     "serde-schema-evolution-v2",
 }
+EXPECTED_REPETITIONS = {"1", "2", "3"}
 SCENARIO_METRICS = {
     "encode": ("ns_op", "encode_ns_op"),
     "decode": ("ns_op", "decode_ns_op"),
@@ -30,6 +31,91 @@ SCENARIO_METRICS = {
 }
 TIMED_SCENARIOS = set(SCENARIO_METRICS)
 TOTAL_SCENARIOS = tuple(SCENARIO_METRICS)
+SCHEMA_EVOLUTION_RESULTS = {
+    "serde-schema-evolution-v1": {
+        ("v1-to-v2", "strict"): ("strict-accept", False, "not-applicable"),
+        ("v1-to-v2", "lenient"): ("lenient-accept", False, "not-applicable"),
+    },
+    "serde-schema-evolution-v2": {
+        ("v2-to-v1", "strict"): ("strict-reject", False, "unknown_field"),
+        ("v2-to-v1", "lenient"): ("lenient-accept", True, "not-applicable"),
+    },
+}
+
+
+def validate_conformance(path: Path, rows: list[dict[str, str]]) -> None:
+    conformance_path = path.with_name("conformance.json")
+    metadata_path = path.with_name("metadata.json")
+    try:
+        document = json.loads(conformance_path.read_text(encoding="utf-8"))
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise ValueError(f"{path}: adjacent conformance.json is missing or invalid") from error
+    first = rows[0]
+    if document.get("schema_version") != "serialization-cross-repo-conformance-0.5.5-v1":
+        raise ValueError(f"{path}: unsupported conformance schema")
+    if document.get("manifest_sha256") != first.get("manifest_sha256"):
+        raise ValueError(f"{path}: conformance manifest_sha256 mismatch")
+    if document.get("fixture_source_sha256") != metadata.get("fixture_source_sha256"):
+        raise ValueError(f"{path}: conformance fixture_source_sha256 mismatch")
+    fixtures = document.get("fixtures")
+    if not isinstance(fixtures, list) or len(fixtures) != len(EXPECTED_FIXTURES):
+        raise ValueError(f"{path}: conformance fixture cardinality mismatch")
+    by_id = {fixture.get("fixture_id"): fixture for fixture in fixtures}
+    if set(by_id) != EXPECTED_FIXTURES:
+        raise ValueError(f"{path}: conformance fixture set mismatch")
+    for fixture_id, fixture in by_id.items():
+        if fixture.get("logical_equality") != "pass":
+            raise ValueError(f"{path}: {fixture_id} logical equality failed")
+        results = fixture.get("schema_policy_results")
+        if not isinstance(results, list):
+            raise ValueError(f"{path}: {fixture_id} schema policy results are invalid")
+        expected = SCHEMA_EVOLUTION_RESULTS.get(fixture_id)
+        if expected is None:
+            if results != [
+                {
+                    "data_loss": "not-applicable",
+                    "direction": "not-applicable",
+                    "error_category": "not-applicable",
+                    "policy": "not-applicable",
+                    "result": "not-applicable",
+                }
+            ]:
+                raise ValueError(f"{path}: {fixture_id} schema policy result mismatch")
+            continue
+        observed = {
+            (item.get("direction"), item.get("policy")): (
+                item.get("result"),
+                item.get("data_loss"),
+                item.get("error_category"),
+            )
+            for item in results
+        }
+        if observed != expected:
+            raise ValueError(f"{path}: {fixture_id} schema policy truth table mismatch")
+
+
+def validate_byte_invariants(path: Path, rows: list[dict[str, str]]) -> dict[str, dict[str, str]]:
+    by_fixture: dict[str, dict[str, set[str]]] = {
+        fixture: {"encoded_bytes": set(), "compressed_bytes": set()}
+        for fixture in EXPECTED_FIXTURES
+    }
+    for row in rows:
+        fixture_id = row["fixture_id"]
+        by_fixture[fixture_id]["encoded_bytes"].add(row["encoded_bytes"])
+        if row["scenario"] in {"serialize_then_compress", "decompress_then_decode"}:
+            by_fixture[fixture_id]["compressed_bytes"].add(row["compressed_bytes"])
+    values: dict[str, dict[str, str]] = {}
+    for fixture_id, fields in by_fixture.items():
+        for field, observed in fields.items():
+            if field == "compressed_bytes" and not observed:
+                raise ValueError(f"{path}: {fixture_id} has no compressed byte invariant")
+            if len(observed) != 1:
+                raise ValueError(f"{path}: {fixture_id} has inconsistent {field}")
+        values[fixture_id] = {
+            field: next(iter(observed)) for field, observed in fields.items()
+        }
+    return values
 
 
 def parse(path: Path) -> list[dict[str, str]]:
@@ -48,6 +134,22 @@ def parse(path: Path) -> list[dict[str, str]]:
     ]
     if len(timed) != 135:
         raise ValueError(f"{path}: expected 135 timed Postcard rows, found {len(timed)}")
+    expected_keys = {
+        (fixture, repetition, scenario)
+        for fixture in EXPECTED_FIXTURES
+        for repetition in EXPECTED_REPETITIONS
+        for scenario in TIMED_SCENARIOS
+    }
+    observed_keys = {
+        (row.get("fixture_id"), row.get("repetition_index"), row.get("scenario"))
+        for row in timed
+    }
+    if len(observed_keys) != len(timed) or observed_keys != expected_keys:
+        missing = sorted(expected_keys - observed_keys)
+        unexpected = sorted(observed_keys - expected_keys)
+        raise ValueError(
+            f"{path}: duplicate or missing timed row key(s); missing={missing}, unexpected={unexpected}"
+        )
     for scenario in TOTAL_SCENARIOS:
         count = sum(row.get("scenario") == scenario for row in timed)
         if count != 27:
@@ -69,6 +171,8 @@ def parse(path: Path) -> list[dict[str, str]]:
         if row["scenario"] in {"serialize_then_compress", "decompress_then_decode"}:
             if not row.get("compressed_bytes"):
                 raise ValueError(f"{path}: missing compressed_bytes")
+    validate_conformance(path, rows)
+    validate_byte_invariants(path, timed)
     return timed
 
 
@@ -113,6 +217,12 @@ def main(argv: list[str]) -> int:
         raise SystemExit("usage: issue-123-metrics.py <result.csv> [result.csv ...]")
     paths = [Path(value) for value in argv]
     parsed = [(path, parse(path)) for path in paths]
+    byte_invariants = [validate_byte_invariants(path, rows) for path, rows in parsed]
+    if byte_invariants:
+        reference = byte_invariants[0]
+        for path, values in zip(paths[1:], byte_invariants[1:]):
+            if values != reference:
+                raise ValueError(f"{path}: byte invariants differ from the first input")
     rows = [row for _, input_rows in parsed for row in input_rows]
     per_input = [
         {"path": str(path), "metrics": metrics_for(input_rows)}
