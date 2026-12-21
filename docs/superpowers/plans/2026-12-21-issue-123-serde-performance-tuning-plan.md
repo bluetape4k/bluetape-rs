@@ -97,8 +97,9 @@ crates.io, GitHub Release 및 global serializer default는 범위 밖이다.
 - [x] 목표 달성, plateau, budget, circuit breaker 중 실제 stop reason을 기록한다.
 - [x] `cargo fmt --all -- --check`, targeted/workspace test, clippy, doc, diff
   check를 실행한다.
-- [ ] native `code-reviewer`와 `verifier`가 현재 exact head를 독립 검토하고
-  `P0=0 P1=0`을 확인한다.
+- [x] native `code-reviewer`와 `verifier`가 구현·artifact exact head를 독립
+  검토하고 `P0=0 P1=0`을 확인했다. 최종 publication head의 docs-only 변경은
+  새 exact-head lane 검증으로 재확인한다.
 - [ ] PR 생성·push·merge는 별도 승인 전에는 실행하지 않는다.
 
 ## 롤백과 failure handling
@@ -137,5 +138,5 @@ crates.io, GitHub Release 및 global serializer default는 범위 밖이다.
 
 - WF-00~WF-04: PASS
 - F-01~F-07: 재측정 PASS (`roundtrip` median `458.500 → 388.902 ns/op`, `15.179%` 개선)
-- F-08: Step 6-R P1 repair 후 재검토 진행 중
+- F-08: Step 6-R PASS (`P0=0 P1=0`, v3 evidence 및 독립 review 문서 고정)
 - PR/merge/publish: 승인 범위 밖
