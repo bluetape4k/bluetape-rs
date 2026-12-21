@@ -87,6 +87,7 @@ const ENVELOPE_VERSION: u16 = 1;
 #[derive(Debug, Clone)]
 pub struct PostcardSerializer<T> {
     config: SerializationConfig,
+    metadata_policy: PayloadMetadataPolicy,
     marker: PhantomData<fn() -> T>,
 }
 
@@ -149,8 +150,10 @@ impl<T> PostcardSerializer<T> {
                 "postcard adapter requires trusted_internal or statically_typed",
             ));
         }
+        let metadata_policy = config.metadata_policy();
         Ok(Self {
             config,
+            metadata_policy,
             marker: PhantomData,
         })
     }
@@ -184,7 +187,7 @@ where
     T: DeserializeOwned,
 {
     fn deserialize(&self, payload: &SerializedPayload) -> Result<T, SerializationError> {
-        self.expected_metadata().validate(payload.metadata())?;
+        self.metadata_policy.validate(payload.metadata())?;
         let (value, remainder) = postcard::take_from_bytes::<T>(payload.bytes()).map_err(|_| {
             SerializationError::malformed_input(
                 SerializationOperation::Deserialize,
@@ -203,7 +206,7 @@ where
     }
 
     fn expected_metadata(&self) -> PayloadMetadataPolicy {
-        self.config.metadata_policy()
+        self.metadata_policy.clone()
     }
 }
 
