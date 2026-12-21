@@ -21,7 +21,7 @@ through the matching stream API.
 
 ```toml
 [dependencies]
-bluetape-rs-compression = { version = "0.5.3", default-features = false, features = ["gzip"] }
+bluetape-rs-compression = { version = "0.5.5", default-features = false, features = ["gzip"] }
 ```
 
 ```rust

@@ -1,0 +1,179 @@
+{
+  "ecosystem": "Rust",
+  "fixture_source_sha256": "3d6b2ca9af171b9898fde66dd335b1e67030f8dc8f0520065dad604c4fca7527",
+  "fixtures": [
+    {
+      "absent_result": "not-applicable",
+      "adapter_selection": "bluetape-rs-serialization::PostcardSerializer<TaggedFixture>",
+      "fixture_id": "serde-small-nested-v1",
+      "logical_equality": "pass",
+      "native_type": "NestedDto",
+      "schema_policy_results": [
+        {
+          "data_loss": "not-applicable",
+          "direction": "not-applicable",
+          "error_category": "not-applicable",
+          "policy": "not-applicable",
+          "result": "not-applicable"
+        }
+      ],
+      "variant": "v1"
+    },
+    {
+      "absent_result": "not-applicable",
+      "adapter_selection": "bluetape-rs-serialization::PostcardSerializer<TaggedFixture>",
+      "fixture_id": "serde-collection-list-v1",
+      "logical_equality": "pass",
+      "native_type": "CollectionPayload",
+      "schema_policy_results": [
+        {
+          "data_loss": "not-applicable",
+          "direction": "not-applicable",
+          "error_category": "not-applicable",
+          "policy": "not-applicable",
+          "result": "not-applicable"
+        }
+      ],
+      "variant": "v1"
+    },
+    {
+      "absent_result": "not-applicable",
+      "adapter_selection": "bluetape-rs-serialization::PostcardSerializer<TaggedFixture>",
+      "fixture_id": "serde-unicode-text-v1",
+      "logical_equality": "pass",
+      "native_type": "UnicodePayload",
+      "schema_policy_results": [
+        {
+          "data_loss": "not-applicable",
+          "direction": "not-applicable",
+          "error_category": "not-applicable",
+          "policy": "not-applicable",
+          "result": "not-applicable"
+        }
+      ],
+      "variant": "v1"
+    },
+    {
+      "absent_result": "not-applicable",
+      "adapter_selection": "bluetape-rs-serialization::PostcardSerializer<TaggedFixture>",
+      "fixture_id": "serde-numeric-heavy-v1",
+      "logical_equality": "pass",
+      "native_type": "NumericPayload",
+      "schema_policy_results": [
+        {
+          "data_loss": "not-applicable",
+          "direction": "not-applicable",
+          "error_category": "not-applicable",
+          "policy": "not-applicable",
+          "result": "not-applicable"
+        }
+      ],
+      "variant": "v1"
+    },
+    {
+      "absent_result": "absent",
+      "adapter_selection": "bluetape-rs-serialization::PostcardSerializer<TaggedFixture>",
+      "fixture_id": "serde-optional-null-v1-absent",
+      "logical_equality": "pass",
+      "native_type": "OptionalAbsentPayload",
+      "schema_policy_results": [
+        {
+          "data_loss": "not-applicable",
+          "direction": "not-applicable",
+          "error_category": "not-applicable",
+          "policy": "not-applicable",
+          "result": "not-applicable"
+        }
+      ],
+      "variant": "absent"
+    },
+    {
+      "absent_result": "explicit-null",
+      "adapter_selection": "bluetape-rs-serialization::PostcardSerializer<TaggedFixture>",
+      "fixture_id": "serde-optional-null-v1-null",
+      "logical_equality": "pass",
+      "native_type": "OptionalNullPayload",
+      "schema_policy_results": [
+        {
+          "data_loss": "not-applicable",
+          "direction": "not-applicable",
+          "error_category": "not-applicable",
+          "policy": "not-applicable",
+          "result": "not-applicable"
+        }
+      ],
+      "variant": "null"
+    },
+    {
+      "absent_result": "not-applicable",
+      "adapter_selection": "bluetape-rs-serialization::PostcardSerializer<TaggedFixture>",
+      "fixture_id": "serde-medium-cache-v1",
+      "logical_equality": "pass",
+      "native_type": "CachePayload",
+      "schema_policy_results": [
+        {
+          "data_loss": "not-applicable",
+          "direction": "not-applicable",
+          "error_category": "not-applicable",
+          "policy": "not-applicable",
+          "result": "not-applicable"
+        }
+      ],
+      "variant": "v1"
+    },
+    {
+      "absent_result": "not-applicable",
+      "adapter_selection": "bluetape-rs-serialization::PostcardSerializer<TaggedFixture>",
+      "fixture_id": "serde-schema-evolution-v1",
+      "logical_equality": "pass",
+      "native_type": "SchemaV1Payload",
+      "schema_policy_results": [
+        {
+          "data_loss": false,
+          "direction": "v1-to-v2",
+          "error_category": "not-applicable",
+          "policy": "strict",
+          "result": "strict-accept"
+        },
+        {
+          "data_loss": false,
+          "direction": "v1-to-v2",
+          "error_category": "not-applicable",
+          "policy": "lenient",
+          "result": "lenient-accept"
+        }
+      ],
+      "variant": "v1"
+    },
+    {
+      "absent_result": "not-applicable",
+      "adapter_selection": "bluetape-rs-serialization::PostcardSerializer<TaggedFixture>",
+      "fixture_id": "serde-schema-evolution-v2",
+      "logical_equality": "pass",
+      "native_type": "SchemaV2Payload",
+      "schema_policy_results": [
+        {
+          "data_loss": false,
+          "direction": "v2-to-v1",
+          "error_category": "unknown_field",
+          "policy": "strict",
+          "result": "strict-reject"
+        },
+        {
+          "data_loss": true,
+          "direction": "v2-to-v1",
+          "error_category": "not-applicable",
+          "policy": "lenient",
+          "result": "lenient-accept"
+        }
+      ],
+      "variant": "v2"
+    }
+  ],
+  "manifest_sha256": "1d307af6d7108e764a5e3f2fa87eb1d038e558a36648fe5a7c885f82edca928e",
+  "run_id": "rust-1797835383768990000-67752",
+  "schema_version": "serialization-cross-repo-conformance-0.5.5-v1",
+  "copied": true,
+  "retention_state": "repository-commit",
+  "immutable_locator": "docs/benchmark/serde-cross-repo-0.5.5-issue-123/candidate/1/raw/"
+}

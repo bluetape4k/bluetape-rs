@@ -8,8 +8,8 @@ Protobuf, and schema-first Avro adapters for `bluetape-rs`.
 Use the focused crate when a smaller dependency surface is preferred:
 
 ```toml
-# v0.5.3:
-bluetape-rs-serialization = { version = "0.5.3", default-features = false, features = ["postcard"] }
+# v0.5.5:
+bluetape-rs-serialization = { version = "0.5.5", default-features = false, features = ["postcard"] }
 
 # Add this when your DTO uses Serde derive macros:
 serde = { version = "1.0", features = ["derive"] }
@@ -18,8 +18,8 @@ serde = { version = "1.0", features = ["derive"] }
 The root facade uses the separate `serialization-postcard` feature:
 
 ```toml
-# v0.5.3:
-bluetape-rs = { version = "0.5.3", features = ["serialization-postcard"] }
+# v0.5.5:
+bluetape-rs = { version = "0.5.5", features = ["serialization-postcard"] }
 ```
 
 The feature mapping keeps the crate boundary explicit:
@@ -28,25 +28,25 @@ The feature mapping keeps the crate boundary explicit:
 |---|---|---|---|
 | Serialization contracts and metadata | *(no feature)* | `serialization` | Types and policies only; no binary adapter. |
 | Postcard binary adapter | `postcard` | `serialization-postcard` | Explicit cache-first `postcard` format selection. |
-| JSON adapter | `json` | `serialization-json` | Explicit typed `json` format selection included in the cumulative `0.5.3` release. |
+| JSON adapter | `json` | `serialization-json` | Explicit typed `json` format selection included in the cumulative `0.5.5` release. |
 | Protobuf adapter | `protobuf` | `serialization-protobuf` | Explicit typed `prost::Message` target with canonical `protobuf` metadata. |
 | Protobuf Any adapter | `protobuf-any` | `serialization-protobuf-any` | Opt-in `google.protobuf.Any` envelope with exact `prost::Name::type_url()` matching. |
 | Avro adapter | `avro` | `serialization-avro` | Explicit writer/reader schema with Avro Object Container File payloads and schema resolution. |
 | Framework-free test assertions | `test-support` | `serialization-test-support` | Test helpers only; it does not select a format or implement cache policy. |
 
 The JSON features are opt-in and are not enabled by default. Issue #110's
-adapter is included in the cumulative `0.5.3` stable release scope.
-The dependency declarations below are usable after version `0.5.3` is
+adapter is included in the cumulative `0.5.5` stable release scope.
+The dependency declarations below are usable after version `0.5.5` is
 published.
 
 ```toml
 # Focused crate
 [dependencies]
-bluetape-rs-serialization = { version = "0.5.3", default-features = false, features = ["json"] }
+bluetape-rs-serialization = { version = "0.5.5", default-features = false, features = ["json"] }
 serde = { version = "1.0", features = ["derive"] }
 
 # Root facade
-bluetape-rs = { version = "0.5.3", default-features = false, features = ["serialization-json"] }
+bluetape-rs = { version = "0.5.5", default-features = false, features = ["serialization-json"] }
 ```
 
 For the `0.5.0` line, choose `postcard` explicitly when the payload is a
@@ -80,7 +80,7 @@ Enable `protobuf` on the focused crate. Application DTOs derive
 
 ```toml
 [dependencies]
-bluetape-rs-serialization = { version = "0.5.3", default-features = false, features = ["protobuf"] }
+bluetape-rs-serialization = { version = "0.5.5", default-features = false, features = ["protobuf"] }
 prost = { version = "0.14.6", features = ["derive"] }
 ```
 
@@ -117,7 +117,7 @@ uses adapter ID `prost-any` and accepts only the exact target
 
 ```toml
 [dependencies]
-bluetape-rs-serialization = { version = "0.5.3", default-features = false, features = ["protobuf-any"] }
+bluetape-rs-serialization = { version = "0.5.5", default-features = false, features = ["protobuf-any"] }
 prost = { version = "0.14.6", features = ["derive"] }
 ```
 
@@ -137,7 +137,7 @@ The dependency is optional and does not enable an adapter by default:
 
 ```toml
 [dependencies]
-bluetape-rs-serialization = { version = "0.5.3", default-features = false, features = ["avro"] }
+bluetape-rs-serialization = { version = "0.5.5", default-features = false, features = ["avro"] }
 serde = { version = "1.0", features = ["derive"] }
 ```
 

@@ -1,18 +1,19 @@
 # WIP
 
-기준일: 2026-12-14 KST
-범위: `0.5.3` cumulative stable release 준비·배포와 이후 `0.5.x` benchmark
-계획.
+기준일: 2026-12-21 KST
+범위: `0.5.5` cumulative stable release 준비·배포·closeout 이후
+`0.5.6` Apache Fory production adapter 작업 전환.
 
 ## 현재 대상 릴리스
 
-`v0.5.3` - cache-first binary, JSON, Protobuf, Avro serialization cumulative
+`v0.5.5` - cache-first binary, JSON, Protobuf, Avro, Fory evaluation와
+cross-repository SerDe benchmark/report/tuning evidence를 포함하는 cumulative
 stable release.
 
-이 릴리스는 `bluetape-rs-serialization` contract, typed Postcard adapter,
-framework-free test support, opt-in JSON adapter를 동일한 workspace version으로
-정렬합니다. `0.4.0` compression은 이전 stable line이며, `0.5.3`은 이
-workspace의 현재 stable release target입니다.
+이 릴리스는 `bluetape-rs-serialization` contract와 typed Postcard, JSON,
+Protobuf, Avro adapter를 동일한 workspace version으로 정렬하고, Fory 평가와
+benchmark-only report evidence를 함께 기록합니다. `0.4.0` compression은
+이전 stable line이며, `0.5.5`는 이 workspace의 현재 stable release target입니다.
 
 ## 현재 상태
 
@@ -20,16 +21,18 @@ workspace의 현재 stable release target입니다.
   `bluetape-rs`와 core, logging, test support, collections, async helper,
   codec helper, compression helper, serialization contract용 집중형 crate로
   구성됩니다.
-- 현재 stable train target은 `0.5.3`입니다. `0.5.0` binary, `0.5.1` JSON,
-  `0.5.2` Protobuf와 `0.5.3` Avro evidence를 cumulative release로 묶어
-  stable promotion과 package publish evidence를 남깁니다.
+- 현재 stable train target은 `0.5.5`입니다. `0.5.0` binary, `0.5.1` JSON,
+  `0.5.2` Protobuf, `0.5.3` Avro, `0.5.4` Fory evaluation과 `0.5.5`
+  benchmark/report/tuning evidence를 cumulative release로 묶어 stable
+  promotion과 package publish evidence를 남깁니다.
 - feasibility research는
   `docs/research/2026-06-08-backend-library-feasibility.md`에 있습니다.
-- `0.5.0` 구현·문서 child issue와 `0.5.1`/`0.5.2` adapter는 이번 `0.5.3`
-  cumulative release에 포함됩니다.
+- `0.5.0` 구현·문서 child issue와 `0.5.1`/`0.5.2`/`0.5.3` adapter는 이번
+  `0.5.5` cumulative release에 포함됩니다.
 - benchmark 비교 데이터는 `docs/benchmark`에 보존합니다.
-- 다음 serialization train은 `0.5.x` milestone으로 나뉘며, `0.5.5`에서
-  cross-repository benchmark와 측정된 성능 튜닝을 진행합니다.
+- `0.5.4` Issue #115 Fory xlang/IDL 평가는 benchmark-only evidence로 유지하고,
+  `0.5.5` benchmark/report/tuning closeout 뒤 `0.5.6` Issue #148에서만
+  production adapter를 검토합니다.
 - Issue #111에서 `postcard` feature와 root facade의
   `serialization-postcard` feature 뒤에 typed Postcard binary adapter를
   추가했습니다. Metadata 선검증, trailing byte 거부, payload-free error,
@@ -40,8 +43,9 @@ workspace의 현재 stable release target입니다.
   assertion만 제공하며 format 선택이나 cache 정책을 구현하지 않습니다.
 - GitHub milestone `0.5.1`의 Issue #110 JSON adapter는 PR #140으로
   `develop`에 병합되었습니다. 이번 release prep은 해당 구현과 기존
-  `0.5.0` binary, `0.5.2` Protobuf, `0.5.3` Avro line을 `0.5.3` workspace
-  version으로 정렬하고 stable promotion·tag·publish evidence를 남깁니다.
+  `0.5.0` binary, `0.5.2` Protobuf, `0.5.3` Avro line, `0.5.4` Fory 평가와
+  `0.5.5` benchmark evidence를 `0.5.5` workspace version으로 정렬하고
+  stable promotion·tag·publish evidence를 남깁니다.
 - 다음 GitHub milestone `0.5.2`의 Issue #116은 typed Protobuf adapter를
   추적합니다. `prost` 기반 typed target contract, opt-in `Any`/type URL,
   compatibility fixture와 security boundary를 별도 issue-scoped worktree에서
@@ -58,6 +62,22 @@ workspace의 현재 stable release target입니다.
 - GitHub milestone `0.5.5`에서는 `bluetape-rs`, `bluetape-go`,
   `bluetape4k-projects`의 same-environment, same-scenario SerDe benchmark를
   추적하고, 이어서 측정된 성능 튜닝을 진행합니다.
+- Issue #120은 계약-only fixture·manifest·scenario matrix를 구현했습니다.
+  [canonical JSONL](docs/benchmark/serde-cross-repo-fixtures-v1.jsonl),
+  [checksum manifest](docs/benchmark/serde-cross-repo-fixtures-manifest.csv),
+  [150행 scenario matrix](docs/benchmark/serde-cross-repo-scenario-matrix.csv)를
+  고정하고, 기존 `serialization-0.5.0-v1` artifact는 변경하지 않습니다.
+  #121은 benchmark-only runner, #122는 accepted report/recommendation, #123은
+  측정 근거가 있는 tuning만 담당합니다.
+- Issue #121 benchmark-only runner는 strict JSONL/CSV contract validation,
+  feature별 typed adapter selection, 다섯 timed stage와 두 correctness-only
+  scenario, zstd level 3, 세 repetition raw body/hash, per-repetition와 batch
+  `COMPLETED.json` lifecycle을 구현했습니다. `--contract-smoke`의 58
+  logical rows/repetition과 174 physical rows를 생성합니다. Issue #122의
+  [accepted report](docs/benchmark/serde-cross-repo-0.5.5-report.md)는 Rust-only
+  median과 recommendation matrix, provenance, durable raw artifact를 공개하며
+  Go/JVM/Fory unavailable gap을 합성하지 않습니다. 이 결과는 cross-language
+  ranking이나 release 근거, global serializer default가 아닙니다.
 - Issue #116 구현 worktree에서는 `prost` 0.14.6 기반 `protobuf`와
   `protobuf-any` feature, root facade의 `serialization-protobuf`와
   `serialization-protobuf-any` feature를 추가했습니다. 기본 feature graph는
@@ -80,6 +100,11 @@ workspace의 현재 stable release target입니다.
   encode/decode loop와 분리한 `serialization-0.5.3-rust.{csv,md}` 및 raw
   artifact로 보존합니다. Cross-repository 비교와 측정된 성능 튜닝은 `0.5.5`
   범위로 남깁니다.
+
+- Issue #115 후속 worktree에서는 `fory-compiler==1.7.8`로 checked-in FDL을
+  검증하고 Rust·Go·Kotlin·Java·Python generated source hash를 고정했습니다.
+  다섯 언어 locked runner와 runtime round-trip이 아직 없으므로 xlang/IDL
+  600-row matrix는 partial success가 아닌 `BLOCKED` evidence로 남깁니다.
 
 ## `0.1.0` 범위
 
@@ -356,8 +381,15 @@ release gate에서 검증합니다.
 
 ### `0.5.5` - Cross-Repo SerDe Benchmark 및 성능 튜닝
 
-- `bluetape-rs`, `bluetape-go`, `bluetape4k-projects`를 위한 shared SerDe
-  benchmark fixture와 scenario matrix를 정의합니다.
+- [Issue #120 fixture contract](docs/benchmark/serde-cross-repo-fixtures-v1.jsonl),
+  [manifest](docs/benchmark/serde-cross-repo-fixtures-manifest.csv),
+  [scenario matrix](docs/benchmark/serde-cross-repo-scenario-matrix.csv)를
+  먼저 고정합니다. JSONL은 9개 canonical record, matrix는 15 mapping ×
+  (6 ordinary + 4 schema policy) 150행을 사용합니다.
+- 실행 순서는 `#120 fixture contract → #121 runner → #122 accepted report/recommendation → #123 evidence-based tuning`입니다.
+- #120은 contract-only이며 runner output, result ranking, 기본 serializer
+  결정을 만들지 않습니다. 기존 0.5.0 fixture/manifest/raw/report는 immutable로
+  유지하고 `serialization-benchmark`는 `publish = false`를 유지합니다.
 - 동일한 machine/run condition에서 Rust, Go, Kotlin/JVM benchmark를 실행하고
   repository commit SHA, toolchain/runtime version, benchmark command, raw
   output path, timestamp, run setting을 기록합니다.

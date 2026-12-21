@@ -39,21 +39,21 @@
 
 ## 현재 안정 기준선
 
-현재 `main`은 `v0.5.1` 안정 릴리스 커밋을 가리킨다. 다음 안정 릴리스
-후보는 cumulative `v0.5.3`이다.
+현재 `main`은 `v0.5.3` 안정 릴리스 커밋을 가리킨다. 다음 안정 릴리스
+후보는 cumulative `v0.5.5`이다.
 
-- `v0.5.1^{}`: `c20d1bb4ca587bdb0cf26e7887c3bf5bcefa5116`
-- `origin/main`: `c20d1bb4ca587bdb0cf26e7887c3bf5bcefa5116`
+- `v0.5.3^{}`: `ea053e63e4bb80610275ff830b8728166c7eb689`
+- `origin/main`: `ea053e63e4bb80610275ff830b8728166c7eb689`
 
 GitHub의 기본 브랜치는 계속 `develop`이다.
 
 ## 현재 개발 기준선
 
-`0.5.3` cumulative Avro 릴리스 준비 시점에 `develop`은 안정 브랜치인
+`0.5.5` cumulative benchmark 릴리스 준비 시점에 `develop`은 안정 브랜치인
 `main`보다 앞서 있다.
 
-- `origin/develop`: `6db6ffcadfe66e8efaf0034c8c76217abe5046a4`
-- `origin/main`: `c20d1bb4ca587bdb0cf26e7887c3bf5bcefa5116`
+- `origin/develop`: `6bee3c60db4b1490ac21d12d73821446ca824e48`
+- `origin/main`: `ea053e63e4bb80610275ff830b8728166c7eb689`
 
 릴리스를 승격하기 전에 이 참조를 다시 확인한다. 안정 릴리스 태그는 검증된
 `develop` 트리를 승격한 뒤에도 `main`에만 둔다.

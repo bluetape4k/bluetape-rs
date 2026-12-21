@@ -1,0 +1,38 @@
+{
+  "input_count": 1,
+  "inputs": [
+    "docs/benchmark/serde-cross-repo-0.5.5-issue-123/candidate/3/result.csv"
+  ],
+  "metrics": {
+    "compressed_bytes": 55.0,
+    "decode_ns_op": 160.916,
+    "decompress_then_decode_ns_op": 554.948,
+    "encode_ns_op": 288.916,
+    "encoded_bytes": 51.0,
+    "roundtrip_decode_stage_ns_op": 128.994,
+    "roundtrip_encode_stage_ns_op": 273.294,
+    "roundtrip_ns_op": 399.732,
+    "serialize_then_compress_ns_op": 974.682
+  },
+  "per_input": [
+    {
+      "metrics": {
+        "compressed_bytes": 55.0,
+        "decode_ns_op": 160.916,
+        "decompress_then_decode_ns_op": 554.948,
+        "encode_ns_op": 288.916,
+        "encoded_bytes": 51.0,
+        "roundtrip_decode_stage_ns_op": 128.994,
+        "roundtrip_encode_stage_ns_op": 273.294,
+        "roundtrip_ns_op": 399.732,
+        "serialize_then_compress_ns_op": 974.682
+      },
+      "path": "docs/benchmark/serde-cross-repo-0.5.5-issue-123/candidate/3/result.csv"
+    }
+  ],
+  "primary_metric": "roundtrip_ns_op",
+  "timed_row_count": 135,
+  "copied": true,
+  "retention_state": "repository-commit",
+  "immutable_locator": "docs/benchmark/serde-cross-repo-0.5.5-issue-123/candidate/3/raw/"
+}

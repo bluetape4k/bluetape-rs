@@ -1,0 +1,35 @@
+[
+  {
+    "blocker_path": "../bluetape-go",
+    "command": "go test ./serialization -run '^TestCrossRepoSerdeContract$' -count=1",
+    "dirty_tree": null,
+    "ecosystem": "Go",
+    "exact_head": null,
+    "fixture_manifest_hash_status": "not-run-target-absent",
+    "follow_up_issue": "#121",
+    "outcome": "blocked",
+    "repository_path": "../bluetape-go"
+  },
+  {
+    "blocker_path": "../bluetape4k-projects",
+    "command": "./gradlew :serializer-benchmark:test --tests io.bluetape4k.benchmark.serializer.CrossRepoSerdeContractTest",
+    "dirty_tree": null,
+    "ecosystem": "JVM",
+    "exact_head": null,
+    "fixture_manifest_hash_status": "not-run-target-absent",
+    "follow_up_issue": "#121",
+    "outcome": "blocked",
+    "repository_path": "../bluetape4k-projects"
+  },
+  {
+    "blocker_path": "production adapter intentionally out of 0.5.5",
+    "command": "not-applicable",
+    "dirty_tree": true,
+    "ecosystem": "Rust-Fory",
+    "exact_head": "current issue-121 worktree",
+    "fixture_manifest_hash_status": "not-run",
+    "follow_up_issue": "0.5.6 Fory adapter issue",
+    "outcome": "blocked",
+    "repository_path": "bluetape-rs production adapter"
+  }
+]

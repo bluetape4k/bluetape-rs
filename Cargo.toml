@@ -1,6 +1,6 @@
 [package]
 name = "bluetape-rs"
-version = "0.5.3"
+version = "0.5.5"
 edition = "2024"
 rust-version = "1.85"
 description = "Rust backend primitives for the bluetape ecosystem."
@@ -13,6 +13,7 @@ categories = ["development-tools", "asynchronous"]
 [workspace]
 members = [
     "benchmark/compression-benchmark",
+    "benchmark/fory-evaluation",
     "benchmark/serialization-benchmark",
     "crates/async",
     "crates/codec",
@@ -33,14 +34,14 @@ repository = "https://github.com/bluetape4k/bluetape-rs"
 
 [workspace.dependencies]
 base64 = "0.22.1"
-bluetape-rs-codec = { path = "crates/codec", version = "0.5.3" }
-bluetape-rs-collections = { path = "crates/collections", version = "0.5.3" }
-bluetape-rs-compression = { path = "crates/compression", version = "0.5.3", default-features = false }
-bluetape-rs-async = { path = "crates/async", version = "0.5.3" }
-bluetape-rs-core = { path = "crates/core", version = "0.5.3" }
-bluetape-rs-logging = { path = "crates/logging", version = "0.5.3" }
-bluetape-rs-serialization = { path = "crates/serialization", version = "0.5.3" }
-bluetape-rs-test = { path = "crates/test", version = "0.5.3" }
+bluetape-rs-codec = { path = "crates/codec", version = "0.5.5" }
+bluetape-rs-collections = { path = "crates/collections", version = "0.5.5" }
+bluetape-rs-compression = { path = "crates/compression", version = "0.5.5", default-features = false }
+bluetape-rs-async = { path = "crates/async", version = "0.5.5" }
+bluetape-rs-core = { path = "crates/core", version = "0.5.5" }
+bluetape-rs-logging = { path = "crates/logging", version = "0.5.5" }
+bluetape-rs-serialization = { path = "crates/serialization", version = "0.5.5" }
+bluetape-rs-test = { path = "crates/test", version = "0.5.5" }
 apache-avro = { version = "0.21.0", default-features = false }
 flate2 = { version = "1.1.5", default-features = false }
 lz4_flex = { version = "0.11.5", default-features = false }

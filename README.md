@@ -14,14 +14,16 @@ integration tests matter.
 
 ## Current Status
 
-The current stable package scope is the cumulative `0.5.3` workspace release.
+The current stable package scope is the cumulative `0.5.5` workspace release.
 It aligns the root facade and all focused foundation, collections, async, codec,
 compression, and serialization crates under the same version. The release
 contains the cumulative cache-first binary serialization line from `0.5.0`,
 typed JSON from `0.5.1`, typed Protobuf and `google.protobuf.Any` from `0.5.2`,
-and the schema-first Avro adapter from `0.5.3`.
+the schema-first Avro adapter from `0.5.3`, the benchmark-only Fory evaluation
+from `0.5.4`, and the cross-repository SerDe benchmark/report/tuning evidence
+from `0.5.5`.
 
-Completed foundation, `0.2.0`, `0.3.0`, `0.4.0`, and current `0.5.3` work stays
+Completed foundation, `0.2.0`, `0.3.0`, `0.4.0`, and current `0.5.5` work stays
 narrow:
 
 - define the workspace layout and release policy
@@ -43,6 +45,9 @@ narrow:
 - add opt-in typed Protobuf and exact-type-URL `google.protobuf.Any` adapters in
   the `0.5.2` line
 - add an opt-in schema-first Apache Avro adapter in the `0.5.3` line
+- preserve Apache Fory as benchmark-only evaluation evidence in the `0.5.4` line
+- publish the contract-only cross-repository SerDe benchmark/report/tuning
+  evidence in the `0.5.5` line without changing the production serializer default
 - keep all APIs Rust-native instead of copying Kotlin extension APIs or Go
   package shapes
 
@@ -52,8 +57,10 @@ encoding, and UTF-8 text/byte boundary helpers. Its compression scope keeps
 algorithm dependencies behind explicit feature flags and records same-condition
 benchmark results before release publication. The `0.5.0` line adds the explicit
 cache-first Postcard binary adapter, `0.5.1` adds the opt-in typed JSON adapter,
-`0.5.2` adds typed Protobuf, and `0.5.3` adds schema-first Avro. Fory and
-cross-repository benchmarks remain later `0.5.x` work.
+`0.5.2` adds typed Protobuf, `0.5.3` adds schema-first Avro, `0.5.4` preserves
+Fory evaluation as benchmark-only evidence, and `0.5.5` publishes the
+cross-repository benchmark/report/tuning evidence. The production Fory adapter
+remains the separate `0.5.6` Issue #148 scope.
 
 ## Intended Package Families
 
@@ -78,7 +85,7 @@ cross-repository benchmarks remain later `0.5.x` work.
 | Text | `bluetape-rs-text` | Aho-Corasick search, blockword masking, tokenizer wrappers, and language detection. |
 | Workshop | `bluetape-rs-workshop` | Runnable axum, Tokio, SQLx, Redis, AWS, graph, and text examples. |
 
-The `0.5.3` serialization line is cumulative, binary-first, and cache-oriented:
+The `0.5.5` serialization line is cumulative, binary-first, and cache-oriented:
 
 - `bluetape-rs-serialization` exposes the contract layer without a default
   adapter; enable its `postcard` feature for the Postcard binary adapter and
@@ -100,6 +107,14 @@ The `0.5.3` serialization line is cumulative, binary-first, and cache-oriented:
   before decoding. It does not provide a schema registry, dynamic type
   discovery, or automatic fallback.
 
+Apache Fory remains benchmark-only in the `0.5.4` Issue #115 evaluation line and
+is not a production dependency of this release.
+The isolated `fory-evaluation` package verifies the Fory 1.7.8 Rust probe and
+the checked-in five-language IDL source contract without adding Fory to the
+production serialization graph. Cross-language rows remain `BLOCKED` until
+locked/offline Go, Kotlin, Java, and Python runners, generated-output hashes,
+and canonical round-trip evidence are all available.
+
 Use `bluetape-rs-serialization` directly for crate-level docs, or enable
 `features = ["serialization-postcard"]` on `bluetape-rs` for the root facade.
 Issue #111 adds the feature-gated Postcard adapter on top of the contracts from
@@ -107,7 +122,7 @@ Issue #109, and Issue #112 adds reusable serialization test support.
 
 The `json` feature on the focused crate and `serialization-json` on the root
 facade are opt-in; neither feature is enabled by default. The adapter is part
-of the `0.5.3` stable release scope.
+of the `0.5.5` stable release scope.
 
 ## Design Position
 
@@ -128,6 +143,23 @@ SQL and resilience because Redis, RDB, etcd, and Kubernetes Lease support make i
 a larger multi-backend track. When SQL starts, its initial shape should be an
 inspectable SQL AST plus SQLx execution adapter, not a full ORM.
 
+### 0.5.5 benchmark contract (Issue #120)
+
+Issue #120 defines the contract-only inputs for the cross-repository SerDe
+benchmark. The versioned [canonical JSONL fixtures](docs/benchmark/serde-cross-repo-fixtures-v1.jsonl),
+[checksum manifest](docs/benchmark/serde-cross-repo-fixtures-manifest.csv), and
+[scenario matrix](docs/benchmark/serde-cross-repo-scenario-matrix.csv) preserve
+the logical payload, mapping status, trust profile, and explicit unavailable
+gaps. The [result schema and metric contract](docs/superpowers/specs/2026-12-20-issue-120-serde-fixture-matrix-design.md#62-공통-metric)
+remain separate from the fixture source.
+
+These files do not add runner output, a ranking, or a default serializer
+decision. #121 owns the benchmark-only consumer and #122 owns the accepted
+report/recommendation. A measured report may be linked from this README only
+after exact commit, runtime, host, command, immutable raw hash, and
+three-repetition evidence are present. The historical 0.5.0 fixture and report
+artifacts remain immutable.
+
 ## Using The Crates
 
 The root facade enables only `core` by default. Enable optional facade modules
@@ -136,10 +168,10 @@ dependency surface.
 
 ```toml
 [dependencies]
-bluetape-rs = { version = "0.5.3", features = ["logging", "codec"] }
+bluetape-rs = { version = "0.5.5", features = ["logging", "codec"] }
 
 [dev-dependencies]
-bluetape-rs = { version = "0.5.3", features = ["test"] }
+bluetape-rs = { version = "0.5.5", features = ["test"] }
 ```
 
 ```rust
@@ -150,15 +182,15 @@ Focused crates use underscore import names:
 
 ```toml
 [dependencies]
-bluetape-rs-core = "0.5.3"
-bluetape-rs-logging = "0.5.3"
-bluetape-rs-collections = "0.5.3"
-bluetape-rs-async = "0.5.3"
-bluetape-rs-codec = "0.5.3"
-bluetape-rs-compression = { version = "0.5.3", default-features = false, features = ["gzip"] }
+bluetape-rs-core = "0.5.5"
+bluetape-rs-logging = "0.5.5"
+bluetape-rs-collections = "0.5.5"
+bluetape-rs-async = "0.5.5"
+bluetape-rs-codec = "0.5.5"
+bluetape-rs-compression = { version = "0.5.5", default-features = false, features = ["gzip"] }
 
 [dev-dependencies]
-bluetape-rs-test = "0.5.3"
+bluetape-rs-test = "0.5.5"
 ```
 
 ```rust
@@ -193,12 +225,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 For the opt-in JSON adapter tracked by Issue #110, enable
 `serialization-json` on the root facade:
 
-This dependency declaration targets version `0.5.3`; use it after that version
+This dependency declaration targets version `0.5.5`; use it after that version
 is published.
 
 ```toml
 [dependencies]
-bluetape-rs = { version = "0.5.3", default-features = false, features = ["serialization-json"] }
+bluetape-rs = { version = "0.5.5", default-features = false, features = ["serialization-json"] }
 ```
 
 ```rust
@@ -223,7 +255,7 @@ facade feature and provide the `prost` derive dependency for application DTOs:
 
 ```toml
 [dependencies]
-bluetape-rs = { version = "0.5.3", default-features = false, features = ["serialization-protobuf"] }
+bluetape-rs = { version = "0.5.5", default-features = false, features = ["serialization-protobuf"] }
 prost = { version = "0.14.6", features = ["derive"] }
 ```
 
@@ -261,7 +293,7 @@ For the schema-first Avro adapter in the `0.5.3` work line, enable
 
 ```toml
 [dependencies]
-bluetape-rs = { version = "0.5.3", default-features = false, features = ["serialization-avro"] }
+bluetape-rs = { version = "0.5.5", default-features = false, features = ["serialization-avro"] }
 ```
 
 ```rust
@@ -288,7 +320,7 @@ features on the root facade:
 
 ```toml
 [dev-dependencies]
-bluetape-rs = { version = "0.5.3", default-features = false, features = ["serialization-postcard", "serialization-test-support"] }
+bluetape-rs = { version = "0.5.5", default-features = false, features = ["serialization-postcard", "serialization-test-support"] }
 ```
 
 `serialization-test-support` does not enable Postcard or any other adapter by
@@ -315,6 +347,40 @@ allocation, CPU, decoded allocation, or nesting depth. Issue #118 adds the
 the canonical fixture source and checksum manifest are recorded beside the
 report, and the local result does not claim performance superiority.
 
+### 0.5.5 cross-repository SerDe contract
+
+Issue #120 fixes the contract-only [canonical JSONL](docs/benchmark/serde-cross-repo-fixtures-v1.jsonl),
+[checksum manifest](docs/benchmark/serde-cross-repo-fixtures-manifest.csv), and
+[150-row scenario matrix](docs/benchmark/serde-cross-repo-scenario-matrix.csv).
+Issue #121 consumes those files through the benchmark-only runner; it does not
+change production APIs, enable a default serializer, rank adapters, or publish a
+release. The approved [metric schema](docs/superpowers/specs/2026-12-20-issue-120-serde-fixture-matrix-design.md#62-공통-metric)
+requires exact commit/runtime/host/command provenance, both source and manifest
+hashes, three repetitions, repository-relative raw paths, and an immutable
+`COMPLETED.json` marker. Run the four concrete Rust mappings with:
+
+```bash
+cargo run -p serialization-benchmark --locked --features postcard -- --contract-smoke --output-dir target/serde-cross-repo-smoke/postcard
+cargo run -p serialization-benchmark --locked --features json -- --contract-smoke --output-dir target/serde-cross-repo-smoke/json
+cargo run -p serialization-benchmark --locked --features protobuf -- --contract-smoke --output-dir target/serde-cross-repo-smoke/protobuf
+cargo run -p serialization-benchmark --locked --features avro -- --contract-smoke --output-dir target/serde-cross-repo-smoke/avro
+```
+
+The seven scenarios are five timed stages (`encode`, `decode`, `roundtrip`,
+`serialize_then_compress`, `decompress_then_decode`) plus the correctness-only
+`invalid_truncated_input` and `unknown_field_or_version` checks. Each accepted
+mapping has 58 logical rows per repetition and 174 physical rows across three
+repetitions. The [Issue #122 accepted report](docs/benchmark/serde-cross-repo-0.5.5-report.md)
+publishes the Rust-only medians, recommendation matrix, provenance, and raw
+artifact links. Go/JVM/Fory gaps remain explicit `unavailable` evidence, so the
+report is not a cross-language ranking or a global default decision.
+
+Issue #123 keeps that contract unchanged and reuses the immutable metadata policy
+on the Postcard internal-cache deserialize path. The [before/after tuning report](docs/benchmark/serde-cross-repo-0.5.5-issue-123/report.md)
+publishes the exact head, three-run baseline/candidate medians, guard results, and
+raw artifacts. `roundtrip` improved by `15.179%`; this remains Rust internal-cache
+evidence and is not a cross-language compatibility or global-default decision.
+
 For collection helpers:
 
 ```rust
@@ -331,7 +397,7 @@ For Tokio task and control helpers:
 
 ```toml
 [dependencies]
-bluetape-rs-async = "0.5.3"
+bluetape-rs-async = "0.5.5"
 ```
 
 ```rust
@@ -357,16 +423,16 @@ For codec helpers:
 
 ```toml
 [dependencies]
-bluetape-rs-codec = "0.5.3"
+bluetape-rs-codec = "0.5.5"
 ```
 
 `bluetape-rs-codec` is the `0.5.0` crate boundary for strict hex, Base64,
 Base58, Base62, URL-safe encoding, and UTF-8 text/byte boundary helpers.
 Compression starts in the `0.4.0` milestone. Serde-oriented serialization in
 `0.5.0` has the opt-in cache-first Postcard binary adapter; the JSON adapter is
-included in `0.5.3`, typed Protobuf is part of the cumulative release, and schema-first
-Avro is part of the cumulative release. Fory and cross-repository benchmark follow-ups
-remain later `0.5.x` work;
+included in the cumulative `0.5.5` release, typed Protobuf is part of the
+cumulative release, and schema-first Avro is part of the cumulative release.
+Fory production integration remains the separate `0.5.6` work line;
 Testcontainers, SQL/SQLx, resilience, and cache coordination remain later
 milestones.
 
@@ -452,7 +518,7 @@ For compression helpers:
 
 ```toml
 [dependencies]
-bluetape-rs-compression = { version = "0.5.3", default-features = false, features = ["gzip"] }
+bluetape-rs-compression = { version = "0.5.5", default-features = false, features = ["gzip"] }
 ```
 
 `bluetape-rs-compression` provides gzip, zlib, deflate, zstd, lz4, and snappy

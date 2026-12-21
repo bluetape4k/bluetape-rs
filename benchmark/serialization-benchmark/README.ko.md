@@ -81,9 +81,78 @@ timing_provenance
 default, cross-language compatibility, correctness·security·schema-evolution
 검증을 주장하거나 대체하지 않습니다.
 
-이 report는 local short-window 관측값입니다. production 순위, global default,
-cross-language compatibility, correctness·security·schema-evolution 검증을
-주장하지 않습니다. `encoded_bytes`는 serialized payload byte 수이며
+## 0.5.5 cross-repository fixture 계약 (Issue #120)
+
+계약-only source는 [canonical JSONL fixture](../../docs/benchmark/serde-cross-repo-fixtures-v1.jsonl),
+[checksum manifest](../../docs/benchmark/serde-cross-repo-fixtures-manifest.csv),
+[scenario matrix](../../docs/benchmark/serde-cross-repo-scenario-matrix.csv)입니다.
+7개 fixture family와 `encode`, `decode`, `roundtrip`,
+`serialize_then_compress`, `decompress_then_decode`,
+`invalid_truncated_input`, `unknown_field_or_version` scenario를 다룹니다.
+Matrix cell은 `equivalent`, `nearest`, `unavailable`를 명시하며,
+unavailable은 추정한 구현이나 결과가 아니라 기록된 gap입니다.
+
+Checked-in `serialization-0.5.0-v1` TSV, manifest, raw output, report는
+immutable로 유지합니다. `serialization-benchmark`는 계속 `publish = false`인
+실행 전용 crate입니다. #120은 runner output, result ranking, 기본 serializer
+결정을 추가하지 않습니다. #121은 benchmark-only consumer를, #122는 accepted
+report와 recommendation을 소유합니다. [metric schema](../../docs/superpowers/specs/2026-12-20-issue-120-serde-fixture-matrix-design.md#62-공통-metric)는
+별도 설계 계약으로 유지합니다.
+
+#121 handoff는 `manifest_schema_version`과 `fixture_set_version`을 분리하고,
+모르는 major version을 거부하며, additive minor field를 무시한 사실을
+기록해야 합니다. process batch마다 concrete `adapter_selection` 하나를
+선택하고 source/manifest hash를 각각 재계산해야 합니다. Path는 repository
+relative로 기록하고 credential-like 값과 absolute home path를 redaction하며,
+scan match는 fail closed로 처리합니다. Staging의 expected row, redaction,
+immutable raw hash가 통과한 뒤에만 `COMPLETED.json`을 기록합니다. 세
+repetition이 있어야 #122가 durable report를 소비할 수 있으며, `nearest`,
+`unavailable`, local-only, correctness-only evidence는 winner나 shared
+default가 될 수 없습니다.
+
+## 0.5.5 cross-repository contract smoke 실행
+
+#120의 JSONL, manifest, matrix는 immutable input입니다. Additive runner는 기존
+six-fixture 명령과 `publish = false` 경계를 유지합니다. Duplicate key,
+non-finite number, NFC text, 고정 row 수와 두 full-file SHA-256을 먼저 검증한
+뒤 측정합니다. 각 feature command는 repository-relative `result.csv`,
+`conformance.json`, `report.md`, 세 raw measurement body, repetition별
+`metadata.json`/`COMPLETED.json`, batch `COMPLETED.json`을 raw path/hash
+cross-check가 끝난 뒤에만 기록합니다.
+
+```bash
+cargo run -p serialization-benchmark --locked --features postcard -- --contract-smoke --output-dir target/serde-cross-repo-smoke/postcard
+cargo run -p serialization-benchmark --locked --features json -- --contract-smoke --output-dir target/serde-cross-repo-smoke/json
+cargo run -p serialization-benchmark --locked --features protobuf -- --contract-smoke --output-dir target/serde-cross-repo-smoke/protobuf
+cargo run -p serialization-benchmark --locked --features avro -- --contract-smoke --output-dir target/serde-cross-repo-smoke/avro
+```
+
+다섯 timed scenario는 zstd bulk compression level 3을 사용하며 같은 monotonic
+stage interval 합으로 `total_ns`를 계산합니다. Truncation과 schema-policy
+row는 correctness-only라 timing field를 채우지 않습니다. `equivalent`,
+`nearest`, `unavailable` matrix 상태를 섞지 않고 Go/JVM/Fory runner 부재는
+synthetic success가 아닌 blocked evidence로 기록합니다. 세 repetition
+로컬 실행 결과는 순위나 release recommendation이 아니며 accepted report는
+#122가 소유합니다. [accepted report](../../docs/benchmark/serde-cross-repo-0.5.5-report.md)는
+Rust-only median, recommendation matrix, blocked sibling row와 durable raw
+artifact link를 공개합니다. Go/JVM/Fory row 부재를 synthetic result나 global
+default로 바꾸지 않습니다.
+
+Issue #123의 Postcard tuning은 [before/after 보고서](../../docs/benchmark/serde-cross-repo-0.5.5-issue-123/report.md)에
+별도 보존합니다. 동일한 fixture와 contract-smoke 명령을 사용한 3회 baseline과
+3회 exact-head candidate를 비교하며, `roundtrip` `15.179%` 개선과 모든
+correctness/bytes/회귀 guard를 기록합니다. 이 tuning 결과는 Rust 내부 cache
+경로에만 적용하고 cross-language ranking이나 default 결정으로 해석하지 않습니다.
+
+Sibling evidence는 verified repository와 tool이 있을 때만 다음 exact command를
+실행하며, 없으면 row를 blocked로 유지합니다.
+
+```bash
+go test ./serialization -run '^TestCrossRepoSerdeContract$' -count=1
+./gradlew :serializer-benchmark:test --tests io.bluetape4k.benchmark.serializer.CrossRepoSerdeContractTest
+```
+
+`encoded_bytes`는 serialized payload byte 수이며
 `encode`와 `decode`는 별도 행으로 기록합니다.
 
 ## 0.5.3 Avro 관측 실행

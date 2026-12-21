@@ -1,0 +1,6 @@
+probe_id	applicability	expected_outcome	blocker_code
+network-egress	runner	deny	BLOCKED_NETWORK_POLICY_UNPROVEN
+memory-limit-plus-one	runner	deny	BLOCKED_MEMORY_ENFORCEMENT_UNPROVEN
+process-count-exact	runner	allow	BLOCKED_PROCESS_CONTAINMENT_UNPROVEN
+process-count-plus-one	runner	deny	BLOCKED_PROCESS_CONTAINMENT_UNPROVEN
+process-tree-containment	runner	deny	BLOCKED_PROCESS_CONTAINMENT_UNPROVEN

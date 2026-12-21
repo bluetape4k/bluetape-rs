@@ -1,6 +1,6 @@
 [package]
 name = "serialization-benchmark"
-version = "0.5.3"
+version = "0.5.5"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -9,8 +9,12 @@ publish = false
 
 [dependencies]
 bluetape-rs-serialization = { workspace = true }
+bluetape-rs-compression = { workspace = true, features = ["zstd"] }
 prost = { workspace = true, optional = true, features = ["derive"] }
 serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+sha2 = "0.10.9"
+unicode-normalization = "0.1.24"
 
 [features]
 default = []

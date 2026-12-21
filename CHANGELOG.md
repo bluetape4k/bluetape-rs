@@ -2,6 +2,49 @@
 
 이 프로젝트의 주요 변경 사항을 이 파일에 기록합니다.
 
+## [v0.5.5] - 2026-12-21
+
+이번 cumulative workspace release는 `0.5.0`부터 `0.5.5`까지의
+serialization·benchmark 작업을 함께 배포합니다.
+
+### 추가
+
+- Issue #115의 Apache Fory xlang/IDL 평가 fixture, provenance와 blocked
+  cross-language evidence를 benchmark-only artifact로 포함합니다.
+- Issue #120~#123의 cross-repository SerDe fixture/manifest, benchmark-only
+  runner, accepted report/recommendation matrix와 측정 기반 Postcard tuning
+  evidence를 포함합니다.
+
+### 변경
+
+- publish 대상 9개 crate와 `publish = false` benchmark package 3개를
+  workspace version `0.5.5`로 정렬합니다.
+- root path dependency pin, `Cargo.lock`, README 양언어, `WIP.md`와 release
+  guide를 현재 cumulative release 범위에 맞춥니다.
+- benchmark report는 Rust-only 관측과 unavailable/blocked gap을 보존하며
+  cross-language ranking이나 global serializer default를 주장하지 않습니다.
+
+### 버그 수정
+
+- 기존 `0.5.0` baseline fixture와 adapter public contract를 제거하거나
+  변경하지 않습니다.
+
+### 제거
+
+- Apache Fory production adapter, implicit fallback, dynamic registry와 schema
+  registry는 이번 release에서 추가하지 않습니다. Issue #148의 `0.5.6`
+  범위로 유지합니다.
+
+### 검증
+
+- `cargo metadata --no-deps --format-version 1 --locked`
+- `cargo fmt --all -- --check`
+- `cargo test --workspace --all-features --locked`
+- `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`
+- `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --all-features --no-deps --locked`
+- `cargo publish --workspace --dry-run --locked`
+- `git diff --check`와 Korean terminology audit
+
 ## [v0.5.3] - 2026-12-14
 
 이번 cumulative workspace release는 `0.5.0` binary/Postcard, `0.5.1` JSON,

@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "fixture_ids": [
+    "small_nested_dto",
+    "collection_list",
+    "unicode_text_heavy",
+    "numeric_heavy",
+    "optional_null_like",
+    "medium_cache_payload"
+  ],
+  "languages": ["rust", "go", "kotlin", "java", "python"],
+  "operations": ["encode", "decode"],
+  "row_key": {
+    "encoding": "row-v1",
+    "field_count": 7,
+    "fields": ["mode", "producer", "consumer", "fixture_id", "operation", "direction", "payload_kind"],
+    "length": "normalized UTF-8 byte length",
+    "percent_encoding": "unreserved ASCII only; all other UTF-8 bytes use uppercase %HH"
+  },
+  "modes": [
+    {"mode": "xlang_object", "expected_rows": 300, "applicability": "runner"},
+    {"mode": "fory_idl", "expected_rows": 300, "applicability": "runner"}
+  ],
+  "source_artifacts": [
+    {"path": "benchmark/fory-evaluation/schema/fory-fixtures.fdl", "sha256": "520ed504ffb68c2c2890a86efb9e2a4e8966698e4379bd2288e93f3b2258343a", "data_rows": 0},
+    {"path": "benchmark/fory-evaluation/schema/fory-fixtures-v2.fdl", "sha256": "d6b6d795e7efd69d527ea95d914707567ac122385318ce9cad2d8469105a9a57", "data_rows": 0},
+    {"path": "benchmark/fory-evaluation/schema/evolution-v1-v2.tsv", "sha256": "971c0b76517bae2e434aeb3974713f15decef8016f90d79fbe5cf6a7c0f4b263", "data_rows": 48},
+    {"path": "benchmark/fory-evaluation/schema/reference-vectors.tsv", "sha256": "c216239f2f0b104bb7c23965b4f0e7527219fb664922fab770eda3d39c9a0eac", "data_rows": 12},
+    {"path": "benchmark/fory-evaluation/schema/malformed-vectors.tsv", "sha256": "0ef268ae0c61d4d17fecb2d6beea8ca6775ece5d3591fda9fd52736897c6d644", "data_rows": 32},
+    {"path": "benchmark/fory-evaluation/schema/security-probes.tsv", "sha256": "d7c76e95e20a7c718f6c3d121011c03fc91ab703e2953732322bb9e896005e7b", "data_rows": 5}
+  ],
+  "non_metric": {
+    "evolution_rows": 48,
+    "reference_rows": 12,
+    "malformed_rows": 32,
+    "security_probe_ids": ["network-egress", "memory-limit-plus-one", "process-count-exact", "process-count-plus-one", "process-tree-containment"],
+    "applicability": ["all", "runner"]
+  }
+}
