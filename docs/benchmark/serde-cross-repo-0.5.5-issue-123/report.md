@@ -33,6 +33,7 @@ clone을 반환한다.
 | 항목 | 값 |
 |---|---|
 | baseline 측정 commit | `3434fd722013ab1cfe3f547219a4ab5f0e622df2` |
+| baseline provenance | [baseline-provenance.md](baseline-provenance.md) |
 | candidate 측정 commit | `688a676be53a00cb2edf305a0790ce7197a0518f` |
 | implementation commit | `77ab2aaffb54e263b37ba069c5c403e9c6f74bd4` |
 | fixture set | `serialization-cross-repo-0.5.5-v1` |
@@ -90,6 +91,8 @@ regression만 거부한다.
 - `cargo doc --workspace --all-features --no-deps` — PASS
 - `git diff --check` — PASS
 - parser duplicate-key, bytes-mutation, and conformance validation negative cases — PASS
+- parser schema-policy duplicate와 non-finite/negative/fractional byte mutation — PASS
+- parser schema-policy duplicate와 non-finite/negative/fractional byte mutation — PASS
 - all batch/repetition artifacts `retention_state=repository-commit`, `copied=true`, raw hash — PASS
 
 ## Raw evidence

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import csv
 import json
+import re
 import statistics
 import sys
 from pathlib import Path
@@ -31,6 +32,7 @@ SCENARIO_METRICS = {
 }
 TIMED_SCENARIOS = set(SCENARIO_METRICS)
 TOTAL_SCENARIOS = tuple(SCENARIO_METRICS)
+BYTE_COUNT_PATTERN = re.compile(r"[0-9]+\Z")
 SCHEMA_EVOLUTION_RESULTS = {
     "serde-schema-evolution-v1": {
         ("v1-to-v2", "strict"): ("strict-accept", False, "not-applicable"),
@@ -83,29 +85,49 @@ def validate_conformance(path: Path, rows: list[dict[str, str]]) -> None:
             ]:
                 raise ValueError(f"{path}: {fixture_id} schema policy result mismatch")
             continue
-        observed = {
-            (item.get("direction"), item.get("policy")): (
-                item.get("result"),
-                item.get("data_loss"),
-                item.get("error_category"),
+        if len(results) != len(expected):
+            raise ValueError(f"{path}: {fixture_id} schema policy result cardinality mismatch")
+        observed_items = [
+            (
+                (item.get("direction"), item.get("policy")),
+                (
+                    item.get("result"),
+                    item.get("data_loss"),
+                    item.get("error_category"),
+                ),
             )
             for item in results
-        }
+        ]
+        observed_keys = [key for key, _ in observed_items]
+        if len(set(observed_keys)) != len(observed_keys):
+            raise ValueError(f"{path}: {fixture_id} schema policy result contains duplicate keys")
+        observed = dict(observed_items)
         if observed != expected:
             raise ValueError(f"{path}: {fixture_id} schema policy truth table mismatch")
 
 
-def validate_byte_invariants(path: Path, rows: list[dict[str, str]]) -> dict[str, dict[str, str]]:
-    by_fixture: dict[str, dict[str, set[str]]] = {
+def parse_byte_count(path: Path, row: dict[str, str], field: str) -> int:
+    value = row.get(field, "")
+    if not BYTE_COUNT_PATTERN.fullmatch(value):
+        raise ValueError(f"{path}: {field} must be a non-negative integer")
+    return int(value)
+
+
+def validate_byte_invariants(path: Path, rows: list[dict[str, str]]) -> dict[str, dict[str, int]]:
+    by_fixture: dict[str, dict[str, set[int]]] = {
         fixture: {"encoded_bytes": set(), "compressed_bytes": set()}
         for fixture in EXPECTED_FIXTURES
     }
     for row in rows:
         fixture_id = row["fixture_id"]
-        by_fixture[fixture_id]["encoded_bytes"].add(row["encoded_bytes"])
+        by_fixture[fixture_id]["encoded_bytes"].add(
+            parse_byte_count(path, row, "encoded_bytes")
+        )
         if row["scenario"] in {"serialize_then_compress", "decompress_then_decode"}:
-            by_fixture[fixture_id]["compressed_bytes"].add(row["compressed_bytes"])
-    values: dict[str, dict[str, str]] = {}
+            by_fixture[fixture_id]["compressed_bytes"].add(
+                parse_byte_count(path, row, "compressed_bytes")
+            )
+    values: dict[str, dict[str, int]] = {}
     for fixture_id, fields in by_fixture.items():
         for field, observed in fields.items():
             if field == "compressed_bytes" and not observed:
