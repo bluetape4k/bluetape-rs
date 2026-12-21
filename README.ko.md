@@ -359,6 +359,12 @@ Rust-only median, recommendation matrix, provenance와 raw artifact link를
 공개합니다. Go/JVM/Fory gap은 명시적인 `unavailable` evidence로 남기므로 이
 report는 cross-language ranking이나 global default 결정을 뜻하지 않습니다.
 
+Issue #123은 이 계약을 바꾸지 않고 Postcard 내부 cache payload의 deserialize
+metadata policy를 재사용했습니다. [before/after 측정 보고서](docs/benchmark/serde-cross-repo-0.5.5-issue-123/report.md)는
+exact head, 세 번의 baseline/candidate median, guard 결과와 raw artifact를
+공개합니다. `roundtrip`은 `12.484%` 개선됐지만 이 결과는 Rust 내부 cache
+경로에만 해당하며 cross-language compatibility나 global default 결정은 아닙니다.
+
 Collection helper를 사용할 때:
 
 ```rust

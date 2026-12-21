@@ -367,6 +367,12 @@ publishes the Rust-only medians, recommendation matrix, provenance, and raw
 artifact links. Go/JVM/Fory gaps remain explicit `unavailable` evidence, so the
 report is not a cross-language ranking or a global default decision.
 
+Issue #123 keeps that contract unchanged and reuses the immutable metadata policy
+on the Postcard internal-cache deserialize path. The [before/after tuning report](docs/benchmark/serde-cross-repo-0.5.5-issue-123/report.md)
+publishes the exact head, three-run baseline/candidate medians, guard results, and
+raw artifacts. `roundtrip` improved by `12.484%`; this remains Rust internal-cache
+evidence and is not a cross-language compatibility or global-default decision.
+
 For collection helpers:
 
 ```rust

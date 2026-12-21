@@ -138,6 +138,12 @@ Rust-only median, recommendation matrix, blocked sibling row와 durable raw
 artifact link를 공개합니다. Go/JVM/Fory row 부재를 synthetic result나 global
 default로 바꾸지 않습니다.
 
+Issue #123의 Postcard tuning은 [before/after 보고서](../../docs/benchmark/serde-cross-repo-0.5.5-issue-123/report.md)에
+별도 보존합니다. 동일한 fixture와 contract-smoke 명령을 사용한 3회 baseline과
+3회 exact-head candidate를 비교하며, `roundtrip` `12.484%` 개선과 모든
+correctness/bytes/회귀 guard를 기록합니다. 이 tuning 결과는 Rust 내부 cache
+경로에만 적용하고 cross-language ranking이나 default 결정으로 해석하지 않습니다.
+
 Sibling evidence는 verified repository와 tool이 있을 때만 다음 exact command를
 실행하며, 없으면 row를 blocked로 유지합니다.
 
