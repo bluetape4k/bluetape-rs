@@ -1,1 +1,38 @@
-{"input_count": 1, "inputs": ["docs/benchmark/serde-cross-repo-0.5.5-issue-123/baseline/1/result.csv"], "metrics": {"compressed_bytes": 55.0, "decode_ns_op": 207.668, "decompress_then_decode_ns_op": 635.312, "encode_ns_op": 302.75, "encoded_bytes": 51.0, "roundtrip_decode_stage_ns_op": 177.426, "roundtrip_encode_stage_ns_op": 285.246, "roundtrip_ns_op": 466.262, "serialize_then_compress_ns_op": 1031.762}, "per_input": [{"metrics": {"compressed_bytes": 55.0, "decode_ns_op": 207.668, "decompress_then_decode_ns_op": 635.312, "encode_ns_op": 302.75, "encoded_bytes": 51.0, "roundtrip_decode_stage_ns_op": 177.426, "roundtrip_encode_stage_ns_op": 285.246, "roundtrip_ns_op": 466.262, "serialize_then_compress_ns_op": 1031.762}, "path": "docs/benchmark/serde-cross-repo-0.5.5-issue-123/baseline/1/result.csv"}], "primary_metric": "roundtrip_ns_op", "timed_row_count": 135}
+{
+  "input_count": 1,
+  "inputs": [
+    "docs/benchmark/serde-cross-repo-0.5.5-issue-123/baseline/1/result.csv"
+  ],
+  "metrics": {
+    "compressed_bytes": 55.0,
+    "decode_ns_op": 207.668,
+    "decompress_then_decode_ns_op": 635.312,
+    "encode_ns_op": 302.75,
+    "encoded_bytes": 51.0,
+    "roundtrip_decode_stage_ns_op": 177.426,
+    "roundtrip_encode_stage_ns_op": 285.246,
+    "roundtrip_ns_op": 466.262,
+    "serialize_then_compress_ns_op": 1031.762
+  },
+  "per_input": [
+    {
+      "metrics": {
+        "compressed_bytes": 55.0,
+        "decode_ns_op": 207.668,
+        "decompress_then_decode_ns_op": 635.312,
+        "encode_ns_op": 302.75,
+        "encoded_bytes": 51.0,
+        "roundtrip_decode_stage_ns_op": 177.426,
+        "roundtrip_encode_stage_ns_op": 285.246,
+        "roundtrip_ns_op": 466.262,
+        "serialize_then_compress_ns_op": 1031.762
+      },
+      "path": "docs/benchmark/serde-cross-repo-0.5.5-issue-123/baseline/1/result.csv"
+    }
+  ],
+  "primary_metric": "roundtrip_ns_op",
+  "timed_row_count": 135,
+  "copied": true,
+  "retention_state": "repository-commit",
+  "immutable_locator": "docs/benchmark/serde-cross-repo-0.5.5-issue-123/baseline/1/raw/"
+}

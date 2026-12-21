@@ -62,14 +62,15 @@ crates.io, GitHub Release 및 global serializer default는 범위 밖이다.
 - [x] `settings.json`, `goal.md`, `harness.md`, `state.json`을 만들고 반복 실행
   신뢰와 stop rule을 기록한다.
 - [x] `rustc -Vv`, `cargo -V`, OS/arch/CPU와 clean tree를 기록한다.
-- [x] 동일 명령으로 Postcard contract smoke를 3회 실행한다.
-- [x] parser가 각 run의 row/cardinality/correctness와 median을 검증하고
+- [x] 동일 명령으로 Postcard contract smoke를 새 parser 계약 기준으로 3회 실행한다.
+- [x] parser가 각 run의 row/cardinality/correctness, duplicate/missing timed key,
+  bytes invariant, conformance truth table과 median을 fail-closed로 검증하고
   `tracking/baseline.json`, `tracking/raw_data.json`에 raw path와 checksum을
   기록한다.
 
 ### F-02/F-03 — 후보 격리
 
-- [x] sealed input은 trusted production base `e3f551e315c95f204001ec23be86a98086612d17`에서 고정하고, 측정 parser 계약 수리 `b4aa079a9bf3c36a5ab4dae1e7135a9176b01fb6`를 pre-tuning baseline으로 재고정한다. parser 수리는 후보 메커니즘이 아니라 baseline measurement-contract repair이며, sealed validation의 base도 `b4aa079...`로 명시한다.
+- [x] sealed input은 trusted production base `e3f551e315c95f204001ec23be86a98086612d17`에서 고정하고, 측정 parser 계약 수리 `b4aa079a9bf3c36a5ab4dae1e7135a9176b01fb6`와 duplicate/bytes/conformance 수리 `688a676be53a00cb2edf305a0790ce7197a0518f`를 pre-tuning baseline `3434fd722013ab1cfe3f547219a4ab5f0e622df2`로 재고정한다. parser 수리는 후보 메커니즘이 아니라 baseline measurement-contract repair이며, sealed validation의 base도 `3434fd7...`로 명시한다.
 - [x] 후보마다 `.worktrees/` 아래 독립 경로와 rollback commit을 사용한다.
 - [x] 후보는 한 번에 하나의 measurable mechanism만 검증한다.
 
@@ -133,6 +134,6 @@ crates.io, GitHub Release 및 global serializer default는 범위 밖이다.
 ## 현재 승인 이후 상태
 
 - WF-00~WF-04: PASS
-- F-01~F-07: PASS (`roundtrip` median `460.128 → 402.684 ns/op`, `12.484%` 개선)
-- F-08: Step 6-R 진행 중
+- F-01~F-07: 재측정 PASS (`roundtrip` median `470.314 → 399.732 ns/op`, `15.007%` 개선)
+- F-08: Step 6-R P1 repair 후 재검토 진행 중
 - PR/merge/publish: 승인 범위 밖
