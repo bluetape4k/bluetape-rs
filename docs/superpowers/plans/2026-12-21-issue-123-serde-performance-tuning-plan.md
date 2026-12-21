@@ -59,40 +59,40 @@ crates.io, GitHub Release 및 global serializer default는 범위 밖이다.
 
 ### F-01 — 계약과 baseline
 
-- [ ] `settings.json`, `goal.md`, `harness.md`, `state.json`을 만들고 반복 실행
+- [x] `settings.json`, `goal.md`, `harness.md`, `state.json`을 만들고 반복 실행
   신뢰와 stop rule을 기록한다.
-- [ ] `rustc -Vv`, `cargo -V`, OS/arch/CPU와 clean tree를 기록한다.
-- [ ] 동일 명령으로 Postcard contract smoke를 3회 실행한다.
-- [ ] parser가 각 run의 row/cardinality/correctness와 median을 검증하고
+- [x] `rustc -Vv`, `cargo -V`, OS/arch/CPU와 clean tree를 기록한다.
+- [x] 동일 명령으로 Postcard contract smoke를 3회 실행한다.
+- [x] parser가 각 run의 row/cardinality/correctness와 median을 검증하고
   `tracking/baseline.json`, `tracking/raw_data.json`에 raw path와 checksum을
   기록한다.
 
 ### F-02/F-03 — 후보 격리
 
-- [ ] baseline과 sealed input을 trusted base `e3f551e315c95f204001ec23be86a98086612d17`에 고정한다.
-- [ ] 후보마다 `.worktrees/` 아래 독립 경로와 rollback commit을 사용한다.
-- [ ] 후보는 한 번에 하나의 measurable mechanism만 검증한다.
+- [x] sealed input은 trusted production base `e3f551e315c95f204001ec23be86a98086612d17`에서 고정하고, 측정 parser 계약 수리 `b4aa079a9bf3c36a5ab4dae1e7135a9176b01fb6`를 pre-tuning baseline으로 재고정한다. parser 수리는 후보 메커니즘이 아니라 baseline measurement-contract repair이며, sealed validation의 base도 `b4aa079...`로 명시한다.
+- [x] 후보마다 `.worktrees/` 아래 독립 경로와 rollback commit을 사용한다.
+- [x] 후보는 한 번에 하나의 measurable mechanism만 검증한다.
 
 ### F-04/F-05 — 단일 후보 TDD
 
-- [ ] baseline에서 확인된 병목과 직접 연결되는 후보만 선택한다.
-- [ ] 우선순위는 adapter/benchmark 경계의 불필요한 clone 또는 allocation이며,
+- [x] baseline에서 확인된 병목과 직접 연결되는 후보만 선택한다.
+- [x] 우선순위는 adapter/benchmark 경계의 불필요한 clone 또는 allocation이며,
   production API, metadata validation, trust boundary를 바꾸지 않는다.
-- [ ] targeted RED/GREEN와 sealed validation을 통과한 뒤 같은 release command로
+- [x] targeted RED/GREEN와 sealed validation을 통과한 뒤 같은 release command로
   후보를 측정한다.
 
 ### F-06/F-07 — 수용과 checkpoint
 
-- [ ] 주 metric이 5% 이상 개선되고 모든 guard가 PASS인 후보만 winner로 채택한다.
-- [ ] 기준 미달·회귀·invalid artifact 후보는 코드와 함께 통합하지 않고 raw
+- [x] 주 metric이 5% 이상 개선되고 모든 guard가 PASS인 후보만 winner로 채택한다.
+- [x] 기준 미달·회귀·invalid artifact 후보는 코드와 함께 통합하지 않고 raw
   evidence와 rejection reason만 보존한다.
-- [ ] accepted winner는 `improve/issue-123-serde-postcard-cache`에 한 번만
+- [x] accepted winner는 `improve/issue-123-serde-postcard-cache`에 한 번만
   local integrate하고 state를 atomic checkpoint한다.
 
 ### F-08 — stop 및 Step 6-R handoff
 
-- [ ] 목표 달성, plateau, budget, circuit breaker 중 실제 stop reason을 기록한다.
-- [ ] `cargo fmt --all -- --check`, targeted/workspace test, clippy, doc, diff
+- [x] 목표 달성, plateau, budget, circuit breaker 중 실제 stop reason을 기록한다.
+- [x] `cargo fmt --all -- --check`, targeted/workspace test, clippy, doc, diff
   check를 실행한다.
 - [ ] native `code-reviewer`와 `verifier`가 현재 exact head를 독립 검토하고
   `P0=0 P1=0`을 확인한다.
@@ -132,6 +132,7 @@ crates.io, GitHub Release 및 global serializer default는 범위 밖이다.
 
 ## 현재 승인 이후 상태
 
-- WF-00~WF-03: PASS
-- WF-04/F-01: 진행 중
+- WF-00~WF-04: PASS
+- F-01~F-07: PASS (`roundtrip` median `460.128 → 402.684 ns/op`, `12.484%` 개선)
+- F-08: Step 6-R 진행 중
 - PR/merge/publish: 승인 범위 밖

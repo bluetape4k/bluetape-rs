@@ -133,6 +133,12 @@ publishes the Rust-only medians, recommendation matrix, blocked sibling rows,
 and durable raw artifact links. It does not convert missing Go/JVM/Fory rows
 into synthetic results or a global default.
 
+Issue #123 is recorded separately in the [before/after tuning report](../../docs/benchmark/serde-cross-repo-0.5.5-issue-123/report.md).
+It compares three baseline runs and three exact-head candidate runs with the same
+fixture and contract-smoke command. The Postcard internal-cache `roundtrip` metric
+improved by `12.484%` while correctness, byte-size, and regression guards passed;
+the result is not a cross-language ranking or a default decision.
+
 Sibling evidence uses these exact commands when the verified repositories and
 tools exist (otherwise the row remains blocked):
 
