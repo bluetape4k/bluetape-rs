@@ -1,6 +1,6 @@
 [package]
 name = "bluetape-rs-core"
-version = "0.5.3"
+version = "0.5.5"
 edition.workspace = true
 rust-version.workspace = true
 description = "Core validation, string, and numeric helpers for bluetape-rs."

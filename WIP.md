@@ -1,18 +1,19 @@
 # WIP
 
-기준일: 2026-12-20 KST
-범위: `0.5.3` cumulative stable release 이후 `0.5.5` cross-repository SerDe
-benchmark 계약·runner·report·tuning 순서와 별도 release closeout.
+기준일: 2026-12-21 KST
+범위: `0.5.5` cumulative stable release 준비·배포·closeout 이후
+`0.5.6` Apache Fory production adapter 작업 전환.
 
 ## 현재 대상 릴리스
 
-`v0.5.3` - cache-first binary, JSON, Protobuf, Avro serialization cumulative
+`v0.5.5` - cache-first binary, JSON, Protobuf, Avro, Fory evaluation와
+cross-repository SerDe benchmark/report/tuning evidence를 포함하는 cumulative
 stable release.
 
-이 릴리스는 `bluetape-rs-serialization` contract, typed Postcard adapter,
-framework-free test support, opt-in JSON adapter를 동일한 workspace version으로
-정렬합니다. `0.4.0` compression은 이전 stable line이며, `0.5.3`은 이
-workspace의 현재 stable release target입니다.
+이 릴리스는 `bluetape-rs-serialization` contract와 typed Postcard, JSON,
+Protobuf, Avro adapter를 동일한 workspace version으로 정렬하고, Fory 평가와
+benchmark-only report evidence를 함께 기록합니다. `0.4.0` compression은
+이전 stable line이며, `0.5.5`는 이 workspace의 현재 stable release target입니다.
 
 ## 현재 상태
 
@@ -20,17 +21,18 @@ workspace의 현재 stable release target입니다.
   `bluetape-rs`와 core, logging, test support, collections, async helper,
   codec helper, compression helper, serialization contract용 집중형 crate로
   구성됩니다.
-- 현재 stable train target은 `0.5.3`입니다. `0.5.0` binary, `0.5.1` JSON,
-  `0.5.2` Protobuf와 `0.5.3` Avro evidence를 cumulative release로 묶어
-  stable promotion과 package publish evidence를 남깁니다.
+- 현재 stable train target은 `0.5.5`입니다. `0.5.0` binary, `0.5.1` JSON,
+  `0.5.2` Protobuf, `0.5.3` Avro, `0.5.4` Fory evaluation과 `0.5.5`
+  benchmark/report/tuning evidence를 cumulative release로 묶어 stable
+  promotion과 package publish evidence를 남깁니다.
 - feasibility research는
   `docs/research/2026-06-08-backend-library-feasibility.md`에 있습니다.
-- `0.5.0` 구현·문서 child issue와 `0.5.1`/`0.5.2` adapter는 이번 `0.5.3`
-  cumulative release에 포함됩니다.
+- `0.5.0` 구현·문서 child issue와 `0.5.1`/`0.5.2`/`0.5.3` adapter는 이번
+  `0.5.5` cumulative release에 포함됩니다.
 - benchmark 비교 데이터는 `docs/benchmark`에 보존합니다.
-- 다음 serialization train은 `0.5.x` milestone으로 나뉘며, `0.5.4` Issue #115에서
-  Fory xlang/IDL 평가를 먼저 마무리하고 `0.5.5`에서 cross-repository benchmark와
-  측정된 성능 튜닝을 진행합니다.
+- `0.5.4` Issue #115 Fory xlang/IDL 평가는 benchmark-only evidence로 유지하고,
+  `0.5.5` benchmark/report/tuning closeout 뒤 `0.5.6` Issue #148에서만
+  production adapter를 검토합니다.
 - Issue #111에서 `postcard` feature와 root facade의
   `serialization-postcard` feature 뒤에 typed Postcard binary adapter를
   추가했습니다. Metadata 선검증, trailing byte 거부, payload-free error,
@@ -41,8 +43,9 @@ workspace의 현재 stable release target입니다.
   assertion만 제공하며 format 선택이나 cache 정책을 구현하지 않습니다.
 - GitHub milestone `0.5.1`의 Issue #110 JSON adapter는 PR #140으로
   `develop`에 병합되었습니다. 이번 release prep은 해당 구현과 기존
-  `0.5.0` binary, `0.5.2` Protobuf, `0.5.3` Avro line을 `0.5.3` workspace
-  version으로 정렬하고 stable promotion·tag·publish evidence를 남깁니다.
+  `0.5.0` binary, `0.5.2` Protobuf, `0.5.3` Avro line, `0.5.4` Fory 평가와
+  `0.5.5` benchmark evidence를 `0.5.5` workspace version으로 정렬하고
+  stable promotion·tag·publish evidence를 남깁니다.
 - 다음 GitHub milestone `0.5.2`의 Issue #116은 typed Protobuf adapter를
   추적합니다. `prost` 기반 typed target contract, opt-in `Any`/type URL,
   compatibility fixture와 security boundary를 별도 issue-scoped worktree에서
