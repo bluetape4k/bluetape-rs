@@ -72,7 +72,7 @@ crates.io, GitHub Release 및 global serializer default는 범위 밖이다.
 
 ### F-02/F-03 — 후보 격리
 
-- [x] sealed input은 trusted production base `e3f551e315c95f204001ec23be86a98086612d17`에서 고정하고, 측정 parser 계약 수리 `b4aa079a9bf3c36a5ab4dae1e7135a9176b01fb6`와 duplicate/bytes/conformance 수리 `688a676be53a00cb2edf305a0790ce7197a0518f`를 pre-tuning baseline `3434fd722013ab1cfe3f547219a4ab5f0e622df2`로 재고정한다. parser 수리는 후보 메커니즘이 아니라 baseline measurement-contract repair이며, sealed validation의 base도 `3434fd7...`로 명시한다.
+- [x] sealed input은 trusted production base `e3f551e315c95f204001ec23be86a98086612d17`에서 고정하고, 측정 parser 계약 수리 `b4aa079a9bf3c36a5ab4dae1e7135a9176b01fb6`, duplicate/bytes/conformance 수리 `688a676be53a00cb2edf305a0790ce7197a0518f`, schema-policy/byte-type 수리 `6f0be86733ecd95118e94d97b83b6777f62d1d18`를 pre-tuning baseline으로 재고정한다. parser 수리는 후보 메커니즘이 아니라 baseline measurement-contract repair이며, sealed validation의 base도 `6f0be86...`로 명시한다.
 - [x] 후보마다 `.worktrees/` 아래 독립 경로와 rollback commit을 사용한다.
 - [x] 후보는 한 번에 하나의 measurable mechanism만 검증한다.
 
@@ -136,6 +136,6 @@ crates.io, GitHub Release 및 global serializer default는 범위 밖이다.
 ## 현재 승인 이후 상태
 
 - WF-00~WF-04: PASS
-- F-01~F-07: 재측정 PASS (`roundtrip` median `470.314 → 399.732 ns/op`, `15.007%` 개선)
+- F-01~F-07: 재측정 PASS (`roundtrip` median `458.500 → 388.902 ns/op`, `15.179%` 개선)
 - F-08: Step 6-R P1 repair 후 재검토 진행 중
 - PR/merge/publish: 승인 범위 밖
