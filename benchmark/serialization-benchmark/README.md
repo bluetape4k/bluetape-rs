@@ -128,7 +128,10 @@ rows are correctness-only and have empty timing fields. `equivalent`, `nearest`,
 and `unavailable` remain distinct matrix states; missing Go/JVM/Fory runners are
 blocked evidence rather than synthetic successes. The local three-repetition
 snapshot is not a ranking or release recommendation; #122 owns the accepted
-report.
+report. The [accepted report](../../docs/benchmark/serde-cross-repo-0.5.5-report.md)
+publishes the Rust-only medians, recommendation matrix, blocked sibling rows,
+and durable raw artifact links. It does not convert missing Go/JVM/Fory rows
+into synthetic results or a global default.
 
 Sibling evidence uses these exact commands when the verified repositories and
 tools exist (otherwise the row remains blocked):
