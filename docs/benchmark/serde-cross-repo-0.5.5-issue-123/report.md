@@ -26,7 +26,7 @@ default를 추가하지 않는다.
 `deserialize`에서 매 호출마다 `SerializationConfig::metadata_policy()`를
 재구성하지 않고 기준값을 검증에 사용한다. public API, format/adapter ID,
 payload size limit, trust profile, malformed-input 및 trailing-byte 거부 동작은
-변경하지 않았다. `expected_metadata()`의 반환 계약은 유지하되 기준값을
+변경하지 않았다. `expected_metadata()`의 반환 계약은 유지하되 기준값의
 clone을 반환한다.
 
 ## 실행 조건과 명령
