@@ -13,7 +13,7 @@ decision to install the subscriber returned by this crate.
 
 ```toml
 [dependencies]
-bluetape-rs-logging = "0.5.3"
+bluetape-rs-logging = "0.5.5"
 ```
 
 ```rust

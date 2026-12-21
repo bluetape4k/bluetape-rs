@@ -13,14 +13,16 @@ native binary, 명시적 오류 처리, 재현 가능한 integration test가 중
 
 ## 현재 상태
 
-현재 stable package scope는 `0.5.3` cumulative workspace release입니다. Root facade와
+현재 stable package scope는 `0.5.5` cumulative workspace release입니다. Root facade와
 foundation, collections, async, codec, compression, serialization focused crate
 전체를 같은 version으로 정렬합니다. 이 release는 `0.5.0`의 cache-first binary
 serialization line과 `0.5.1` milestone의 opt-in typed JSON adapter,
 `0.5.2` milestone의 typed Protobuf와 `google.protobuf.Any` variant,
-`0.5.3` milestone의 schema-first Avro adapter를 누적해서 포함합니다.
+`0.5.3` milestone의 schema-first Avro adapter, `0.5.4` benchmark-only Fory
+평가, `0.5.5` cross-repository SerDe benchmark/report/tuning evidence를
+누적해서 포함합니다.
 
-완료된 foundation, `0.2.0`, `0.3.0`, `0.4.0` 및 현재 `0.5.3` 작업 범위는
+완료된 foundation, `0.2.0`, `0.3.0`, `0.4.0` 및 현재 `0.5.5` 작업 범위는
 작게 유지합니다.
 
 - workspace layout과 release policy 정의
@@ -40,6 +42,9 @@ serialization line과 `0.5.1` milestone의 opt-in typed JSON adapter,
 - `0.5.2` line의 opt-in typed Protobuf와 exact-type-URL
   `google.protobuf.Any` adapter 추가
 - `0.5.3` line의 opt-in schema-first Apache Avro adapter 추가
+- `0.5.4` line에서 Apache Fory를 benchmark-only 평가 evidence로 유지
+- `0.5.5` line의 cross-repository SerDe benchmark/report/tuning evidence를
+  production serializer default 변경 없이 게시
 - Kotlin extension API나 Go package shape를 복사하지 않는 Rust-native API 유지
 
 `0.4.0` line은 이전 stable workspace입니다. Codec scope는 hex, Base64, Base58,
@@ -47,8 +52,10 @@ Base62, URL-safe encoding, UTF-8 text/byte boundary helper를 위한 명시적
 `bluetape-rs-codec` boundary를 유지합니다. Compression scope는 algorithm
 dependency를 명시적 feature flag 뒤에 두고 release publication 전에 동일 조건
 benchmark 결과를 기록합니다. `0.5.0`의 cache-first Postcard binary adapter와
-`0.5.1`의 JSON, `0.5.2`의 Protobuf, `0.5.3`의 Avro adapter를 이번 stable
-release에 포함합니다. Fory와 cross-repository benchmark는 이후 `0.5.x` 작업입니다.
+`0.5.1`의 JSON, `0.5.2`의 Protobuf, `0.5.3`의 Avro adapter, `0.5.4`의
+Fory 평가 evidence와 `0.5.5`의 benchmark/report/tuning evidence를 이번 stable
+release에 포함합니다. Production Fory adapter는 별도 `0.5.6` Issue #148
+범위입니다.
 
 ## 계획 패키지군
 
@@ -73,7 +80,7 @@ release에 포함합니다. Fory와 cross-repository benchmark는 이후 `0.5.x`
 | Text | `bluetape-rs-text` | Aho-Corasick search, blockword masking, tokenizer wrapper, language detection. |
 | Workshop | `bluetape-rs-workshop` | axum, Tokio, SQLx, Redis, AWS, graph, text runnable example. |
 
-`0.5.3` serialization line은 누적된 binary-first, cache-oriented 범위입니다.
+`0.5.5` serialization line은 누적된 binary-first, cache-oriented 범위입니다.
 
 - `bluetape-rs-serialization`은 기본 adapter 없이 contract layer를 제공하며,
   Postcard binary adapter에는 `postcard`, framework-free test assertion에는
@@ -96,7 +103,8 @@ release에 포함합니다. Fory와 cross-repository benchmark는 이후 `0.5.x`
   reader compatibility를 검증합니다. Schema registry, dynamic type discovery,
   automatic fallback은 제공하지 않습니다.
 
-Apache Fory는 `0.5.4` Issue #115 평가 line에서 benchmark 전용으로 유지합니다.
+Apache Fory는 `0.5.4` Issue #115 평가 line에서 benchmark 전용으로 유지하며,
+이번 release의 production dependency에는 포함하지 않습니다.
 격리된 `fory-evaluation` package는 Fory 1.7.8 Rust probe와 checked-in 다섯 언어
 IDL source contract를 확인하지만 production serialization graph에는 Fory를
 추가하지 않습니다. Locked/offline Go·Kotlin·Java·Python runner, generated-output
@@ -153,10 +161,10 @@ Root facade는 기본으로 `core`만 활성화합니다. Optional facade module
 
 ```toml
 [dependencies]
-bluetape-rs = { version = "0.5.3", features = ["logging", "codec"] }
+bluetape-rs = { version = "0.5.5", features = ["logging", "codec"] }
 
 [dev-dependencies]
-bluetape-rs = { version = "0.5.3", features = ["test"] }
+bluetape-rs = { version = "0.5.5", features = ["test"] }
 ```
 
 ```rust
@@ -167,15 +175,15 @@ Focused crate는 import name에서 hyphen 대신 underscore를 사용합니다.
 
 ```toml
 [dependencies]
-bluetape-rs-core = "0.5.3"
-bluetape-rs-logging = "0.5.3"
-bluetape-rs-collections = "0.5.3"
-bluetape-rs-async = "0.5.3"
-bluetape-rs-codec = "0.5.3"
-bluetape-rs-compression = { version = "0.5.3", default-features = false, features = ["gzip"] }
+bluetape-rs-core = "0.5.5"
+bluetape-rs-logging = "0.5.5"
+bluetape-rs-collections = "0.5.5"
+bluetape-rs-async = "0.5.5"
+bluetape-rs-codec = "0.5.5"
+bluetape-rs-compression = { version = "0.5.5", default-features = false, features = ["gzip"] }
 
 [dev-dependencies]
-bluetape-rs-test = "0.5.3"
+bluetape-rs-test = "0.5.5"
 ```
 
 ```rust
@@ -210,11 +218,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 Issue #110의 opt-in JSON adapter는 root facade에서 `serialization-json`을 켜서
 사용합니다.
 
-아래 dependency 선언은 `0.5.3` 버전이 publish된 뒤 사용할 수 있습니다.
+아래 dependency 선언은 `0.5.5` 버전이 publish된 뒤 사용할 수 있습니다.
 
 ```toml
 [dependencies]
-bluetape-rs = { version = "0.5.3", default-features = false, features = ["serialization-json"] }
+bluetape-rs = { version = "0.5.5", default-features = false, features = ["serialization-json"] }
 ```
 
 ```rust
@@ -239,7 +247,7 @@ application DTO용 `prost` derive dependency를 함께 선언해 사용합니다
 
 ```toml
 [dependencies]
-bluetape-rs = { version = "0.5.3", default-features = false, features = ["serialization-protobuf"] }
+bluetape-rs = { version = "0.5.5", default-features = false, features = ["serialization-protobuf"] }
 prost = { version = "0.14.6", features = ["derive"] }
 ```
 
@@ -277,7 +285,7 @@ Any value, type URL, schema name은 log에 남기지 않습니다.
 
 ```toml
 [dependencies]
-bluetape-rs = { version = "0.5.3", default-features = false, features = ["serialization-avro"] }
+bluetape-rs = { version = "0.5.5", default-features = false, features = ["serialization-avro"] }
 ```
 
 ```rust
@@ -305,7 +313,7 @@ Test에서 framework-free serialization assertion을 재사용하려면 root fac
 
 ```toml
 [dev-dependencies]
-bluetape-rs = { version = "0.5.3", default-features = false, features = ["serialization-postcard", "serialization-test-support"] }
+bluetape-rs = { version = "0.5.5", default-features = false, features = ["serialization-postcard", "serialization-test-support"] }
 ```
 
 `serialization-test-support`만 켜서는 Postcard나 다른 adapter가 활성화되지
@@ -381,7 +389,7 @@ Tokio task 및 control helper를 사용할 때:
 
 ```toml
 [dependencies]
-bluetape-rs-async = "0.5.3"
+bluetape-rs-async = "0.5.5"
 ```
 
 ```rust
@@ -407,16 +415,16 @@ Codec helper를 사용할 때:
 
 ```toml
 [dependencies]
-bluetape-rs-codec = "0.5.3"
+bluetape-rs-codec = "0.5.5"
 ```
 
 `bluetape-rs-codec`는 strict hex, Base64, Base58, Base62, URL-safe encoding,
 UTF-8 text/byte boundary helper를 위한 `0.5.0` crate boundary입니다.
 Compression은 `0.4.0` milestone에서 시작했습니다. `0.5.0` serde-oriented
 serialization에는 opt-in cache-first Postcard binary adapter가 있고 JSON
-adapter는 cumulative `0.5.3`에 포함되었습니다. Typed Protobuf와 schema-first
-Avro도 이번 cumulative release에 포함합니다. Fory와 cross-repository benchmark는
-이후 `0.5.x` 작업입니다.
+adapter는 cumulative `0.5.5`에 포함되었습니다. Typed Protobuf와 schema-first
+Avro도 이번 cumulative release에 포함합니다. Fory production integration은
+별도 `0.5.6` 범위입니다.
 Testcontainers, SQL/SQLx, resilience, cache coordination은 이후 milestone에서
 다룹니다.
 
@@ -503,7 +511,7 @@ Compression helper를 사용할 때:
 
 ```toml
 [dependencies]
-bluetape-rs-compression = { version = "0.5.3", default-features = false, features = ["gzip"] }
+bluetape-rs-compression = { version = "0.5.5", default-features = false, features = ["gzip"] }
 ```
 
 `bluetape-rs-compression`은 gzip, zlib, deflate, zstd, lz4, snappy compressor를

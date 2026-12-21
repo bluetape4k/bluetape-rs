@@ -60,7 +60,7 @@
 //! `AvroSerializer::with_schemas`로 고정합니다.
 //!
 //! ```toml
-//! bluetape-rs = { version = "0.5.3", default-features = false, features = ["serialization-avro"] }
+//! bluetape-rs = { version = "0.5.5", default-features = false, features = ["serialization-avro"] }
 //! ```
 //!
 //! ```rust
