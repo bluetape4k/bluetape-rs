@@ -28,8 +28,9 @@ release benchmark로 개선하는 것이다. 개선이 benchmark에서 재현되
 `result.csv`는 각 run의 174 physical rows를 검사한다. parser는
 `adapter=PostcardSerializer`, `format=cache_binary`, `status=accepted`인 9개
 fixture의 timed rows만 집계하고, correctness-only row와 다른 mapping은 metric에
-넣지 않는다. missing/duplicate row, blank timing, non-finite number, conformance
-실패가 있으면 run 전체를 invalid로 판정한다.
+넣지 않는다. missing/duplicate row, blank timing, non-finite number, duplicate
+schema-policy row, non-integer byte count, conformance 실패가 있으면 run 전체를
+invalid로 판정한다.
 
 ## 범위와 sealed input
 
@@ -64,7 +65,8 @@ crates.io, GitHub Release 및 global serializer default는 범위 밖이다.
 - [x] `rustc -Vv`, `cargo -V`, OS/arch/CPU와 clean tree를 기록한다.
 - [x] 동일 명령으로 Postcard contract smoke를 새 parser 계약 기준으로 3회 실행한다.
 - [x] parser가 각 run의 row/cardinality/correctness, duplicate/missing timed key,
-  bytes invariant, conformance truth table과 median을 fail-closed로 검증하고
+  duplicate schema-policy row, non-negative integer byte invariant, conformance
+  truth table과 median을 fail-closed로 검증하고
   `tracking/baseline.json`, `tracking/raw_data.json`에 raw path와 checksum을
   기록한다.
 
