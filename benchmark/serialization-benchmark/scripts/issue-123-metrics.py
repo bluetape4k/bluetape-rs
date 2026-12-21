@@ -83,38 +83,51 @@ def scenario_median(rows: list[dict[str, str]], scenario: str, metric: str = "ns
     return median(selected, metric)
 
 
+def metrics_for(rows: list[dict[str, str]]) -> dict[str, float]:
+    return {
+        "roundtrip_ns_op": scenario_median(rows, "roundtrip"),
+        "encode_ns_op": scenario_median(rows, "encode"),
+        "decode_ns_op": scenario_median(rows, "decode"),
+        "serialize_then_compress_ns_op": scenario_median(
+            rows, "serialize_then_compress"
+        ),
+        "decompress_then_decode_ns_op": scenario_median(
+            rows, "decompress_then_decode"
+        ),
+        "encoded_bytes": median(rows, "encoded_bytes"),
+        "compressed_bytes": median(
+            [row for row in rows if row.get("compressed_bytes")],
+            "compressed_bytes",
+        ),
+        "roundtrip_encode_stage_ns_op": scenario_median(
+            rows, "roundtrip", "encode_ns_op"
+        ),
+        "roundtrip_decode_stage_ns_op": scenario_median(
+            rows, "roundtrip", "decode_ns_op"
+        ),
+    }
+
+
 def main(argv: list[str]) -> int:
     if not argv:
         raise SystemExit("usage: issue-123-metrics.py <result.csv> [result.csv ...]")
     paths = [Path(value) for value in argv]
-    rows = [row for path in paths for row in parse(path)]
+    parsed = [(path, parse(path)) for path in paths]
+    rows = [row for _, input_rows in parsed for row in input_rows]
+    per_input = [
+        {"path": str(path), "metrics": metrics_for(input_rows)}
+        for path, input_rows in parsed
+    ]
     output = {
         "inputs": [str(path) for path in paths],
         "input_count": len(paths),
         "timed_row_count": len(rows),
         "primary_metric": "roundtrip_ns_op",
         "metrics": {
-            "roundtrip_ns_op": scenario_median(rows, "roundtrip"),
-            "encode_ns_op": scenario_median(rows, "encode"),
-            "decode_ns_op": scenario_median(rows, "decode"),
-            "serialize_then_compress_ns_op": scenario_median(
-                rows, "serialize_then_compress"
-            ),
-            "decompress_then_decode_ns_op": scenario_median(
-                rows, "decompress_then_decode"
-            ),
-            "encoded_bytes": median(rows, "encoded_bytes"),
-            "compressed_bytes": median(
-                [row for row in rows if row.get("compressed_bytes")],
-                "compressed_bytes",
-            ),
-            "roundtrip_encode_stage_ns_op": scenario_median(
-                rows, "roundtrip", "encode_ns_op"
-            ),
-            "roundtrip_decode_stage_ns_op": scenario_median(
-                rows, "roundtrip", "decode_ns_op"
-            ),
+            metric: statistics.median(entry["metrics"][metric] for entry in per_input)
+            for metric in per_input[0]["metrics"]
         },
+        "per_input": per_input,
     }
     print(json.dumps(output, ensure_ascii=False, sort_keys=True))
     return 0
